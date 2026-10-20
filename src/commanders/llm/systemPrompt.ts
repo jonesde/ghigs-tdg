@@ -1,5 +1,6 @@
 import { formatEnemyLevelMult } from "@/content/formulas.js";
 import { getGameContent } from "@/content/gameContent.js";
+import { gameplayEnemyCap } from "@/sim/enemies/enemyCaps.js";
 import type { LlmCommanderConfig } from "./types.js";
 
 function describeEnemyTypes(): string {
@@ -8,6 +9,7 @@ function describeEnemyTypes(): string {
     lines.push(
       `- ${typeName}: baseHp=${meta.baseHp}, speed=${meta.speed}, bounty=${meta.bounty}, attackDamage=${meta.attackDamage}, attackSpeed=${meta.attackSpeed}, flyingHeight=${meta.flyingHeight ?? 0}` +
         (meta.shield ? `, shield=${meta.shield}` : "") +
+        (meta.armor ? `, armor=${meta.armor}` : "") +
         (meta.heal ? `, heal=${meta.heal}` : ""),
     );
   }
@@ -52,18 +54,21 @@ You command the enemy army in a tile-based tower-defense game. Your objective is
 
 ${describeEnemyTypes()}
 
-Enemy HP scales by level and wave: hp = baseHp * (${formatEnemyLevelMult(getGameContent().enemies.levelHpMult)}) * (1 + ${getGameContent().enemies.waveHpMult} * (wave - 1)).
-Enemy damage scales by level and wave with its own coefficients: damage = attackDamage * (${formatEnemyLevelMult(getGameContent().enemies.levelDamageMult)}) * (1 + ${getGameContent().enemies.waveDamageMult} * (wave - 1)).
+Enemy HP scales by level and wave: hp = baseHp * (${formatEnemyLevelMult(getGameContent().enemies.levelHpMult)}) * (1 + ${getGameContent().enemies.waveHpMult} * (wave - 1)) * (1 + ${getGameContent().enemies.lateWaveHpGrowth} * max(0, wave - ${getGameContent().enemies.lateWaveStartWave})) * difficulty * region, where difficulty and region are run multipliers of at least 1.
+Enemy damage against towers scales the same way with its own coefficients: damage = attackDamage * (${formatEnemyLevelMult(getGameContent().enemies.levelDamageMult)}) * (1 + ${getGameContent().enemies.waveDamageMult} * (wave - 1)) * difficulty * region. Damage against the base does not scale with level or wave: each hit deals attackDamage * difficulty * region, so base health counts leaks.
+Armored types subtract armor * (${formatEnemyLevelMult(getGameContent().enemies.levelArmorMult)}) from every hit they take, down to ${getGameContent().enemies.armorMinDamageFraction * 100}% of the hit. Shields absorb damage before health.
 
 # Tower types (base level 1 stats)
 
 ${describeTowerTypes()}
 
+Towers built on terrain tiles cannot be damaged by contact attacks: sieging or targeting one wastes time. Only towers on path tiles (the ones that block the corridor) can be ghosted by your enemies.
+
 Towers scale per level: damage * ${getGameContent().towers.tuning.levelDmgMult}^(level-1), fireRate * ${getGameContent().towers.tuning.levelRateMult}^(level-1), range * ${getGameContent().towers.tuning.levelRangeMult}^(level-1), health * ${getGameContent().towers.tuning.levelHealthMult}^(level-1).
 
 # Waves
 
-Enemies spawn from a QUEUE. Between waves there is a ${getGameContent().economy.betweenWavesTimer}s inter-wave timer, and a preemptive next-wave timer of ${getGameContent().economy.preEmptiveWaveTimer} game-seconds after a wave starts (regardless of survivors). Reaching wave ${getGameContent().economy.victoryWave} triggers victory. There is NO hard cap on simultaneously-active enemies — concurrency is implicitly bounded by spawn pacing, not a fixed limit.
+Enemies spawn from a QUEUE. Between waves there is a ${getGameContent().economy.betweenWavesTimer}s inter-wave timer, and a preemptive next-wave timer of ${getGameContent().economy.preEmptiveWaveTimer} game-seconds after a wave starts (regardless of survivors). Reaching wave ${getGameContent().economy.victoryWave} triggers victory. At most ${gameplayEnemyCap} enemies are alive at once; further spawns wait in a per-spawn queue until there is room. The defender may call the next wave early once the current one has fully spawned, so waves can overlap.
 
 # Data stream
 
