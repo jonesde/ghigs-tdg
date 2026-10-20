@@ -20,9 +20,33 @@ const bonusIds = [
   "quickHandsType",
   "fortifyType",
   "farSightType",
+  "shatterpoint",
+  "staticChill",
+  "spotters",
+  "ramparts",
+  "bountyHunter",
 ] as const;
 
 export type BonusId = (typeof bonusIds)[number];
+
+// Keystones change how towers work together instead of adding another +10%. Each is
+// taken once per run, and they only appear in boss supply drops.
+const keystoneIds = ["shatterpoint", "staticChill", "spotters", "ramparts", "bountyHunter"] as const;
+export type KeystoneId = (typeof keystoneIds)[number];
+
+const keystoneCards: Record<KeystoneId, { name: string; detail: string }> = {
+  shatterpoint: { name: "Shatterpoint", detail: "Hits on slowed enemies ignore half their armor" },
+  staticChill: { name: "Static Chill", detail: "Lightning slows every enemy it strikes by 30% for 1s" },
+  spotters: { name: "Spotters", detail: "Sniper hits mark the target: +20% damage from every source for 3s" },
+  ramparts: { name: "Ramparts", detail: "Sturdy Walls reflect at least half of the damage they take" },
+  bountyHunter: { name: "Bounty Hunter", detail: "Bosses pay triple bounty" },
+};
+
+// The first wave a boss drop may carry a keystone, and how often one replaces the
+// last card of such an offer.
+const keystoneFirstWave = 15;
+const keystoneOfferChance = 0.5;
+const keystoneRollTag = 0x4b57;
 
 // The four cards that buff one tower type instead of every tower. The type is drawn
 // when the picker opens, weighted by how many towers of each type are built.
@@ -56,6 +80,7 @@ export interface RunBonuses {
   typeFireRateMult: Partial<Record<TowerId, number>>;
   typeHealthMult: Partial<Record<TowerId, number>>;
   typeRangeMult: Partial<Record<TowerId, number>>;
+  keystones: Partial<Record<KeystoneId, true>>;
 }
 
 export interface BonusPickerState {
@@ -105,7 +130,7 @@ const curationRollTag = 0xc0de;
 // surface in a run.
 const typedCardWeight = 0.6;
 
-type GlobalBonusId = Exclude<BonusId, TypedBonusId | "smallPurse" | "largePurse" | "fieldRepair">;
+type GlobalBonusId = Exclude<BonusId, TypedBonusId | KeystoneId | "smallPurse" | "largePurse" | "fieldRepair">;
 
 const persistentCards: Record<GlobalBonusId, { name: string; field: GlobalMultField; factor: number; noun: string }> = {
   sharpened: { name: "Sharpened", field: "damageMult", factor: persistentFactor, noun: "tower damage" },
@@ -140,6 +165,10 @@ export function isTypedBonusId(bonusId: BonusId): bonusId is TypedBonusId {
   return (typedBonusIds as readonly BonusId[]).includes(bonusId);
 }
 
+export function isKeystoneId(bonusId: BonusId): bonusId is KeystoneId {
+  return (keystoneIds as readonly BonusId[]).includes(bonusId);
+}
+
 export function typedMultFields(): readonly TypedMultField[] {
   return typedMultFieldsList;
 }
@@ -157,6 +186,7 @@ export function freshRunBonuses(): RunBonuses {
     typeFireRateMult: {},
     typeHealthMult: {},
     typeRangeMult: {},
+    keystones: {},
   };
 }
 
@@ -164,7 +194,8 @@ export type BonusApplication =
   | { kind: "gold"; amount: number }
   | { kind: "mult"; field: GlobalMultField; factor: number }
   | { kind: "typedMult"; field: TypedMultField; factor: number; towerType: TowerId }
-  | { kind: "repair"; fraction: number };
+  | { kind: "repair"; fraction: number }
+  | { kind: "keystone"; keystone: KeystoneId };
 
 // Wave scaled together so the purse pair keeps its 1:2 ratio and a cache costs
 // exactly one small purse at every wave: opening a cache stays break-even against
@@ -188,6 +219,7 @@ export function describeBonus(bonusId: BonusId, context: BonusContext): BonusApp
   if (bonusId === "smallPurse") return { kind: "gold", amount: smallPurseGold(context.wave) };
   if (bonusId === "largePurse") return { kind: "gold", amount: largePurseGold(context.wave) };
   if (bonusId === "fieldRepair") return { kind: "repair", fraction: fieldRepairFraction };
+  if (isKeystoneId(bonusId)) return { kind: "keystone", keystone: bonusId };
   if (isTypedBonusId(bonusId)) {
     const card = typedCards[bonusId];
     return { kind: "typedMult", field: card.field, factor: card.factor, towerType: context.specialistType };
@@ -205,6 +237,10 @@ export function bonusCard(bonusId: BonusId, bonuses: RunBonuses, context: BonusC
   }
   if (bonusId === "fieldRepair") {
     return { name: "Field Repair", detail: "Immediate restore 25% health", persistent: false };
+  }
+  if (isKeystoneId(bonusId)) {
+    const keystone = keystoneCards[bonusId];
+    return { name: `Keystone · ${keystone.name}`, detail: keystone.detail, persistent: true };
   }
   const label = towerTypeLabels[context.specialistType];
   if (isTypedBonusId(bonusId)) {
@@ -248,6 +284,9 @@ export function runBonusSummaryParts(bonuses: RunBonuses): string[] {
   if (bonuses.bountyMult !== 1) parts.push(`Gold ${formatMultiplier(bonuses.bountyMult)}`);
   if (bonuses.slowMult !== 1) parts.push(`Slow ${formatMultiplier(bonuses.slowMult)}`);
   if (bonuses.armorMult !== 1) parts.push(`Armor ${formatMultiplier(bonuses.armorMult)}`);
+  for (const keystone of keystoneIds) {
+    if (bonuses.keystones[keystone]) parts.push(keystoneCards[keystone].name);
+  }
   for (const field of typedMultFieldsList) {
     const record = bonuses[field];
     for (const towerId of Object.keys(record) as TowerId[]) {
@@ -333,7 +372,7 @@ function curationSeed(mapSeed: number, packageId: number): number {
 // At most one typed card per offer, drawn into the first slot. The remaining slots
 // come from the global cards so an offer always mixes the two families.
 export function rollBonusOffer(rng: () => number): BonusOffer {
-  const pool: BonusId[] = bonusIds.filter((bonusId) => !isTypedBonusId(bonusId));
+  const pool: BonusId[] = bonusIds.filter((bonusId) => !isTypedBonusId(bonusId) && !isKeystoneId(bonusId));
   const offer: BonusId[] = [];
   if (rng() < typedCardWeight) {
     const typed = typedBonusIds[Math.floor(rng() * typedBonusIds.length)];
@@ -392,9 +431,36 @@ export function curateBonusOffer(
   if (context.canApplySlow) return offer;
   if (!offer.includes("heavyFrost")) return offer;
   const rng = mulberry32(curationSeed(mapSeed, packageId));
-  const pool: BonusId[] = bonusIds.filter((bonusId) => !offer.includes(bonusId) && !isTypedBonusId(bonusId));
+  const pool: BonusId[] = bonusIds.filter(
+    (bonusId) => !offer.includes(bonusId) && !isTypedBonusId(bonusId) && !isKeystoneId(bonusId),
+  );
   const replacement = pool[Math.floor(rng() * pool.length)];
   if (!replacement) return offer;
   const curated = offer.map((bonusId) => (bonusId === "heavyFrost" ? replacement : bonusId));
   return [curated[0]!, curated[1]!, curated[2]!];
+}
+
+function keystoneSeed(mapSeed: number, packageId: number): number {
+  let mixed = Math.imul(mapSeed ^ keystoneRollTag, 0x9e3779b1);
+  mixed ^= Math.imul(packageId + 1, 0x85ebca6b);
+  return mixed >>> 0;
+}
+
+// On a boss drop's first open from keystoneFirstWave on, half the time the last card
+// becomes a keystone the run does not hold yet. Seeded by map and package, so a
+// dismiss and reopen shows the same cards.
+export function offerWithKeystone(
+  offer: BonusOffer,
+  owned: RunBonuses["keystones"],
+  wave: number,
+  mapSeed: number,
+  packageId: number,
+): BonusOffer {
+  if (wave < keystoneFirstWave || offer.some((bonusId) => isKeystoneId(bonusId))) return offer;
+  const rng = mulberry32(keystoneSeed(mapSeed, packageId));
+  if (rng() >= keystoneOfferChance) return offer;
+  const available = keystoneIds.filter((keystone) => !owned[keystone]);
+  const keystone = available[Math.floor(rng() * available.length)];
+  if (!keystone) return offer;
+  return [offer[0], offer[1], keystone];
 }

@@ -105,6 +105,7 @@ import {
   curateBonusOffer,
   describeBonus,
   freshRunBonuses,
+  offerWithKeystone,
   rollSpecialistType,
 } from "@/sim/runBonuses.js";
 import type { BaseDefenseSnapshot } from "@/sim/SimulationSnapshot.js";
@@ -970,7 +971,8 @@ export class GameEngine {
   onEnemyKill(enemy: Enemy): void {
     // Summoned minions keep bounty 0. `bounty || 1` would pay 1 gold for that 0.
     if (!enemy.summoned) {
-      const bounty = (enemy.bounty || 1) * this.runState.runBonuses.bountyMult;
+      const bossMult = enemy.type === "boss" && this.runState.runBonuses.keystones.bountyHunter ? 3 : 1;
+      const bounty = (enemy.bounty || 1) * this.runState.runBonuses.bountyMult * bossMult;
       this.waveGraphTracker?.onGoldBounty(bounty);
       this.earnGold(bounty);
     }
@@ -2221,6 +2223,15 @@ export class GameEngine {
     if (!site) return false;
     if (site.specialistType === undefined) {
       site.specialistType = rollSpecialistType(map.seed, id, this.specialistWeights());
+      if (source === "drop") {
+        site.offer = offerWithKeystone(
+          site.offer,
+          this.runState.runBonuses.keystones,
+          this.runState.currentWave,
+          map.seed,
+          id,
+        );
+      }
     }
     const curated = curateBonusOffer(site.offer, { canApplySlow: this.canApplySlow() }, map.seed, id);
     if (curated !== site.offer) site.offer = curated;
@@ -2330,6 +2341,11 @@ export class GameEngine {
       this.refreshAllTowerBonuses();
       return;
     }
+    if (application.kind === "keystone") {
+      this.runState.runBonuses.keystones[application.keystone] = true;
+      this.refreshAllTowerBonuses();
+      return;
+    }
     this.repairField(application.fraction);
   }
 
@@ -2369,10 +2385,14 @@ export class GameEngine {
       defense.buildingRangeMult = global.rangeMult;
       defense.buildingFlyingDamageMult = global.flyingDamageMult;
     }
+    // Cross-module: the projectile manager reads the run's keystone flags on every
+    // hit (Shatterpoint, Static Chill, Spotters), so it holds the live record.
+    this.projectileManager?.setKeystones(bonuses.keystones);
     const towers = this.towerManager?.towers;
     if (!towers) return;
     for (const tower of towers) {
       const towerId = tower.type as TowerId;
+      tower.keystoneRamparts = bonuses.keystones.ramparts === true;
       // The typed record folds into the run factor so every downstream consumer
       // (_statsKey, max health, the tower bonus line) keeps reading one number.
       // The base defense keeps the untyped health factor: it is not a tower.

@@ -61,7 +61,10 @@ const hint = computed(() =>
         v-for="card in cards"
         :key="card.index"
         class="bonus-card"
-        :class="{ selected: selectedOption?.kind === 'card' && selectedOption.cardIndex === card.index }"
+        :class="{
+          selected: selectedOption?.kind === 'card' && selectedOption.cardIndex === card.index,
+          keystone: card.name.startsWith('Keystone'),
+        }"
         type="button"
         @mousedown.prevent
         @keydown.enter.prevent
@@ -123,6 +126,16 @@ const hint = computed(() =>
   justify-content: center;
   gap: 10px;
   width: 100%;
+}
+
+.bonus-card.keystone {
+  border-color: var(--color-gold);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--color-gold) 40%, transparent), 0 0 14px
+    color-mix(in srgb, var(--color-gold) 25%, transparent);
+}
+
+.bonus-card.keystone .bonus-name {
+  color: var(--color-gold);
 }
 
 .bonus-card {

@@ -3,12 +3,18 @@ import { GRID_TILE_SIZE } from "@/content/gridConstants.js";
 import { type DamageModifiers, trueDamage } from "@/sim/enemies/damage.js";
 import type { ParticleSpawner } from "@/sim/ParticleSystem.js";
 import { activePerfSink, phaseCount, phaseEnd, phaseStart } from "@/sim/perfTrace.js";
+import type { RunBonuses } from "@/sim/runBonuses.js";
 import { damageAgainstFlying } from "@/sim/towers/towerFlyingDamage.js";
 
 const bounceDamageFalloff = getGameContent().towers.tuning.bounceDamageFalloff;
 const chainRange = getGameContent().towers.tuning.chainRange;
 
 // Numerical slack on the projectile glyph when testing a hit. Not an enemy radius.
+
+const shatterpointArmorPierce = 0.5;
+const spottersMarkTarget = 0.2;
+const staticChillSlow = 0.3;
+const staticChillSeconds = 1;
 export const projectileHitSlop = 1;
 const maxProjectileAge = 12;
 // Half-width floor for path retarget cast, as a fraction of tile size ("roughly on path").
@@ -110,9 +116,11 @@ interface LightningTarget {
   y: number;
   removed?: boolean;
   bounty?: number;
+  slowFactor?: number;
   flyingHeight?: number;
   takeDamage(dmg: number, modifiers?: DamageModifiers): number | undefined;
   applyStun?(duration: number): void;
+  applySlow?(factor: number, duration: number): void;
   applyBurn?(dps: number, duration: number, sourceTowerId?: string): void;
   applyKnockback?(amount: number): void;
 }
@@ -135,6 +143,7 @@ type CastEnemy = {
   maxHp: number;
   removed: boolean;
   bounty?: number;
+  slowFactor?: number;
   flyingHeight?: number;
   takeDamage(dmg: number, modifiers?: DamageModifiers): number | undefined;
   applyBurn?(dps: number, duration: number, sourceTowerId?: string): void;
@@ -157,6 +166,7 @@ export interface EnemyManager {
     y: number;
     hp: number;
     maxHp: number;
+    slowFactor?: number;
     flyingHeight?: number;
     takeDamage(dmg: number, modifiers?: DamageModifiers): number | undefined;
     applyBurn?(dps: number, duration: number, sourceTowerId?: string): void;
@@ -178,6 +188,7 @@ export interface EnemyManager {
       hp: number;
       maxHp: number;
       removed: boolean;
+      slowFactor?: number;
       flyingHeight?: number;
       takeDamage(dmg: number, modifiers?: DamageModifiers): number | undefined;
       applyBurn?(dps: number, duration: number, sourceTowerId?: string): void;
@@ -199,6 +210,7 @@ export interface EnemyManager {
     hp: number;
     maxHp: number;
     removed: boolean;
+    slowFactor?: number;
     flyingHeight?: number;
     takeDamage(dmg: number, modifiers?: DamageModifiers): number | undefined;
   } | null;
@@ -221,6 +233,7 @@ export interface EnemyManager {
     hp: number;
     maxHp: number;
     removed: boolean;
+    slowFactor?: number;
     flyingHeight?: number;
     takeDamage(dmg: number, modifiers?: DamageModifiers): number | undefined;
   }[];
@@ -313,6 +326,8 @@ export class ProjectileManager {
   // Defaults to Math.random only so render-side / legacy test constructions keep
   // working; the sim hot path always runs on the injected fork for replay determinism.
   private rng: () => number = Math.random;
+  private keystones: RunBonuses["keystones"] = {};
+  private shatterModifiers = { shieldPiercing: false, armorPierce: 0, shieldBreaker: 1 };
   // Reused scratch state for findNearestEnemy: the widening sub-range values and
   // a stable visitor, so the chain/bounce/stormcall search allocates nothing.
   private nearestSearchX: number = 0;
@@ -467,7 +482,10 @@ export class ProjectileManager {
       shieldPiercing: opts.shieldPiercing ?? false,
       armorPierce: opts.armorPierce ?? 0,
       shieldBreaker: opts.shieldBreaker ?? 1,
-      markTarget: opts.markTarget ?? 0,
+      markTarget:
+        this.keystones.spotters && opts.towerType === "sniper"
+          ? Math.max(opts.markTarget ?? 0, spottersMarkTarget)
+          : (opts.markTarget ?? 0),
       antiHeal: opts.antiHeal ?? false,
       burnCircuit: false,
       pierceFalloff: opts.pierceFalloff ?? 0,
@@ -871,7 +889,7 @@ export class ProjectileManager {
 
     // Damage first so a marking shot does not multiply its own hit; mark after.
     const flyingDamage = damageAgainstFlying(scaledDamage, projectile.flyingDamageMult, enemy.flyingHeight);
-    const dealtDamage = enemy.takeDamage(flyingDamage, projectile) ?? 0;
+    const dealtDamage = enemy.takeDamage(flyingDamage, this.hitModifiers(projectile, enemy)) ?? 0;
     this.recordDamage(projectile.towerId, dealtDamage);
     if (
       projectile.executeThreshold > 0 &&
@@ -954,7 +972,7 @@ export class ProjectileManager {
         const dealtSplash =
           splashEnemy.takeDamage(
             damageAgainstFlying(splashDamage, projectile.flyingDamageMult, splashEnemy.flyingHeight),
-            projectile,
+            this.hitModifiers(projectile, splashEnemy),
           ) ?? 0;
         this.recordDamage(projectile.towerId, dealtSplash);
 
@@ -1149,6 +1167,10 @@ export class ProjectileManager {
       }
     }
 
+    if (this.keystones.staticChill) {
+      for (const target of chainTargets) target.applySlow?.(staticChillSlow, staticChillSeconds);
+    }
+
     if (opts.stunDuration > 0) {
       for (const target of chainTargets) {
         if (target.applyStun) target.applyStun(opts.stunDuration);
@@ -1258,6 +1280,21 @@ export class ProjectileManager {
 
   // Gold Rush pays a share of the bounty for a critical hit that kills, so the bonus
   // tracks kills (which waves bound) instead of shots (which tower count multiplies).
+  // Live keystone record from the run (GameEngine.refreshAllTowerBonuses).
+  setKeystones(keystones: RunBonuses["keystones"]): void {
+    this.keystones = keystones;
+  }
+
+  // Shatterpoint: a hit on a slowed enemy ignores at least half its armor. Writes a
+  // reused scratch record so the hot path allocates nothing.
+  private hitModifiers(projectile: ProjectileGame, enemy: { slowFactor?: number }): DamageModifiers {
+    if (!this.keystones.shatterpoint || (enemy.slowFactor ?? 1) >= 1) return projectile;
+    this.shatterModifiers.shieldPiercing = projectile.shieldPiercing;
+    this.shatterModifiers.shieldBreaker = projectile.shieldBreaker;
+    this.shatterModifiers.armorPierce = Math.max(projectile.armorPierce, shatterpointArmorPierce);
+    return this.shatterModifiers;
+  }
+
   private payCritKillBounty(bountyShare: number, enemy: { removed?: boolean; bounty?: number }): void {
     if (bountyShare <= 0 || !enemy.removed || !this.onGoldReward) return;
     const bonus = Math.ceil((enemy.bounty ?? 0) * bountyShare);

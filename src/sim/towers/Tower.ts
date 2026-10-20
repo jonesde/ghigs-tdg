@@ -50,6 +50,8 @@ const fixedAimDirectionVectors: Record<"N" | "E" | "S" | "W", [number, number]> 
 // numbers in the mixed case. True when the candidate strictly outranks the
 // best, preserving the reduce tie-break where equal distances keep the earlier
 // enemy. Module-level (not a method) so Tower stays structurally assignable.
+
+const rampartsReflectPct = 0.5;
 export function baseDistanceRanksAhead(
   candidateNavDistance: number,
   candidateSquaredDistance: number,
@@ -326,6 +328,8 @@ export class Tower {
   // Run cards and adjacent map buildings. 1 until GameEngine.refreshAllTowerBonuses.
   // Crowd and combat read the product inside _computeStats; armor is incoming only.
   runDamageMult = 1;
+  // Ramparts keystone: a wall reflects at least rampartsReflectPct of damage taken.
+  keystoneRamparts = false;
   runFireRateMult = 1;
   runHealthMult = 1;
   runRangeMult = 1;
@@ -458,7 +462,7 @@ export class Tower {
     const m = typeof milestoneTier === "number" ? milestoneTier : -1;
     // addons are fixed at construction today; joining them keeps the key correct
     // if addon membership ever becomes runtime-mutable, at negligible cost.
-    return `${h}|${r}|${m}|${milestoneLevels}|${this.level}|${this.variant ?? ""}|${this.addons.join(",")}|${this.runDamageMult}|${this.runFireRateMult}|${this.runHealthMult}|${this.runRangeMult}|${this.runSlowMult}|${this.siteDamageMult}|${this.siteFireRateMult}|${this.siteRangeMult}|${this.siteFlyingDamageMult}`;
+    return `${h}|${r}|${m}|${milestoneLevels}|${this.level}|${this.variant ?? ""}|${this.addons.join(",")}|${this.runDamageMult}|${this.runFireRateMult}|${this.runHealthMult}|${this.runRangeMult}|${this.runSlowMult}|${this.siteDamageMult}|${this.siteFireRateMult}|${this.siteRangeMult}|${this.siteFlyingDamageMult}|${this.keystoneRamparts}`;
   }
 
   clearStatsCache(): void {
@@ -482,7 +486,10 @@ export class Tower {
     const stormcall = core.stormcall;
     const knockbackBase = core.knockbackBase;
     const knockbackScale = core.knockbackScale;
-    const thornReflectPct = core.thornReflectPct;
+    const thornReflectPct =
+      this.keystoneRamparts && this.type === "sturdyWall"
+        ? Math.max(core.thornReflectPct, rampartsReflectPct)
+        : core.thornReflectPct;
     const fenceDamage = core.fenceDamage;
     const fenceStun = core.fenceStun;
     let healthMult = core.healthMult;
