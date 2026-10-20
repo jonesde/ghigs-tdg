@@ -14,6 +14,7 @@ import {
   zoomFrame,
 } from "@/render/svg/cameraFrame.js";
 import type { ViewRect } from "@/render/svg/viewBoxTween.js";
+import type { NextWavePreview } from "@/sim/GameEngine.js";
 import { GameState, type GameStateValue } from "@/sim/GameRunState.js";
 import { Grid } from "@/sim/grid/Grid.js";
 import type { GeneratedMap } from "@/sim/grid/Map.js";
@@ -219,6 +220,7 @@ export interface GameStoreLike {
   // plus Leave it, or Unlock and Leave it while a cache is still sealed.
   bonusPickerSelectedOption?: number;
   selectBonusPickerOption?: (index: number) => void;
+  earlyCallGold?: number | null;
 }
 
 interface GameStateShape {
@@ -271,6 +273,9 @@ interface GameStateShape {
   bonusPicker: BonusPickerState | null;
   bonusPickerSelectedOption: number;
   nextBossAbilityNames: string[];
+  nextWavePreview: NextWavePreview | null;
+  // Gold an early call of the next wave pays now; null when the call is not allowed.
+  earlyCallGold: number | null;
   supplyDrops: SupplyDropSnapshot[];
   mapCaches: MapCacheSnapshot[];
   mapBuildings: MapBuildingSnapshot[];
@@ -330,6 +335,8 @@ export const useGameStore = defineStore("game", {
     bonusPicker: null,
     bonusPickerSelectedOption: 0,
     nextBossAbilityNames: [],
+    nextWavePreview: null,
+    earlyCallGold: null,
     supplyDrops: [],
     mapCaches: [],
     mapBuildings: [],
@@ -431,6 +438,8 @@ export const useGameStore = defineStore("game", {
       this.bonusPicker = null;
       this.bonusPickerSelectedOption = 0;
       this.nextBossAbilityNames = [];
+      this.nextWavePreview = null;
+      this.earlyCallGold = null;
       this.supplyDrops = [];
       this.mapCaches = [];
       this.mapBuildings = [];

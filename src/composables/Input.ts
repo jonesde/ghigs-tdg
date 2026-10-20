@@ -396,6 +396,11 @@ export function useInput(gameStore: GameStoreLike, dispatcher: CommandDispatcher
           dispatch({ commandId: nextInputCommandId++, type: "action:cycleSpeed", direction: 1 });
         }
         break;
+      case "g":
+        if (canActNow(event.key) && gs.earlyCallGold !== null && gs.earlyCallGold !== undefined) {
+          dispatch({ commandId: nextInputCommandId++, type: "action:callNextWave" });
+        }
+        break;
       case "f":
         if (canActNow(event.key) && selectionActive(gs)) {
           const currentMode =

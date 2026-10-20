@@ -146,6 +146,7 @@ export class SnapshotStore {
   private buildingEffectSignature = "";
   private pickerSignature = "";
   private bossNameSignature = "";
+  private previewSignature = "";
   private siteSignature = "";
   private cachedSelectedTower: Tower | null = null;
   // Per-tower last-frame waveDamage, used to derive `previousWaveDamage` for the
@@ -451,6 +452,14 @@ export class SnapshotStore {
       // resets the block cursor.
       gs.bonusPickerSelectedOption = 0;
     }
+    const preview = meta.nextWavePreview ?? null;
+    const previewSignature = preview ? `${meta.runId ?? 0}|${preview.wave}|${preview.bossAbilities.join(",")}` : "";
+    if (previewSignature !== this.previewSignature) {
+      this.previewSignature = previewSignature;
+      gs.nextWavePreview = preview;
+    }
+    const earlyCallGold = meta.earlyCallGold ?? null;
+    if (gs.earlyCallGold !== earlyCallGold) gs.earlyCallGold = earlyCallGold;
     const names = meta.nextBossAbilityNames ?? [];
     const nameSignature = `${meta.runId ?? 0}|${names.join("|")}`;
     if (nameSignature !== this.bossNameSignature) {

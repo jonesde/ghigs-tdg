@@ -63,7 +63,7 @@ function handleBaseNodeClick(index: number, element: HTMLElement) {
     saveAndSyncPersist(gemsBefore);
   } else if (result.reason === "Already unlocked") {
     const refundGems = canRefundBase(persistStore.$state, index);
-    if (refundGems > 0) {
+    if (refundGems > 0 && !refundBlocked(element)) {
       showBaseRefundConfirm(index, refundGems);
     } else {
       flashElement(element);
@@ -80,7 +80,7 @@ function handleTowerNodeClick(towerId: TowerId, tier: string, index: number, ele
     saveAndSyncPersist(gemsBefore);
   } else if (result.reason === "Already unlocked") {
     const refundGems = canRefund(persistStore.$state, towerId, tier, index);
-    if (refundGems > 0) {
+    if (refundGems > 0 && !refundBlocked(element)) {
       showRefundConfirm(towerId, tier, index, refundGems);
     } else {
       flashElement(element);
@@ -88,6 +88,15 @@ function handleTowerNodeClick(towerId: TowerId, tier: string, index: number, ele
   } else {
     flashElement(element);
   }
+}
+
+// Opened from the pause menu means a run is live. Purchases still apply mid-run, but
+// refunds wait until it ends, so a respec cannot answer the wave on screen.
+function refundBlocked(element: HTMLElement): boolean {
+  if (!uiStore.showSkillTree) return false;
+  uiStore.showNotification("Refunds open between runs");
+  flashElement(element);
+  return true;
 }
 
 function goBack() {
@@ -101,7 +110,7 @@ function goBack() {
 function handleGeneralClick(key: string, index: number, element: HTMLElement) {
   if (isGeneralUnlocked(persistStore.$state, key, index)) {
     const refundGems = canRefundGeneral(persistStore.$state, key, index);
-    if (refundGems > 0) {
+    if (refundGems > 0 && !refundBlocked(element)) {
       showGeneralRefundConfirm(key, index, refundGems);
     }
     return;
@@ -126,7 +135,7 @@ function handleGeneralClick(key: string, index: number, element: HTMLElement) {
 function handleSellOptionClick(index: number, element: HTMLElement) {
   if (getGeneralAddonValue(persistStore.$state, "sellOption") === sellOptionMode(index)) {
     const refundGems = canRefundGeneral(persistStore.$state, "sellOption", index);
-    if (refundGems > 0) {
+    if (refundGems > 0 && !refundBlocked(element)) {
       showGeneralRefundConfirm("sellOption", index, refundGems);
     } else {
       flashElement(element);
@@ -456,7 +465,7 @@ function showRefundAllConfirm() {
     </div>
 
     <div class="skill-footer">
-      <button class="refund-all-btn" @click="showRefundAllConfirm()">Refund All Gems</button>
+      <button v-if="!uiStore.showSkillTree" class="refund-all-btn" @click="showRefundAllConfirm()">Refund All Gems</button>
       <button class="reset-btn" @click="showResetConfirm()">Reset Profile</button>
     </div>
   </div>

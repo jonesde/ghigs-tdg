@@ -1,0 +1,163 @@
+<script setup lang="ts">
+import { computed } from "vue";
+import { getGameContent } from "@/content/gameContent.js";
+import { dispatchCommand } from "@/sim/commandBus.js";
+import { useGameStore } from "@/stores/game.js";
+import { useMapThemeStore } from "@/stores/mapTheme.js";
+import { enemyOrder } from "./enemyOrder.js";
+
+const gameStore = useGameStore();
+const themeStore = useMapThemeStore();
+
+interface PreviewChip {
+  type: string;
+  count: number;
+  name: string;
+  color: string;
+  traits: string[];
+}
+
+function traitsFor(type: string): string[] {
+  const meta = getGameContent().enemies.types[type];
+  if (!meta) return [];
+  const traits: string[] = [];
+  if ((meta.armor ?? 0) > 0) traits.push("armored");
+  if ((meta.shield ?? 0) > 0) traits.push("shielded");
+  if (meta.flyingHeight > 0) traits.push("flying");
+  if ((meta.heal ?? 0) > 0) traits.push("heals");
+  if (meta.spawnIntervalSeconds) traits.push("spawns");
+  if (meta.speed >= 1.5) traits.push("fast");
+  return traits;
+}
+
+const traitGlyph: Record<string, string> = {
+  armored: "⛨",
+  shielded: "◈",
+  flying: "✈",
+  heals: "✚",
+  spawns: "⁂",
+  fast: "»",
+};
+
+const chips = computed<PreviewChip[]>(() => {
+  const composition = gameStore.nextWavePreview?.composition ?? {};
+  const types = Object.keys(composition).filter((type) => (composition[type] ?? 0) > 0);
+  types.sort((left, right) => enemyOrder.indexOf(left) - enemyOrder.indexOf(right));
+  return types.map((type) => {
+    const visual = themeStore.getEnemyVisual(type);
+    return {
+      type,
+      count: composition[type] ?? 0,
+      name: visual?.name ?? type,
+      color: visual?.color ?? "#e85a6a",
+      traits: traitsFor(type),
+    };
+  });
+});
+
+const bossAbilities = computed(() => gameStore.nextWavePreview?.bossAbilities ?? []);
+
+const callLabel = computed(() => {
+  const gold = gameStore.earlyCallGold;
+  if (gold === null) return null;
+  return gold > 0 ? `+${gold}` : "Go";
+});
+
+function callNextWave(): void {
+  dispatchCommand({ commandId: 0, type: "action:callNextWave" });
+}
+</script>
+
+<template>
+  <div v-if="gameStore.nextWavePreview" class="next-wave-strip" aria-label="Next wave">
+    <span class="next-wave-label">Next {{ gameStore.nextWavePreview.wave }}</span>
+    <span
+      v-for="chip in chips"
+      :key="chip.type"
+      class="next-wave-chip"
+      :class="{ boss: chip.type === 'boss' }"
+      :title="`${chip.name}${chip.traits.length ? ` (${chip.traits.join(', ')})` : ''}${
+        chip.type === 'boss' && bossAbilities.length ? ` — ${bossAbilities.join(', ')}` : ''
+      }`"
+    >
+      <span class="chip-dot" :style="{ background: chip.color }"></span>
+      <span class="chip-count">{{ chip.count }}</span>
+      <span v-for="trait in chip.traits" :key="trait" class="chip-trait">{{ traitGlyph[trait] }}</span>
+      <span v-if="chip.type === 'boss' && bossAbilities.length" class="chip-ability">{{ bossAbilities.join(", ") }}</span>
+    </span>
+    <button
+      v-if="callLabel !== null"
+      type="button"
+      class="call-wave-btn"
+      :title="'Start the next wave now (g)'"
+      :aria-label="`Call next wave early, ${callLabel} gold`"
+      @click="callNextWave"
+    >
+      ▶▶ <span class="call-gold">{{ callLabel }}</span>
+    </button>
+  </div>
+</template>
+
+<style scoped>
+.next-wave-strip {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.next-wave-label {
+  color: var(--color-text-dim);
+  margin-right: 2px;
+}
+
+.next-wave-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 1px 5px;
+  border-radius: 9px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+}
+
+.next-wave-chip.boss {
+  border-color: var(--color-danger);
+}
+
+.chip-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.chip-count {
+  font-variant-numeric: tabular-nums;
+}
+
+.chip-trait {
+  color: var(--color-text-dim);
+  font-size: 11px;
+}
+
+.chip-ability {
+  color: var(--color-danger);
+  margin-left: 2px;
+}
+
+.call-wave-btn {
+  margin-left: 4px;
+  padding: 2px 8px;
+  border-radius: 4px;
+  border: 1px solid var(--color-gold);
+  background: transparent;
+  color: var(--color-gold);
+  cursor: pointer;
+  font-size: 12px;
+}
+
+.call-wave-btn:hover {
+  background: color-mix(in srgb, var(--color-gold) 18%, transparent);
+}
+</style>

@@ -104,7 +104,7 @@ const row2 = buildRow(2, [
   ...["A", "S", "D", "F", "G", "H", "J", "K", "L"].map((label) => ({
     label,
     width: keySize,
-    highlighted: ["A", "S", "D", "F"].includes(label),
+    highlighted: ["A", "S", "D", "F", "G"].includes(label),
   })),
   { label: ";", width: keySize },
   { label: "'", width: keySize },
@@ -291,6 +291,13 @@ const keyboardKeys = [...row0, ...row1, ...row2, ...row3, ...row3Arrows, ...row4
                 </g>
 
                 <g class="kb-label-group">
+                  <text x="242" y="286" class="kb-label-text">
+                    <tspan class="kb-label-key">G</tspan>
+                    <tspan class="kb-label-desc"> Call Next Wave</tspan>
+                  </text>
+                </g>
+
+                <g class="kb-label-group">
                   <text x="200" y="246" class="kb-label-text">
                     <tspan class="kb-label-key">Space</tspan>
                     <tspan class="kb-label-desc"> Pause/Resume</tspan>
@@ -398,6 +405,10 @@ const keyboardKeys = [...row0, ...row1, ...row2, ...row3, ...row3Arrows, ...row4
                 <tr>
                   <td><kbd>F</kbd></td>
                   <td>Cycle targeting mode on the selected tower (first → last → etc)</td>
+                </tr>
+                <tr>
+                  <td><kbd>G</kbd></td>
+                  <td>Call the next wave now once the current one has fully arrived; pays bonus gold for the time saved</td>
                 </tr>
                 <tr>
                   <td>Click empty tile</td>

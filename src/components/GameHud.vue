@@ -7,6 +7,7 @@ import { useGameStore } from "@/stores/game.js";
 import { useMapThemeStore } from "@/stores/mapTheme.js";
 import { usePersistStore } from "@/stores/persist.js";
 import { useUiStore } from "@/stores/ui.js";
+import NextWaveStrip from "./NextWaveStrip.vue";
 
 const gameStore = useGameStore();
 const persistStore = usePersistStore();
@@ -113,6 +114,7 @@ onUnmounted(() => {
           <span>Wave</span>
           <span class="hud-value">{{ gameStore.currentWave }}</span>
         </span>
+        <NextWaveStrip />
         <button
           v-if="bonusParts.length"
           type="button"
