@@ -16,7 +16,8 @@
     "format:fix": "biome format --write src/ tests/",
     "typecheck": "tsc --noEmit",
     "check:sim-boundary": "bash scripts/check-sim-boundary.sh",
-    "check": "npm run lint && npm run typecheck && npm run check:sim-boundary && npm run test"
+    "check": "npm run lint && npm run typecheck && npm run check:sim-boundary && npm run test",
+    "balance": "vitest run --config vitest.balance.config.ts"
   },
   "dependencies": {
     "@dimforge/rapier2d-compat": "^0.19.3",

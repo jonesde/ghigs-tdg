@@ -1,0 +1,230 @@
+// @ts-nocheck
+import { getGameContent } from "@/content/gameContent.js";
+import { applyCommand } from "@/sim/applyCommand.js";
+import type { Command } from "@/sim/Command.js";
+import { GameEngine } from "@/sim/GameEngine.js";
+import { GameState } from "@/sim/GameRunState.js";
+import { createDefaultPersistState, type PersistState } from "@/sim/PersistState.js";
+import { stepSecondsForTimeScale } from "@/sim/stepBudget.js";
+import { baseSelectionId } from "@/sim/towers/BaseDefense.js";
+import type { Tower } from "@/sim/towers/Tower.js";
+import { createTestThemeBundle, MockHostBindings } from "../helpers/mock-stores";
+
+export type UnlockProfile = "fresh" | "mid" | "full";
+
+export type BotCommand = Command extends infer Each ? (Each extends Command ? Omit<Each, "commandId"> : never) : never;
+
+export interface BotContext {
+  engine: GameEngine;
+  // Applies a command through the same validation + dispatch the worker uses, and
+  // books any gold drop it causes against the given spend category.
+  issue(command: BotCommand, spendCategory?: SpendCategory): boolean;
+}
+
+export type SpendCategory = "build" | "upgrade" | "base" | "cache" | "other";
+
+export interface BalanceBot {
+  name: string;
+  decide(context: BotContext): void;
+}
+
+export interface WaveMetrics {
+  wave: number;
+  waveSeconds: number;
+  goldAtStart: number;
+  goldEarned: number;
+  goldSpent: Record<SpendCategory, number>;
+  enemyHpSpawned: number;
+  enemiesSpawned: number;
+  towerPaperDps: number;
+  basePaperDps: number;
+  towerCount: number;
+  meanTowerLevel: number;
+  baseLevel: number;
+  baseHealth: number;
+  maxBaseHealth: number;
+  baseDamageTaken: number;
+}
+
+export interface BalanceRunResult {
+  bot: string;
+  mapIndex: number;
+  profile: UnlockProfile;
+  difficultyTick: number;
+  finalWave: number;
+  victory: boolean;
+  simSeconds: number;
+  wallMs: number;
+  waves: WaveMetrics[];
+  towerMix: Record<string, number>;
+}
+
+export interface BalanceRunOptions {
+  bot: BalanceBot;
+  mapIndex: number;
+  profile: UnlockProfile;
+  difficultyTick?: number;
+  maxWave?: number;
+  decisionIntervalSeconds?: number;
+  timeScale?: number;
+}
+
+export function applyUnlockProfile(persist: PersistState, profile: UnlockProfile): void {
+  if (profile === "fresh") return;
+  const full = profile === "full";
+  for (const unlocks of Object.values(persist.unlocked)) {
+    unlocks.levels = unlocks.levels.map((_, index) => full || index < 5);
+    unlocks.variantA = unlocks.variantA.map((_, index) => full || index === 0);
+    unlocks.variantB = unlocks.variantB.map((_, index) => full || index === 0);
+    if (full) unlocks.addons = unlocks.addons.map(() => true);
+  }
+  persist.baseUnlocks.levels = persist.baseUnlocks.levels.map((_, index) => full || index < 5);
+}
+
+export function towerPaperDps(tower: Tower): number {
+  if (tower.isGhost) return 0;
+  const stats = tower.stats;
+  const chainTargets = 1 + (stats.chain ?? 0);
+  return stats.damage * stats.fireRate * chainTargets;
+}
+
+function basePaperDps(engine: GameEngine): number {
+  const defense = engine.baseDefense;
+  if (!defense) return 0;
+  const shortGun = defense.shortGun();
+  const longGun = defense.longGun();
+  const shortDps = shortGun ? shortGun.damage * shortGun.fireRate * defense.shortSentries.length : 0;
+  const longDps = longGun ? longGun.damage * longGun.fireRate * defense.longSentries.length : 0;
+  return shortDps + longDps;
+}
+
+function emptySpend(): Record<SpendCategory, number> {
+  return { build: 0, upgrade: 0, base: 0, cache: 0, other: 0 };
+}
+
+export function runBalance(options: BalanceRunOptions): BalanceRunResult {
+  const wallStartedAt = performance.now();
+  const persist = createDefaultPersistState();
+  applyUnlockProfile(persist, options.profile);
+  persist.difficulty.multiplierTick = options.difficultyTick ?? 0;
+  const engine = new GameEngine(persist, createTestThemeBundle(), new MockHostBindings(), options.mapIndex);
+  engine.loadMap(options.mapIndex);
+
+  const maxWave = options.maxWave ?? getGameContent().economy.victoryWave;
+  const stepSeconds = stepSecondsForTimeScale(options.timeScale ?? 8);
+  const decisionInterval = options.decisionIntervalSeconds ?? 1;
+  let nextCommandId = 1;
+  let spentThisWave = emptySpend();
+
+  const context: BotContext = {
+    engine,
+    issue(command, spendCategory = "other") {
+      const goldBefore = engine.runState.gold;
+      const applied = applyCommand(engine, { ...command, commandId: nextCommandId++ } as Command);
+      const spent = goldBefore - engine.runState.gold;
+      if (spent > 0) spentThisWave[spendCategory] += spent;
+      return applied;
+    },
+  };
+
+  if (engine.runState.state === GameState.PAUSED) engine.togglePause();
+
+  const waves: WaveMetrics[] = [];
+  const seenEnemyIds = new Set<number>();
+  let trackedWave = engine.runState.currentWave;
+  let waveStartedAt = 0;
+  let goldAtStart = engine.runState.gold;
+  let goldEarned = 0;
+  let enemyHpSpawned = 0;
+  let enemiesSpawned = 0;
+  let baseHealthAtStart = engine.runState.baseHealth;
+  let simSeconds = 0;
+  let sinceDecision = decisionInterval;
+
+  const closeWave = (): void => {
+    const towers = engine.towerManager?.towers ?? [];
+    const towerDps = towers.reduce((sum, tower) => sum + towerPaperDps(tower), 0);
+    waves.push({
+      wave: trackedWave,
+      waveSeconds: simSeconds - waveStartedAt,
+      goldAtStart,
+      goldEarned,
+      goldSpent: spentThisWave,
+      enemyHpSpawned,
+      enemiesSpawned,
+      towerPaperDps: towerDps,
+      basePaperDps: basePaperDps(engine),
+      towerCount: towers.length,
+      meanTowerLevel: towers.length ? towers.reduce((sum, tower) => sum + tower.level, 0) / towers.length : 0,
+      baseLevel: engine.baseDefense?.level ?? 1,
+      baseHealth: engine.runState.baseHealth,
+      maxBaseHealth: engine.runState.maxBaseHealth,
+      baseDamageTaken: Math.max(0, baseHealthAtStart - engine.runState.baseHealth),
+    });
+    waveStartedAt = simSeconds;
+    goldAtStart = engine.runState.gold;
+    goldEarned = 0;
+    enemyHpSpawned = 0;
+    enemiesSpawned = 0;
+    spentThisWave = emptySpend();
+    baseHealthAtStart = engine.runState.baseHealth;
+  };
+
+  const terminal = (): boolean =>
+    engine.runState.state === GameState.GAME_OVER || engine.runState.state === GameState.VICTORY;
+
+  while (!terminal() && engine.runState.currentWave <= maxWave) {
+    if (sinceDecision >= decisionInterval || engine.runState.bonusPicker || engine.progressivePlacementHold) {
+      sinceDecision = 0;
+      options.bot.decide(context);
+    }
+    if (engine.runState.state === GameState.PAUSED) {
+      // A picker or placement hold the bot did not resolve would stall the run forever.
+      if (engine.runState.bonusPicker) context.issue({ type: "action:dismissBonus" });
+      else if (engine.progressivePlacementHold) break;
+      else engine.togglePause();
+      continue;
+    }
+    const goldBeforeStep = engine.runState.gold;
+    engine.update(stepSeconds);
+    simSeconds += stepSeconds;
+    sinceDecision += stepSeconds;
+    const goldDelta = engine.runState.gold - goldBeforeStep;
+    if (goldDelta > 0) goldEarned += goldDelta;
+
+    for (const enemy of engine.enemyManager?.enemies ?? []) {
+      if (seenEnemyIds.has(enemy.id)) continue;
+      seenEnemyIds.add(enemy.id);
+      enemyHpSpawned += enemy.maxHp + (enemy.maxShield ?? 0);
+      enemiesSpawned++;
+    }
+    if (engine.runState.currentWave !== trackedWave) {
+      if (trackedWave > 0) closeWave();
+      else waveStartedAt = simSeconds;
+      trackedWave = engine.runState.currentWave;
+    }
+  }
+  if (trackedWave > 0) closeWave();
+
+  const towerMix: Record<string, number> = {};
+  for (const tower of engine.towerManager?.towers ?? []) {
+    const key = tower.variant ? `${tower.type}${tower.variant}` : tower.type;
+    towerMix[key] = (towerMix[key] ?? 0) + 1;
+  }
+  const result: BalanceRunResult = {
+    bot: options.bot.name,
+    mapIndex: options.mapIndex,
+    profile: options.profile,
+    difficultyTick: options.difficultyTick ?? 0,
+    finalWave: engine.runState.currentWave,
+    victory: engine.runState.state === GameState.VICTORY,
+    simSeconds,
+    wallMs: performance.now() - wallStartedAt,
+    waves,
+    towerMix,
+  };
+  engine.dispose();
+  return result;
+}
+
+export { baseSelectionId };

@@ -1,0 +1,257 @@
+// @ts-nocheck
+import { getGameContent } from "@/content/gameContent.js";
+import type { TowerId } from "@/content/towerIds.js";
+import type { GameEngine } from "@/sim/GameEngine.js";
+import type { Tower } from "@/sim/towers/Tower.js";
+import { applyUpgradeCostReduction } from "@/sim/towers/towerEconomy.js";
+import { type BalanceBot, type BotContext, baseSelectionId } from "./harness";
+
+// A stand-in for a competent player: every decision buys the single option with the
+// most expected damage per gold, where expected damage is paper DPS times the number
+// of corridor tiles the shooter covers (a proxy for time an enemy spends in range).
+// When the best option is not affordable yet, it saves instead of buying a worse one.
+
+export interface GreedyConfig {
+  name: string;
+  towerTypes: TowerId[];
+  variants: Partial<Record<TowerId, "A" | "B">>;
+  allowBase: boolean;
+  // Diminishing value per extra tower of one type keeps the mix from collapsing onto
+  // whichever type has the best single-tower ratio when the player has several types.
+  sameTypePenalty?: number;
+  // An affordable option is bought when its value is at least this fraction of the best.
+  saveThreshold?: number;
+}
+
+interface Option {
+  value: number;
+  cost: number;
+  apply(context: BotContext): void;
+}
+
+function corridorTiles(engine: GameEngine): { x: number; y: number }[] {
+  const grid = engine.grid!;
+  const tiles: { x: number; y: number }[] = [];
+  for (let tileY = 0; tileY < grid.height; tileY++) {
+    for (let tileX = 0; tileX < grid.width; tileX++) {
+      if (grid.isPath(tileX, tileY) || grid.isSpawn(tileX, tileY)) tiles.push({ x: tileX, y: tileY });
+    }
+  }
+  return tiles;
+}
+
+function coverageAt(corridor: { x: number; y: number }[], tileX: number, tileY: number, rangeTiles: number): number {
+  const rangeSquared = rangeTiles * rangeTiles;
+  let coverage = 0;
+  for (const tile of corridor) {
+    const deltaX = tile.x - tileX;
+    const deltaY = tile.y - tileY;
+    if (deltaX * deltaX + deltaY * deltaY <= rangeSquared) coverage++;
+  }
+  return coverage;
+}
+
+function multiTargetFactor(stats: { chain?: number; splash?: number }): number {
+  return (1 + 0.6 * (stats.chain ?? 0)) * (1 + 1.5 * (stats.splash ?? 0));
+}
+
+function towerValue(stats: { damage: number; fireRate: number; chain?: number; splash?: number }): number {
+  return stats.damage * stats.fireRate * multiTargetFactor(stats);
+}
+
+function statsAtNextLevel(tower: Tower, variant: "A" | "B" | null): ReturnType<Tower["_computeStats"]> {
+  const savedLevel = tower.level;
+  const savedVariant = tower.variant;
+  tower.level = savedLevel + 1;
+  if (variant) tower.variant = variant;
+  tower.clearStatsCache();
+  const stats = tower._computeStats();
+  tower.level = savedLevel;
+  tower.variant = savedVariant;
+  tower.clearStatsCache();
+  return stats;
+}
+
+function clickTile(context: BotContext, tileX: number, tileY: number, category?: "build"): void {
+  const world = context.engine.grid!.tileToWorld(tileX, tileY);
+  context.issue({ type: "input:click", worldX: world.x, worldY: world.y }, category);
+}
+
+function pickBestCard(engine: GameEngine): number {
+  const offer = engine.runState.bonusPicker?.offer;
+  const cards: string[] = offer ? [...offer] : [];
+  const preference = ["typed", "sharpened", "quickHands", "largePurse", "bounty", "smallPurse"];
+  for (const preferred of preference) {
+    const index = cards.findIndex((id) => String(id).toLowerCase().includes(preferred.toLowerCase()));
+    if (index >= 0) return index;
+  }
+  return 0;
+}
+
+function claimSites(context: BotContext): void {
+  const engine = context.engine;
+  const claimable = [
+    ...engine.sites.supplyDrops.map((site) => ({ tileX: site.tileX, tileY: site.tileY })),
+    ...engine.sites.mapCaches.filter((site) => site.hp <= 0).map((site) => ({ tileX: site.tileX, tileY: site.tileY })),
+  ];
+  for (const site of claimable) {
+    clickTile(context, site.tileX, site.tileY);
+    if (!engine.runState.bonusPicker) continue;
+    context.issue({ type: "action:pickBonus", index: pickBestCard(engine) });
+    if (engine.runState.bonusPicker) context.issue({ type: "action:dismissBonus" });
+  }
+}
+
+export function createGreedyBot(config: GreedyConfig): BalanceBot {
+  let corridor: { x: number; y: number }[] | null = null;
+  const penalty = config.sameTypePenalty ?? 0.97;
+  const saveThreshold = config.saveThreshold ?? 0.5;
+
+  const collectOptions = (engine: GameEngine): Option[] => {
+    const options: Option[] = [];
+    const grid = engine.grid!;
+    corridor ??= corridorTiles(engine);
+    const towers = engine.towerManager?.towers ?? [];
+    const countByType = new Map<string, number>();
+    for (const tower of towers) countByType.set(tower.type, (countByType.get(tower.type) ?? 0) + 1);
+
+    for (const towerType of config.towerTypes) {
+      const base = getGameContent().towers.base[towerType];
+      const cost = getGameContent().towers.meta[towerType].cost;
+      let bestTile: { tileX: number; tileY: number; coverage: number } | null = null;
+      for (let tileY = 0; tileY < grid.height; tileY++) {
+        for (let tileX = 0; tileX < grid.width; tileX++) {
+          if (!grid.isTerrain(tileX, tileY) || !grid.canBuild(tileX, tileY)) continue;
+          const coverage = coverageAt(corridor, tileX, tileY, base.range);
+          if (!bestTile || coverage > bestTile.coverage) bestTile = { tileX, tileY, coverage };
+        }
+      }
+      if (!bestTile || bestTile.coverage === 0) continue;
+      const sameType = countByType.get(towerType) ?? 0;
+      const value = (towerValue({ ...base, chain: base.chain ?? 0 }) * bestTile.coverage * penalty ** sameType) / cost;
+      const tile = bestTile;
+      options.push({
+        value,
+        cost,
+        apply(context) {
+          context.issue({ type: "action:selectBuildType", towerType });
+          clickTile(context, tile.tileX, tile.tileY, "build");
+          context.issue({ type: "action:cancelBuildMode" });
+        },
+      });
+    }
+
+    for (const tower of towers) {
+      if (tower.isGhost) continue;
+      const check = tower.canUpgrade(engine.persistState);
+      let variant: "A" | "B" | null = null;
+      let cost = 0;
+      if (check.needVariant) {
+        variant = config.variants[tower.type as TowerId] ?? "A";
+        const unlocks = engine.persistState.unlocked[tower.type];
+        if (!(variant === "A" ? unlocks?.variantA[0] : unlocks?.variantB[0])) continue;
+        cost = applyUpgradeCostReduction(tower.upgradeCost(5), engine.persistState.generalAddons.upgradeCostReduction);
+      } else if (check.ok) {
+        cost = engine.getUpgradeCost(tower);
+      } else {
+        continue;
+      }
+      const current = tower.stats;
+      const next = statsAtNextLevel(tower, variant);
+      const gain =
+        towerValue(next) * coverageAt(corridor, tower.tileX, tower.tileY, next.range) -
+        towerValue(current) * coverageAt(corridor, tower.tileX, tower.tileY, current.range);
+      const towerId = String(tower.id);
+      const chosenVariant = variant;
+      options.push({
+        value: gain / cost,
+        cost,
+        apply(context) {
+          context.issue({ type: "action:selectTower", towerId });
+          if (chosenVariant) context.issue({ type: "action:specialize", variant: chosenVariant }, "upgrade");
+          else context.issue({ type: "action:upgradeSelected" }, "upgrade");
+        },
+      });
+    }
+
+    if (config.allowBase) {
+      const snapshot = engine.baseDefenseSnapshot();
+      if (snapshot?.canUpgrade) {
+        const defense = engine.baseDefense!;
+        const baseTile = grid.getBase();
+        const gunValue = (gun: { range: number; damage: number; fireRate: number } | null, count: number): number =>
+          gun ? gun.damage * gun.fireRate * count * coverageAt(corridor!, baseTile.x, baseTile.y, gun.range) : 0;
+        const currentValue =
+          gunValue(defense.shortGun(), defense.shortSentries.length) +
+          gunValue(defense.longGun(), defense.longSentries.length);
+        const content = getGameContent().towers.baseDefense;
+        const nextLevel = snapshot.nextLevel;
+        const nextShort = content.shortRange[nextLevel - 1] ?? null;
+        const nextLong = nextLevel >= 4 ? (content.longRange[nextLevel - 4] ?? null) : null;
+        const levelSevenMult = nextLevel >= 7 ? content.levelSevenDamageMultiplier : 1;
+        const scale = (gun) => (gun ? { ...gun, damage: gun.damage * levelSevenMult } : null);
+        const nextValue = gunValue(scale(nextShort), 4) + gunValue(scale(nextLong), 4);
+        options.push({
+          value: (nextValue - currentValue) / snapshot.upgradeCost,
+          cost: snapshot.upgradeCost,
+          apply(context) {
+            context.issue({ type: "action:selectTower", towerId: baseSelectionId });
+            context.issue({ type: "action:upgradeSelected" }, "base");
+          },
+        });
+      }
+    }
+    return options;
+  };
+
+  return {
+    name: config.name,
+    decide(context) {
+      const engine = context.engine;
+      if (!engine.grid) return;
+      claimSites(context);
+      if (engine.runState.bonusPicker || engine.progressivePlacementHold) return;
+      for (let actionIndex = 0; actionIndex < 24; actionIndex++) {
+        const options = collectOptions(engine).filter((option) => option.value > 0);
+        if (options.length === 0) break;
+        options.sort((left, right) => right.value - left.value);
+        // Saving for the best option only pays when it is much better than what is
+        // affordable now; otherwise waves outpace the savings.
+        const gold = engine.runState.gold;
+        const bestValue = options[0]!.value;
+        const best = options.find((option) => option.cost <= gold && option.value >= saveThreshold * bestValue);
+        if (!best) break;
+        const goldBefore = engine.runState.gold;
+        best.apply(context);
+        if (engine.runState.gold >= goldBefore) break;
+      }
+      context.issue({ type: "action:selectTower", towerId: null });
+    },
+  };
+}
+
+const combatTowers: TowerId[] = ["basic", "ice", "cannon", "sniper", "lightning", "railgun"];
+const defaultVariants: Partial<Record<TowerId, "A" | "B">> = {
+  basic: "B",
+  ice: "B",
+  cannon: "B",
+  sniper: "A",
+  lightning: "A",
+  railgun: "B",
+};
+
+export function greedyBots(): BalanceBot[] {
+  return [
+    createGreedyBot({ name: "greedy", towerTypes: combatTowers, variants: defaultVariants, allowBase: true }),
+    createGreedyBot({ name: "greedyNoBase", towerTypes: combatTowers, variants: defaultVariants, allowBase: false }),
+    ...combatTowers.map((towerType) =>
+      createGreedyBot({
+        name: `only-${towerType}`,
+        towerTypes: [towerType],
+        variants: defaultVariants,
+        allowBase: false,
+        sameTypePenalty: 1,
+      }),
+    ),
+  ];
+}
