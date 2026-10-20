@@ -174,6 +174,10 @@ export class BaseDefense {
     this.recomputeMaxHealth();
   }
 
+  paidLevelCosts(): number[] {
+    return [...this.levelCosts];
+  }
+
   lastPaidCost(): number {
     return this.levelCosts[this.levelCosts.length - 1] ?? 0;
   }

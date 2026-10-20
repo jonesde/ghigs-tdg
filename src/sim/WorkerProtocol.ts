@@ -2,6 +2,7 @@ import type { Command } from "./Command.js";
 import type { ConfirmPayload, PersistStateSlice, SoundName, ThemeBundle, UiEvent } from "./HostBindings.js";
 import type { PersistState } from "./PersistState.js";
 import type { WorkerPerfSample } from "./perfTrace.js";
+import type { RunCheckpoint } from "./runCheckpoint.js";
 import type { SimulationSnapshot } from "./SimulationSnapshot.js";
 
 // Worker → Main
@@ -11,6 +12,7 @@ export type WorkerToMainMessage =
   | { type: "notifyUi"; event: UiEvent }
   | { type: "schedulePersistSave"; state: PersistStateSlice }
   | { type: "gridTowerSync"; x: number; y: number; placed: boolean }
+  | { type: "checkpoint"; checkpoint: RunCheckpoint | null }
   | { type: "requestConfirm"; payload: ConfirmPayload; requestId: number }
   | { type: "workerReady" }
   | { type: "disposed" }
@@ -28,6 +30,8 @@ export type MainToWorkerMessage =
       mapIndex: number;
       randomMapParams?: unknown;
       progressiveMapParams?: unknown;
+      // A wave-boundary save to replay onto the loaded map instead of starting at wave 0.
+      checkpoint?: RunCheckpoint;
       // Main thread sets this only for a dev build opened with ?perf=1.
       perf?: boolean;
     }

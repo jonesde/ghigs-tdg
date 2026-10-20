@@ -93,6 +93,10 @@ export function isHealerType(type: string): boolean {
   return healerTypes.includes(type);
 }
 
+export function waveCompositionSeed(mapSeed: number, wave: number): number {
+  return (Math.imul(mapSeed ^ 0x2c1b3c6d, 0x9e3779b1) ^ Math.imul(wave + 1, 0x85ebca6b)) >>> 0;
+}
+
 export class WaveManager {
   spawnStates: SpawnState[];
   prevWaveSpawnIndices: Set<number>;
@@ -110,9 +114,11 @@ export class WaveManager {
   bossesThisWave: number;
   baseReached: boolean;
   waveComposition: Record<string, number>;
-  // Wave composition stream. Spawn picks draw from their own stream, so generating
-  // the next wave early for the preview cannot shift which mouth an enemy uses.
-  rng: () => number;
+  // Wave N's composition draws from its own stream seeded by (map seed, N), so a
+  // wave's contents do not depend on how many waves were generated before it: the
+  // preview, a resumed checkpoint, and an uninterrupted run all agree. Spawn picks
+  // draw from a separate stream.
+  private compositionSeed: number;
   private spawnPickRng: () => number;
   // The next wave, generated ahead of its start so the HUD can show what is coming.
   private upcoming: { wave: number; entries: WaveEntry[]; composition: Record<string, number> } | null = null;
@@ -137,7 +143,7 @@ export class WaveManager {
     this.regionId = map.regionId;
     this.enemyManager = enemyManager;
     this.bossCadence = map.bossCadence;
-    this.rng = mulberry32(map.seed);
+    this.compositionSeed = map.seed;
     this.spawnPickRng = mulberry32(map.seed ^ 0x5bd1e995);
     this.currentWave = 0;
     this.maxWaves = victoryWave;
@@ -311,6 +317,7 @@ export class WaveManager {
   }
 
   generateWave(n: number): WaveEntry[] {
+    const rng = mulberry32(waveCompositionSeed(this.compositionSeed, n));
     const progressive = this.map.style === "progressive";
     const baseCount = progressive
       ? progressiveWaveUnitCount(n, this.map.level, this.map.entryCount ?? 1)
@@ -339,13 +346,13 @@ export class WaveManager {
       if (healerBacklog.length > 0 && sinceLastHealer >= healerMinGap) {
         type = healerBacklog.shift()!;
       } else {
-        type = this.rollType(n);
+        type = this.rollType(rng, n);
         if (isHealerType(type) && sinceLastHealer < healerMinGap) {
           healerBacklog.push(type);
-          type = this.rollType(n, healerTypes);
+          type = this.rollType(rng, n, healerTypes);
         }
       }
-      out.push({ type, level: enemyLevel, delay: 0.5 + this.rng() * 0.5 });
+      out.push({ type, level: enemyLevel, delay: 0.5 + rng() * 0.5 });
       sinceLastHealer = isHealerType(type) ? 0 : sinceLastHealer + 1;
     }
 
@@ -355,11 +362,11 @@ export class WaveManager {
     return out;
   }
 
-  private rollType(wave: number, excludeTypes: readonly string[] = []): string {
+  private rollType(rng: () => number, wave: number, excludeTypes: readonly string[] = []): string {
     // excludeTypes drops tiers from the cumulative bands so a healer re-roll
     // always yields another type instead of re-looping on healer-types.
     const excluded = new Set(excludeTypes);
-    const rand = this.rng();
+    const rand = rng();
     let cumulative = 0;
     for (const tier of getGameContent().enemies.tierThresholds) {
       if (excluded.has(tier.type)) continue;

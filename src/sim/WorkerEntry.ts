@@ -561,6 +561,7 @@ self.onmessage = async (event: MessageEvent<MainToWorkerMessage>) => {
         } else {
           engine.loadMap(msg.mapIndex);
         }
+        if (msg.checkpoint) engine.restoreCheckpoint(msg.checkpoint);
       } catch (err) {
         engine?.dispose();
         engine = null;

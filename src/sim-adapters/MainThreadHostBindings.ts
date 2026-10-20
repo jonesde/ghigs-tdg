@@ -1,10 +1,12 @@
 import type { EndScreenPayload } from "@/sim/GameRunState.js";
 import type { ConfirmPayload, HostBindings, PersistStateSlice, SoundName, UiEvent } from "@/sim/HostBindings.js";
 import { stampRunHistoryDate } from "@/sim/PersistState.js";
+import type { RunCheckpoint } from "@/sim/runCheckpoint.js";
 import type { SoundManager } from "@/sound/SoundManager.js";
 import { useGameStore } from "@/stores/game.js";
 import { useMapThemeStore } from "@/stores/mapTheme.js";
 import { usePersistStore } from "@/stores/persist.js";
+import { storeRunCheckpoint } from "@/stores/runCheckpointStorage.js";
 import { useUiStore } from "@/stores/ui.js";
 
 export class MainThreadHostBindings implements HostBindings {
@@ -37,6 +39,10 @@ export class MainThreadHostBindings implements HostBindings {
   }
 
   syncGridTower(_x: number, _y: number, _placed: boolean): void {}
+
+  saveCheckpoint(checkpoint: RunCheckpoint | null): void {
+    storeRunCheckpoint(checkpoint);
+  }
 
   schedulePersistSave(state: PersistStateSlice): void {
     const persistStore = usePersistStore();

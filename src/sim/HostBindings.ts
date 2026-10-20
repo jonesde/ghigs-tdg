@@ -2,6 +2,7 @@ import type { TowerId } from "@/content/towerIds.js";
 import type { EnemyVisualMeta, MapThemeData, TowerVisualMeta } from "@/render/themes/index.js";
 import type { EndScreenPayload } from "./GameRunState.js";
 import type { PersistState } from "./PersistState.js";
+import type { RunCheckpoint } from "./runCheckpoint.js";
 
 // Canonical sound-name type — replaces the module-private declaration in SoundManager.ts.
 // Uses a template-literal for tower shoot sounds to give compile-time safety against typos.
@@ -53,6 +54,9 @@ export interface HostBindings extends SoundPlayer {
   schedulePersistSave(state: PersistStateSlice): void;
   syncGridTower(x: number, y: number, placed: boolean): void;
   requestConfirm(payload: ConfirmPayload): Promise<boolean>;
+  // A wave-boundary checkpoint to keep for resume, or null to drop the kept one
+  // (the run ended). Optional so tests and tools without persistence can omit it.
+  saveCheckpoint?(checkpoint: RunCheckpoint | null): void;
 }
 
 // Bundle of theme data passed from the host (SvgGameRoot.vue) into the engine.

@@ -33,6 +33,7 @@ import type { ActiveBuildingBonus } from "@/sim/mapSites.js";
 import { freshActiveBuildingBonus } from "@/sim/mapSites.js";
 import type { BonusPickerState, RunBonuses } from "@/sim/runBonuses.js";
 import { freshRunBonuses } from "@/sim/runBonuses.js";
+import type { RunCheckpoint } from "@/sim/runCheckpoint.js";
 import type {
   BaseDefenseSnapshot,
   MapBuildingSnapshot,
@@ -278,6 +279,8 @@ interface GameStateShape {
   // Gold an early call of the next wave pays now; null when the call is not allowed.
   earlyCallGold: number | null;
   lastStandCooldown: number;
+  // Set by Continue on the menus, read once when the game screen starts its worker.
+  pendingCheckpoint: RunCheckpoint | null;
   supplyDrops: SupplyDropSnapshot[];
   mapCaches: MapCacheSnapshot[];
   mapBuildings: MapBuildingSnapshot[];
@@ -340,6 +343,7 @@ export const useGameStore = defineStore("game", {
     nextWavePreview: null,
     earlyCallGold: null,
     lastStandCooldown: 0,
+    pendingCheckpoint: null,
     supplyDrops: [],
     mapCaches: [],
     mapBuildings: [],
@@ -446,6 +450,12 @@ export const useGameStore = defineStore("game", {
       this.supplyDrops = [];
       this.mapCaches = [];
       this.mapBuildings = [];
+    },
+
+    takePendingCheckpoint(): RunCheckpoint | null {
+      const checkpoint = this.pendingCheckpoint;
+      this.pendingCheckpoint = null;
+      return checkpoint ? (JSON.parse(JSON.stringify(checkpoint)) as RunCheckpoint) : null;
     },
 
     initMap(mapIndex: number, mapData: GeneratedMap, grid: Grid | null) {

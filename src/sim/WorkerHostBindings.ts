@@ -1,4 +1,5 @@
 import type { ConfirmPayload, HostBindings, PersistStateSlice, SoundName, UiEvent } from "./HostBindings.js";
+import type { RunCheckpoint } from "./runCheckpoint.js";
 import type { WorkerToMainMessage } from "./WorkerProtocol.js";
 
 // Inside the worker, `self` is the global DedicatedWorkerGlobalScope.
@@ -27,6 +28,10 @@ export class WorkerHostBindings implements HostBindings {
 
   schedulePersistSave(state: PersistStateSlice): void {
     self.postMessage({ type: "schedulePersistSave", state });
+  }
+
+  saveCheckpoint(checkpoint: RunCheckpoint | null): void {
+    self.postMessage({ type: "checkpoint", checkpoint });
   }
 
   syncGridTower(x: number, y: number, placed: boolean): void {

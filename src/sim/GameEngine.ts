@@ -109,6 +109,7 @@ import {
   offerWithKeystone,
   rollSpecialistType,
 } from "@/sim/runBonuses.js";
+import { type RunCheckpoint, runCheckpointVersion } from "@/sim/runCheckpoint.js";
 import type { BaseDefenseSnapshot } from "@/sim/SimulationSnapshot.js";
 import { stepSecondsForTimeScale } from "@/sim/stepBudget.js";
 import { BaseDefense, baseSelectionId } from "@/sim/towers/BaseDefense.js";
@@ -504,6 +505,8 @@ export class GameEngine {
     this.waveManager = new WaveManager(mapData, this.enemyManager);
     this.waveManager.bossAbilityStamper = (entries, waveNumber) => this.stampBossAbilities(entries, waveNumber);
     this.waveManager.spawnCorridorTiles = (spawnIndex) => this.corridorTilesForSpawn(spawnIndex);
+    this.nextWavePreview = null;
+    this.refreshNextWavePreview();
 
     this.waveGraphTracker = new WaveGraphTracker(
       this.runState,
@@ -863,6 +866,8 @@ export class GameEngine {
     const clearGold = getGameContent().economy.waveClearGold;
     this.earnGold(clearGold.base + clearGold.perWave * wave);
     this.applyWaveProgressRewards(wave);
+    // Cross-module: hands the cleared board to the host to keep for resume.
+    if (wave < victoryWave) this.host.saveCheckpoint?.(this.captureCheckpoint());
     // Stamped at the end of the wave, not onWaveStart, so the medals are already
     // up when the between-waves countdown overlay appears. The victoryWave clear
     // ends the run in this same tick and never opens a countdown.
@@ -1002,6 +1007,8 @@ export class GameEngine {
   endGame(victory: boolean): void {
     if (this.gameEnded) return;
     this.gameEnded = true;
+    // Cross-module: a finished run has nothing to resume, so the host drops its checkpoint.
+    this.host.saveCheckpoint?.(null);
     this.runState.selectedTowerId = null;
     this.runState.selectedTowerType = null;
     this.runState.hoverTile = null;
@@ -2051,6 +2058,102 @@ export class GameEngine {
       composition: { ...upcoming.composition },
       bossAbilities: abilities.map((ability) => bossAbilityLabel(ability)),
     };
+  }
+
+  // Null for a progressive board: its layout replays from a stamp log and its own
+  // offer stream, which a checkpoint does not carry yet.
+  captureCheckpoint(): RunCheckpoint | null {
+    const map = this.runState.map;
+    const defense = this.baseDefense;
+    if (!map || !defense || map.style === "progressive" || this.gameEnded) return null;
+    return structuredClone({
+      version: runCheckpointVersion,
+      themeId: this.themeId,
+      mapIndex: this.runState.mapIndex,
+      randomMapParams: this.randomMapParams,
+      difficultyTick: this.persistState.difficulty.multiplierTick,
+      wave: this.runState.currentWave,
+      gold: this.runState.gold,
+      baseHealth: this.runState.baseHealth,
+      baseLevelCosts: defense.paidLevelCosts(),
+      baseTargeting: defense.targeting,
+      baseDamageDealt: defense.totalDamageDealt,
+      towers: (this.towerManager?.towers ?? []).map((tower) => ({
+        type: tower.type,
+        tileX: tower.tileX,
+        tileY: tower.tileY,
+        variant: tower.variant,
+        levelCosts: [...tower.levelCosts],
+        targeting: tower.targeting,
+        fixedAimDir: tower.fixedAimDir,
+        totalDamageDealt: tower.totalDamageDealt,
+      })),
+      runBonuses: this.runState.runBonuses,
+      sites: this.sites.captureState(),
+      milestoneRewardsClaimed: this.runState.milestoneRewardsClaimed,
+      runGemsEarned: this.runState.runGemsEarned,
+      gemBreakdown: this.runState.gemBreakdown,
+      bossesKilledThisRun: this.runState.bossesKilledThisRun,
+      bossesReachedBaseThisRun: this.runState.bossesReachedBaseThisRun,
+      bossesSpawned: this.runState.bossesSpawned,
+      totalGoldEarned: this.totalGoldEarned,
+    });
+  }
+
+  // Replays a checkpoint onto the freshly loaded map it was taken on. Purchases are
+  // replayed at the price paid; a level the current unlocks no longer allow (a
+  // refund between runs) comes back as gold instead.
+  restoreCheckpoint(checkpoint: RunCheckpoint): boolean {
+    const grid = this.grid;
+    const defense = this.baseDefense;
+    const towerManager = this.towerManager;
+    if (!grid || !defense || !towerManager || !this.waveManager) return false;
+    let refundedGold = 0;
+    const maxBaseLevel = maxLevelForBase(this.persistState);
+    for (const cost of checkpoint.baseLevelCosts) {
+      if (defense.level >= maxBaseLevel) refundedGold += cost;
+      else defense.doUpgrade(cost);
+    }
+    defense.targeting = checkpoint.baseTargeting;
+    defense.totalDamageDealt = checkpoint.baseDamageDealt;
+    for (const saved of checkpoint.towers) {
+      const [buildCost, ...upgradeCosts] = saved.levelCosts;
+      const tower = towerManager.build(saved.type, saved.tileX, saved.tileY, this.persistState, grid, buildCost);
+      if (!tower) {
+        refundedGold += saved.levelCosts.reduce((sum, cost) => sum + cost, 0);
+        continue;
+      }
+      this.host.syncGridTower(saved.tileX, saved.tileY, true);
+      for (const cost of upgradeCosts) {
+        const applied =
+          tower.level === 4 && saved.variant
+            ? tower.specialize(saved.variant, this.persistState, cost)
+            : tower.doUpgrade(this.persistState, cost).ok;
+        if (!applied) refundedGold += cost;
+      }
+      tower.targeting = saved.targeting;
+      tower.fixedAimDir = saved.fixedAimDir;
+      tower.totalDamageDealt = saved.totalDamageDealt;
+      // Past the cancel window: a resumed tower sells, it does not cancel for a full refund.
+      tower._gameSeconds = getGameContent().towers.tuning.cancelBuildWindowMs / 1000 + 1;
+    }
+    this.runState.runBonuses = structuredClone(checkpoint.runBonuses);
+    this.sites.restoreState(checkpoint.sites, grid);
+    this.runState.milestoneRewardsClaimed = { ...checkpoint.milestoneRewardsClaimed };
+    this.runState.runGemsEarned = checkpoint.runGemsEarned;
+    this.runState.gemBreakdown = structuredClone(checkpoint.gemBreakdown);
+    this.runState.bossesKilledThisRun = checkpoint.bossesKilledThisRun;
+    this.runState.bossesReachedBaseThisRun = checkpoint.bossesReachedBaseThisRun;
+    this.runState.bossesSpawned = checkpoint.bossesSpawned;
+    this.totalGoldEarned = checkpoint.totalGoldEarned;
+    this.waveManager.debugJumpToWave(checkpoint.wave);
+    setWave(this.runState, checkpoint.wave);
+    setGold(this.runState, checkpoint.gold + refundedGold);
+    this.refreshAllTowerBonuses();
+    this.runState.baseHealth = Math.min(this.runState.maxBaseHealth, checkpoint.baseHealth);
+    this.nextWavePreview = null;
+    this.refreshNextWavePreview();
+    return true;
   }
 
   // Seconds until Last Stand is ready again; 0 when it can fire.

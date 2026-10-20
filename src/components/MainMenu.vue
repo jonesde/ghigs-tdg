@@ -3,10 +3,13 @@ import { computed, onMounted, ref } from "vue";
 import { useRouter } from "vue-router";
 import GeneratedMapDialog from "@/components/GeneratedMapDialog.vue";
 import ProgressiveMapDialog from "@/components/ProgressiveMapDialog.vue";
+import { resumeCheckpointRun } from "@/composables/resumeRun.js";
 import { getGameContent } from "@/content/gameContent.js";
+import type { RunCheckpoint } from "@/sim/runCheckpoint.js";
 import { useGameStore } from "@/stores/game.js";
 import { useMapThemeStore } from "@/stores/mapTheme.js";
 import { usePersistStore } from "@/stores/persist.js";
+import { loadRunCheckpoint, storeRunCheckpoint } from "@/stores/runCheckpointStorage.js";
 
 const router = useRouter();
 const gameStore = useGameStore();
@@ -83,6 +86,33 @@ async function playThemeHighestMap(themeId: string) {
   router.push("/map-select");
 }
 
+// The one resumable run, read when the menu mounts. Starting a fresh run elsewhere
+// replaces it on that run's first wave clear.
+const checkpoint = ref<RunCheckpoint | null>(loadRunCheckpoint());
+
+const checkpointLabel = computed(() => {
+  const saved = checkpoint.value;
+  if (!saved) return "";
+  const catalog = themeStore.resolvedMaps ?? getGameContent().maps;
+  const level = saved.mapIndex >= 0 ? catalog.levels[saved.mapIndex] : undefined;
+  const theme = themeStore.availableThemes.find((entry) => entry.id === saved.themeId);
+  const regionName =
+    level && themeStore.activeTheme?.id === saved.themeId
+      ? themeStore.activeTheme.regions.find((region) => region.id === level.regionId)?.name
+      : undefined;
+  const mapName = level ? `${regionName ?? `Region ${level.regionId + 1}`} Map ${level.level}` : "Generated Map";
+  return `${mapName} · Wave ${saved.wave + 1}${theme ? ` · ${theme.label}` : ""}`;
+});
+
+async function continueRun(): Promise<void> {
+  const saved = checkpoint.value;
+  if (!saved) return;
+  if (!(await resumeCheckpointRun(saved, router))) {
+    storeRunCheckpoint(null);
+    checkpoint.value = null;
+  }
+}
+
 function newGame() {
   gameStore.resetToMenu();
   router.push("/map-select");
@@ -140,7 +170,10 @@ function openSkillTree() {
 
       <main class="home-grid">
         <section class="play-panel" aria-label="New Game">
-          <button class="play-primary" @click="newGame()">Select Map</button>
+          <button v-if="checkpoint" class="play-primary play-continue" @click="continueRun()">
+            Continue <span class="continue-detail">{{ checkpointLabel }}</span>
+          </button>
+          <button class="play-primary" :class="{ secondary: checkpoint }" @click="newGame()">Select Map</button>
           <div class="custom-group">
             <div class="new-game-section custom-row">
               <button class="custom-btn" @click="openProgressiveDialog()">Progressive Run</button>
@@ -433,6 +466,27 @@ function openSkillTree() {
 
 .play-primary:hover {
   filter: brightness(1.1);
+}
+
+.play-continue {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+.continue-detail {
+  font-size: var(--font-md);
+  font-weight: 600;
+  opacity: 0.85;
+}
+
+.play-primary.secondary {
+  padding: 10px 24px;
+  font-size: var(--font-lg);
+  background: transparent;
+  border: 1px solid var(--color-accent-border);
+  color: var(--color-accent);
 }
 
 .custom-group {

@@ -9,6 +9,7 @@ import {
   type SupplyDropSite,
 } from "@/sim/mapSites.js";
 import { rollBonusOfferFor } from "@/sim/runBonuses.js";
+import type { SitesCheckpoint } from "@/sim/runCheckpoint.js";
 
 export type SiteSource = "drop" | "cache";
 
@@ -36,6 +37,24 @@ export class MapSiteManager {
     this.mapCaches = [];
     this.mapBuildings = [];
     this.nextSiteId = 1;
+  }
+
+  captureState(): SitesCheckpoint {
+    return structuredClone({
+      supplyDrops: this.supplyDrops,
+      mapCaches: this.mapCaches,
+      mapBuildings: this.mapBuildings,
+      nextSiteId: this.nextSiteId,
+    });
+  }
+
+  restoreState(state: SitesCheckpoint, grid: Grid | null): void {
+    const copy = structuredClone(state);
+    this.supplyDrops = copy.supplyDrops;
+    this.mapCaches = copy.mapCaches;
+    this.mapBuildings = copy.mapBuildings;
+    this.nextSiteId = copy.nextSiteId;
+    this.syncReservedTiles(grid);
   }
 
   findSite(source: SiteSource, id: number): SupplyDropSite | MapCacheSite | null {

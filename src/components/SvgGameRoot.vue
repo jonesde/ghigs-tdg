@@ -1031,6 +1031,9 @@ function handleWorkerMessage(event: MessageEvent): void {
       });
       break;
     }
+    case "checkpoint":
+      host.saveCheckpoint(msg.checkpoint);
+      break;
     case "workerReady":
       // Worker initialized; the simulation loop is running.
       break;
@@ -1275,6 +1278,8 @@ onMounted(async () => {
   useInput(gameStore, dispatcher, uiStore);
 
   const themeBundle = JSON.parse(JSON.stringify(buildThemeBundle())) as unknown as ThemeBundle;
+  // A Continue from the menus parks the checkpoint here; it is consumed by this run only.
+  const resumeCheckpoint = gameStore.takePendingCheckpoint();
   const persistState = JSON.parse(JSON.stringify(persistStore.$state)) as unknown as PersistState;
 
   const staticContent = staticDefsContent.value;
@@ -1355,6 +1360,7 @@ onMounted(async () => {
       gameStore.mapIndex === customProgressiveMapIndex
         ? (progressiveConfigFromMap(gameStore.map) ?? undefined)
         : undefined,
+    ...(resumeCheckpoint ? { checkpoint: resumeCheckpoint } : {}),
   });
 
   if (gameStore.map && spawnLayer.value) {
