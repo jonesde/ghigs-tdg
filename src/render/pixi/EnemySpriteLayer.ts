@@ -13,8 +13,19 @@ const slowTint = 0x8fc8ff;
 const liftPerHeight = 2.2;
 const liftBase = 4;
 
+const deathPopSeconds = 0.35;
+
+interface DeathPop {
+  x: number;
+  y: number;
+  age: number;
+  radius: number;
+  color: number;
+}
+
 interface EnemyVisual {
   track: MotionTrack;
+  boss: boolean;
   sprite: Sprite;
   mendOverlay: Sprite | null;
   shadow: Sprite | null;
@@ -52,6 +63,9 @@ export class EnemySpriteLayer {
   readonly air = new Container();
   readonly bars = new Graphics();
   readonly labels = new Container();
+  // Expanding rings where enemies died; drawn additively over the field.
+  readonly pops = new Graphics();
+  private deathPops: DeathPop[] = [];
   private visuals = new Map<number, EnemyVisual>();
   private labelPool: Text[] = [];
   private latest: EnemySnapshot[] = [];
@@ -60,7 +74,9 @@ export class EnemySpriteLayer {
   constructor(
     private textures: ThemeTextureSet,
     private glow: GlowTextures,
-  ) {}
+  ) {
+    this.pops.blendMode = "add";
+  }
 
   setTextures(textures: ThemeTextureSet): void {
     this.textures = textures;
@@ -83,6 +99,13 @@ export class EnemySpriteLayer {
     }
     for (const [enemyId, visual] of this.visuals) {
       if (visual.seenAt === this.generation) continue;
+      this.deathPops.push({
+        x: visual.track.currentX,
+        y: visual.track.currentY,
+        age: 0,
+        radius: visual.boss ? 34 : 14,
+        color: visual.boss ? 0xffd84d : 0xfff2d6,
+      });
       visual.sprite.destroy();
       visual.mendOverlay?.destroy();
       visual.shadow?.destroy();
@@ -95,7 +118,8 @@ export class EnemySpriteLayer {
     return visual ? { x: visual.track.x(blend), y: visual.track.y(blend) } : null;
   }
 
-  draw(blend: number): void {
+  draw(blend: number, animDt: number): void {
+    this.drawDeathPops(animDt);
     this.bars.clear();
     let labelIndex = 0;
     const healerFrames = this.textures.enemies.get("healer");
@@ -145,7 +169,21 @@ export class EnemySpriteLayer {
     for (let index = labelIndex; index < this.labelPool.length; index++) this.labelPool[index]!.visible = false;
   }
 
+  private drawDeathPops(animDt: number): void {
+    this.pops.clear();
+    for (const pop of this.deathPops) pop.age += animDt;
+    this.deathPops = this.deathPops.filter((pop) => pop.age < deathPopSeconds);
+    for (const pop of this.deathPops) {
+      const progress = pop.age / deathPopSeconds;
+      const radius = pop.radius * (0.35 + 0.65 * Math.sqrt(progress));
+      this.pops
+        .circle(pop.x, pop.y, radius)
+        .stroke({ color: pop.color, width: 2 * (1 - progress) + 0.5, alpha: 0.7 * (1 - progress) });
+    }
+  }
+
   dispose(): void {
+    this.deathPops = [];
     for (const visual of this.visuals.values()) {
       visual.sprite.destroy();
       visual.mendOverlay?.destroy();
@@ -172,7 +210,14 @@ export class EnemySpriteLayer {
       shadow.scale.set(enemySpriteSize / 32, (enemySpriteSize * 0.45) / 32);
       this.shadows.addChild(shadow);
     }
-    return { track: new MotionTrack(enemy.x, enemy.y, enemy.angle), sprite, mendOverlay: null, shadow, seenAt: 0 };
+    return {
+      track: new MotionTrack(enemy.x, enemy.y, enemy.angle),
+      boss: enemy.type === "boss",
+      sprite,
+      mendOverlay: null,
+      shadow,
+      seenAt: 0,
+    };
   }
 
   private createOverlay(parent: Container, beneath: Sprite): Sprite {

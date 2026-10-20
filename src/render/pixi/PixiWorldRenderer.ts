@@ -10,6 +10,9 @@ import { SnapshotClock } from "./interpolation.js";
 import { TowerSpriteLayer } from "./TowerSpriteLayer.js";
 import { buildThemeTextures, destroyThemeTextures, type ThemeTextureSet } from "./themeTextures.js";
 
+const baseShakeSeconds = 0.18;
+const baseShakeMaxPixels = 2.5;
+
 export interface WorldThemeInput {
   theme: MapThemeData | null;
   defaultEnemyVisuals: Record<string, EnemyVisualMeta>;
@@ -37,6 +40,10 @@ export class PixiWorldRenderer {
   private towers: TowerSpriteLayer | null = null;
   private effects: CombatEffectsLayer | null = null;
   private disposed = false;
+  private lastBaseHealth: number | null = null;
+  private shakeSeconds = 0;
+  private shakeStrength = 0;
+  private viewRect: ViewRect | null = null;
 
   async init(host: HTMLElement, themeInput: WorldThemeInput): Promise<boolean> {
     const application = new Application();
@@ -83,6 +90,7 @@ export class PixiWorldRenderer {
       this.towers.flashes,
       this.effects.particles,
       this.effects.arcs,
+      this.enemies.pops,
       this.towers.marks,
       this.enemies.bars,
       this.enemies.labels,
@@ -106,10 +114,14 @@ export class PixiWorldRenderer {
     const viewportWidth = application.screen.width;
     const viewportHeight = application.screen.height;
     const scale = Math.min(viewportWidth / rect.width, viewportHeight / rect.height);
+    this.viewRect = rect;
     this.world.scale.set(scale);
+    // A base hit nudges only the moving world, never the ground or the click
+    // surface, and only by a few pixels, so aiming is unaffected.
+    const shake = this.shakeSeconds > 0 ? this.shakeStrength * (this.shakeSeconds / baseShakeSeconds) : 0;
     this.world.position.set(
-      (viewportWidth - rect.width * scale) / 2 - rect.originX * scale,
-      (viewportHeight - rect.height * scale) / 2 - rect.originY * scale,
+      (viewportWidth - rect.width * scale) / 2 - rect.originX * scale + (Math.random() * 2 - 1) * shake,
+      (viewportHeight - rect.height * scale) / 2 - rect.originY * scale + (Math.random() * 2 - 1) * shake,
     );
   }
 
@@ -122,6 +134,7 @@ export class PixiWorldRenderer {
     const now = performance.now();
     const snapshot = frame.snapshot;
     if (this.clock.observe(snapshot.frameId, now)) {
+      this.noteBaseHealth(snapshot.meta.baseHealth, snapshot.meta.maxBaseHealth);
       enemies.ingest(snapshot.enemies);
       const baseDefense = snapshot.meta.baseDefense;
       towers.ingest(snapshot.towers, baseDefense?.sentries ?? [], baseDefense?.level ?? 1, frame.baseCenter);
@@ -134,16 +147,28 @@ export class PixiWorldRenderer {
     }
     // A paused run posts no snapshots, so the blend settles at 1 and holds still.
     const blend = this.clock.blend(now);
-    enemies.draw(blend);
+    this.shakeSeconds = Math.max(0, this.shakeSeconds - frame.animDt);
+    if (this.viewRect) this.setViewRect(this.viewRect);
+    enemies.draw(blend, frame.animDt);
     towers.draw(blend, frame.animDt);
     effects.draw(blend, frame.animDt, frame.particles, (enemyId) => enemies.positionOf(enemyId, blend));
     application.render();
+  }
+
+  private noteBaseHealth(baseHealth: number, maxBaseHealth: number): void {
+    const previous = this.lastBaseHealth;
+    this.lastBaseHealth = baseHealth;
+    if (previous === null || baseHealth >= previous || maxBaseHealth <= 0) return;
+    const lostFraction = (previous - baseHealth) / maxBaseHealth;
+    this.shakeStrength = Math.min(baseShakeMaxPixels, 1 + lostFraction * 40);
+    this.shakeSeconds = baseShakeSeconds;
   }
 
   // A new run (map load) starts every entity from its own position instead of
   // easing in from wherever the previous run left it.
   resetMotion(): void {
     this.clock.reset();
+    this.lastBaseHealth = null;
   }
 
   dispose(): void {
