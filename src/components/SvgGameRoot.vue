@@ -1,16 +1,25 @@
 <template>
   <div class="svg-wrapper">
-    <svg ref="svgRoot" class="game-svg" xmlns="http://www.w3.org/2000/svg"
-         :class="{ panning: panActive }" :viewBox="displayedViewBox" preserveAspectRatio="xMidYMid meet"
-         @mousemove="onMouseMove" @click="onClick" @mousedown="onMouseDown" @wheel.prevent="onWheel"
-          @contextmenu.prevent @mouseleave="onSvgMouseLeave">
+    <!-- Ground: static map art and sites, under the WebGL world. -->
+    <svg ref="groundSvg" class="game-svg ground-svg" xmlns="http://www.w3.org/2000/svg"
+         :viewBox="displayedViewBox" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
       <defs ref="defsLayer"></defs>
-
-      <g ref="worldLayer" class="camera-wrapper">
+      <g class="camera-wrapper">
         <g class="grid-layer" v-html="gridContent"></g>
         <g ref="spawnLayer" class="spawn-layer"></g>
         <g ref="siteLayer" class="site-layer"></g>
         <g class="progressive-ghost" v-html="progressiveGhost"></g>
+      </g>
+    </svg>
+    <!-- WebGL world: everything that moves (PixiWorldRenderer appends its canvas). -->
+    <div ref="worldHost" class="world-host"></div>
+    <!-- Overlay: pointer input plus selection, previews, and labels. It also hosts
+         the SVG entity layers when WebGL is unavailable or ?renderer=svg is set. -->
+    <svg ref="svgRoot" class="game-svg overlay-svg" xmlns="http://www.w3.org/2000/svg"
+         :class="{ panning: panActive }" :viewBox="displayedViewBox" preserveAspectRatio="xMidYMid meet"
+         @mousemove="onMouseMove" @click="onClick" @mousedown="onMouseDown" @wheel.prevent="onWheel"
+          @contextmenu.prevent @mouseleave="onSvgMouseLeave">
+      <g ref="worldLayer" class="camera-wrapper">
         <g ref="entityLayer" class="entity-layer"></g>
         <g ref="uiOverlayLayer" class="ui-overlay-layer"></g>
         <g ref="projectileLayer" class="projectile-layer"></g>
@@ -32,6 +41,8 @@ import { progressivePlacementCommand, rotateProgressiveBlockAt } from "@/composa
 import { getGameContent } from "@/content/gameContent.js";
 import { type TowerId, TowerIds } from "@/content/towerIds.js";
 import { perfEnabled } from "@/perfSession.js";
+import { PixiWorldRenderer } from "@/render/pixi/PixiWorldRenderer.js";
+import { svgRendererForced } from "@/render/rendererChoice.js";
 import { fitFrame, frameFromCenter, TILE_SIZE, wheelZoomFactor } from "@/render/svg/cameraFrame.js";
 import {
   baseSelectionStale,
@@ -111,6 +122,8 @@ import { useUiStore } from "@/stores/ui.js";
 import { progressivePatternMarkup } from "./progressivePreview.js";
 
 const svgRoot = ref<SVGSVGElement | null>(null);
+const groundSvg = ref<SVGSVGElement | null>(null);
+const worldHost = ref<HTMLDivElement | null>(null);
 const defsLayer = ref<SVGDefsElement | null>(null);
 const worldLayer = ref<SVGGElement | null>(null);
 const spawnLayer = ref<SVGGElement | null>(null);
@@ -292,6 +305,10 @@ function previewNewSites(
   return siteGlyphMarkup([], plan.caches, plan.buildings, gameStore.currentWave, activeSiteArt.value);
 }
 
+// WebGL world renderer; null when the run renders entities through the SVG
+// managers instead (no WebGL, or ?renderer=svg for comparison and debugging).
+let worldRenderer: PixiWorldRenderer | null = null;
+const forceSvgRenderer = svgRendererForced();
 let enemyManager!: EnemyManager;
 let towerManager!: TowerManager;
 let projectileManager!: ProjectileManager;
@@ -369,6 +386,8 @@ function assignDisplayedRect(rect: ViewRect): void {
   const formatted = formatViewRect(rect);
   displayedViewBox.value = formatted;
   svgRoot.value?.setAttribute("viewBox", formatted);
+  groundSvg.value?.setAttribute("viewBox", formatted);
+  worldRenderer?.setViewRect(rect);
   cachedInverseCtm = null;
   cachedViewBox = formatted;
 }
@@ -1091,14 +1110,27 @@ function renderLoop(): void {
   lastRenderedWorkerGeneration = snapshot.meta.workerGeneration ?? null;
 
   mapSiteLayer?.sync(snapshot);
-  const enemiesStartedAt = spanStart(perfEnabled);
-  enemyManager.syncFromGameEngine(snapshot.enemies);
-  const enemiesMs = spanEnd(perfEnabled, "render.enemies", enemiesStartedAt);
-  const towersStartedAt = spanStart(perfEnabled);
-  towerManager.syncFromGameEngine(snapshot.towers, animDt);
   const grid = gameStore.grid;
   const baseTile = grid?.getBase() ?? null;
   const baseCenter = grid && baseTile ? grid.tileToWorld(baseTile.x, baseTile.y) : null;
+  const webglWorld = worldRenderer?.ready === true;
+  let enemiesMs = 0;
+  let towersMs = 0;
+  let projectilesMs = 0;
+  let particlesMs = 0;
+  if (webglWorld) {
+    const worldStartedAt = spanStart(perfEnabled);
+    mainParticleSystem.update(animDt);
+    worldRenderer!.setViewRect(displayedRect);
+    worldRenderer!.render({ snapshot, animDt, particles: mainParticleSystem.getRenderData(), baseCenter });
+    enemiesMs = spanEnd(perfEnabled, "render.world", worldStartedAt);
+  } else {
+    const enemiesStartedAt = spanStart(perfEnabled);
+    enemyManager.syncFromGameEngine(snapshot.enemies);
+    enemiesMs = spanEnd(perfEnabled, "render.enemies", enemiesStartedAt);
+  }
+  const towersStartedAt = spanStart(perfEnabled);
+  if (!webglWorld) towerManager.syncFromGameEngine(snapshot.towers, animDt);
   // Build mode binds the base selection to the hover tile. The pointer (or the
   // arrow keys) moving off the base tile leaves the worker-confirmed selection
   // stale, so one deselect is queued. Deciding on snapshot.meta rather than the
@@ -1114,29 +1146,29 @@ function renderLoop(): void {
     baseDeselectQueued = false;
   }
   const baseDefense = snapshot.meta.baseDefense;
-  const basicVisual = themeStore.getTowerVisual("basic");
-  const sniperVisual = themeStore.getTowerVisual("sniper");
-  towerManager.syncBaseSentries(
-    baseDefense?.sentries ?? [],
-    baseDefense?.level ?? 1,
-    baseCenter,
-    { animation: basicVisual?.animation ?? null, color: basicVisual?.color ?? "#c8c8c8" },
-    { animation: sniperVisual?.animation ?? null, color: sniperVisual?.color ?? "#c8c8c8" },
-    animDt,
-  );
-  const towersMs = spanEnd(perfEnabled, "render.towers", towersStartedAt);
-  const projectilesStartedAt = spanStart(perfEnabled);
-  projectileManager.syncFromGameEngine(snapshot.projectiles);
-  const projectilesMs = spanEnd(perfEnabled, "render.projectiles", projectilesStartedAt);
-  // Finding 7: simulate + render particles on the main thread. The worker no
-  // longer ships a `particles` array; instead this rAF loop advances the
-  // main-thread ParticleSystem once per posted snapshot — gated on the game
-  // clock (frozen while paused, scales with timeScale, no jump on tab resume)
-  // — and the render ParticleManager draws from its current state.
-  const particlesStartedAt = spanStart(perfEnabled);
-  mainParticleSystem.update(animDt);
-  particleManager.syncFromGameEngine(mainParticleSystem.getRenderData());
-  const particlesMs = spanEnd(perfEnabled, "render.particles", particlesStartedAt);
+  if (!webglWorld) {
+    const basicVisual = themeStore.getTowerVisual("basic");
+    const sniperVisual = themeStore.getTowerVisual("sniper");
+    towerManager.syncBaseSentries(
+      baseDefense?.sentries ?? [],
+      baseDefense?.level ?? 1,
+      baseCenter,
+      { animation: basicVisual?.animation ?? null, color: basicVisual?.color ?? "#c8c8c8" },
+      { animation: sniperVisual?.animation ?? null, color: sniperVisual?.color ?? "#c8c8c8" },
+      animDt,
+    );
+    towersMs = spanEnd(perfEnabled, "render.towers", towersStartedAt);
+    const projectilesStartedAt = spanStart(perfEnabled);
+    projectileManager.syncFromGameEngine(snapshot.projectiles);
+    projectilesMs = spanEnd(perfEnabled, "render.projectiles", projectilesStartedAt);
+    // Particles are simulated on the main thread: the worker ships sparse spawn
+    // requests, and the main-thread ParticleSystem advances once per posted
+    // snapshot on the game clock (frozen while paused, scaled by timeScale).
+    const particlesStartedAt = spanStart(perfEnabled);
+    mainParticleSystem.update(animDt);
+    particleManager.syncFromGameEngine(mainParticleSystem.getRenderData());
+    particlesMs = spanEnd(perfEnabled, "render.particles", particlesStartedAt);
+  }
 
   // addLightningEffect re-adds with a fresh seed per call, so the spawn is gated
   // on the new-snapshot signal — not animDt, which is also 0 for a new paused
@@ -1144,7 +1176,7 @@ function renderLoop(): void {
   // the manager age each effect by the time it spent in the worker buffer, so a
   // held snapshot drops its spent bolts instead of replaying them stale.
   const effectsStartedAt = spanStart(perfEnabled);
-  if (isNewSnapshot) {
+  if (isNewSnapshot && !webglWorld) {
     effectManager.syncVisualEffectsFromSnapshot(
       snapshot.lightningEffects,
       snapshot.stunEffects,
@@ -1182,7 +1214,7 @@ function renderLoop(): void {
   );
   const effectsMs = spanEnd(perfEnabled, "render.effects", effectsStartedAt);
   const overlayStartedAt = spanStart(perfEnabled);
-  uiOverlayManager.syncFromGameEngine(snapshot.enemies, selectedTower, snapshot.towers);
+  if (!webglWorld) uiOverlayManager.syncFromGameEngine(snapshot.enemies, selectedTower, snapshot.towers);
   uiOverlayManager.syncWaveTopTowers(
     snapshot.towers,
     snapshot.meta.waveTopTowers,
@@ -1249,6 +1281,11 @@ onMounted(async () => {
   const mapContent = mapDefsContent.value;
   await buildDefsImperative(staticContent, mapContent);
 
+  // Texture rasterizing runs while the worker builds the map; the render loop
+  // waits for it so a run never switches renderers after its first frame.
+  const worldReady =
+    !forceSvgRenderer && worldHost.value ? startWorldRenderer(worldHost.value, themeBundle) : Promise.resolve(false);
+
   const el = entityLayer.value;
   const uol = uiOverlayLayer.value;
   const pl = projectileLayer.value;
@@ -1279,6 +1316,7 @@ onMounted(async () => {
     resizeObserver.value = new ResizeObserver((entries) => {
       for (const entry of entries) {
         const { width, height } = entry.contentRect;
+        worldRenderer?.resize();
         gameStore.setViewport(width, height);
       }
     });
@@ -1329,8 +1367,27 @@ onMounted(async () => {
     );
   }
 
+  await worldReady;
+  if (disposed) return;
   requestAnimationFrame(renderLoop);
 });
+
+async function startWorldRenderer(host: HTMLElement, themeBundle: ThemeBundle): Promise<boolean> {
+  const renderer = new PixiWorldRenderer();
+  worldRenderer = renderer;
+  const ready = await renderer.init(host, {
+    theme: themeBundle.active,
+    defaultEnemyVisuals: themeBundle.defaultEnemyVisuals,
+    defaultTowerVisuals: themeBundle.defaultTowerVisuals,
+  });
+  if (!ready) {
+    renderer.dispose();
+    if (worldRenderer === renderer) worldRenderer = null;
+    return false;
+  }
+  if (displayedRect) renderer.setViewRect(displayedRect);
+  return true;
+}
 
 watch(
   () => gameStore.map,
@@ -1404,6 +1461,8 @@ onUnmounted(() => {
   resizeObserver.value = null;
 
   mapSiteLayer?.dispose();
+  worldRenderer?.dispose();
+  worldRenderer = null;
   enemyManager.dispose();
   towerManager.dispose();
   projectileManager.dispose();
@@ -1429,11 +1488,29 @@ onUnmounted(() => {
 }
 
 .game-svg {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
   cursor: crosshair;
   display: block;
   user-select: none;
+}
+
+.ground-svg {
+  pointer-events: none;
+}
+
+.world-host {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.world-host :deep(canvas) {
+  display: block;
+  width: 100%;
+  height: 100%;
 }
 
 .game-svg.panning {

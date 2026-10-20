@@ -4,11 +4,14 @@ import App from "./App.vue";
 // Latches ?perf=1 from the loaded document URL before the router can strip it.
 import "./perfSession.js";
 import { TowerIds } from "./content/towerIds.js";
+import { captureRendererChoice } from "./render/rendererChoice.js";
 import type { TowerVisualMeta } from "./render/themes/index.js";
 import router from "./router";
 import { populateSkillTreeTheme } from "./sim/towers/SkillTree.js";
 import { useMapThemeStore } from "./stores/mapTheme";
 import { usePersistStore } from "./stores/persist";
+
+captureRendererChoice(window.location.search);
 
 const app = createApp(App);
 const pinia = createPinia();
