@@ -269,6 +269,10 @@ export interface SnapshotMeta {
   nextWavePreview?: NextWavePreview | null;
   // Gold an early call pays right now; null when the call is not allowed.
   earlyCallGold?: number | null;
+  // Seconds until the base's Last Stand can fire again (0 = ready).
+  lastStandCooldown?: number;
+  // Sim time Last Stand last fired, for the shockwave ring.
+  lastStandFiredAt?: number | null;
   bombardShots?: BombardShotSnapshot[];
 }
 

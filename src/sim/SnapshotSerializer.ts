@@ -225,6 +225,8 @@ function buildMeta(engine: GameEngine, receipt: SnapshotCommandReceipt): Snapsho
     nextBossAbilityNames: engine.nextBossAbilityNames,
     nextWavePreview: engine.nextWavePreview,
     earlyCallGold: engine.earlyCallGold(),
+    lastStandCooldown: engine.lastStandCooldown(),
+    lastStandFiredAt: engine.lastStandFiredAt,
     bombardShots: snapshotBombards(engine),
   };
 }

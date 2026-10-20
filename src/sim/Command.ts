@@ -35,6 +35,7 @@ export type Command =
   // ---- High-level actions (wrapping GameEngine public methods) ----
   | { commandId: number; type: "action:togglePause" }
   | { commandId: number; type: "action:callNextWave" }
+  | { commandId: number; type: "action:lastStand" }
   // Stops the sim clock without entering GameState.PAUSED. PAUSED makes the commander
   // worker skip decide, so a think-hold has to stay in the playing state.
   | { commandId: number; type: "action:commanderHold"; hold: boolean }

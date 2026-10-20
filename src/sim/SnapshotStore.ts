@@ -460,6 +460,9 @@ export class SnapshotStore {
     }
     const earlyCallGold = meta.earlyCallGold ?? null;
     if (gs.earlyCallGold !== earlyCallGold) gs.earlyCallGold = earlyCallGold;
+    // Whole seconds are all the HUD shows, so the store only changes once a second.
+    const lastStandCooldown = Math.ceil(meta.lastStandCooldown ?? 0);
+    if (gs.lastStandCooldown !== lastStandCooldown) gs.lastStandCooldown = lastStandCooldown;
     const names = meta.nextBossAbilityNames ?? [];
     const nameSignature = `${meta.runId ?? 0}|${names.join("|")}`;
     if (nameSignature !== this.bossNameSignature) {

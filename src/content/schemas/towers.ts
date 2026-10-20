@@ -109,10 +109,24 @@ const BaseGunTierSchema = z.object({
   projSpeed: z.number(),
 });
 
+// The base's active ability: a shockwave that takes a share of every nearby
+// enemy's max health, stuns it, and throws it back. Scales with base level.
+const LastStandSchema = z.object({
+  cooldownSeconds: z.number().positive(),
+  radiusTiles: z.number().positive(),
+  radiusTilesPerLevel: z.number().min(0),
+  maxHpFraction: z.number().min(0).max(1),
+  maxHpFractionPerLevel: z.number().min(0),
+  bossFactor: z.number().min(0).max(1),
+  stunSeconds: z.number().min(0),
+  knockbackTiles: z.number().min(0),
+});
+
 export const BaseDefenseContentSchema = z.object({
   shortRange: z.array(BaseGunTierSchema).length(7),
   longRange: z.array(BaseGunTierSchema).length(3),
   levelSevenDamageMultiplier: z.number(),
+  lastStand: LastStandSchema,
 });
 
 export const TowersContentSchema = z.object({

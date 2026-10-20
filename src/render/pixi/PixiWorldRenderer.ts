@@ -1,4 +1,6 @@
 import { Application, Container } from "pixi.js";
+import { getGameContent } from "@/content/gameContent.js";
+import { GRID_TILE_SIZE } from "@/content/gridConstants.js";
 import type { ViewRect } from "@/render/svg/viewBoxTween.js";
 import type { EnemyVisualMeta, MapThemeData, TowerVisualMeta } from "@/render/themes/index.js";
 import type { RenderParticle } from "@/sim/ParticleSystem.js";
@@ -41,6 +43,7 @@ export class PixiWorldRenderer {
   private effects: CombatEffectsLayer | null = null;
   private disposed = false;
   private lastBaseHealth: number | null = null;
+  private lastStandFiredAt: number | null = null;
   private shakeSeconds = 0;
   private shakeStrength = 0;
   private viewRect: ViewRect | null = null;
@@ -135,6 +138,16 @@ export class PixiWorldRenderer {
     const snapshot = frame.snapshot;
     if (this.clock.observe(snapshot.frameId, now)) {
       this.noteBaseHealth(snapshot.meta.baseHealth, snapshot.meta.maxBaseHealth);
+      const firedAt = snapshot.meta.lastStandFiredAt ?? null;
+      if (firedAt !== null && firedAt !== this.lastStandFiredAt && frame.baseCenter) {
+        const settings = getGameContent().towers.baseDefense.lastStand;
+        const levelSteps = (snapshot.meta.baseDefense?.level ?? 1) - 1;
+        const reach = (settings.radiusTiles + settings.radiusTilesPerLevel * levelSteps) * GRID_TILE_SIZE;
+        enemies.addShockwave(frame.baseCenter.x, frame.baseCenter.y, reach);
+        this.shakeStrength = baseShakeMaxPixels;
+        this.shakeSeconds = baseShakeSeconds;
+      }
+      this.lastStandFiredAt = firedAt;
       enemies.ingest(snapshot.enemies);
       const baseDefense = snapshot.meta.baseDefense;
       towers.ingest(snapshot.towers, baseDefense?.sentries ?? [], baseDefense?.level ?? 1, frame.baseCenter);

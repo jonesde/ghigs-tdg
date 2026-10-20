@@ -16,6 +16,7 @@ import {
   trickleSpawnCount,
 } from "@/sim/bossAbilities.js";
 import type { DebugKind } from "@/sim/Command.js";
+import { armorIgnoringHit } from "@/sim/enemies/damage.js";
 import type { AttackTarget, Enemy } from "@/sim/enemies/Enemy.js";
 import { invalidateNearestWalkableCache, resetEnemyId } from "@/sim/enemies/Enemy.js";
 import { EnemyManager, gameplayEnemyCap } from "@/sim/enemies/EnemyManager.js";
@@ -242,6 +243,9 @@ export class GameEngine {
   // What the next wave holds, for the HUD strip. Rebuilt only when the next wave
   // number changes, so the snapshot ships the same object between waves.
   nextWavePreview: NextWavePreview | null = null;
+  // Sim time Last Stand can fire again, and the time it last fired (for the ring).
+  lastStandReadyAt = 0;
+  lastStandFiredAt: number | null = null;
   private progressiveBoard: ProgressiveBoard | null = null;
   private progressiveCatalog: BlockTemplate[] | null = null;
   private progressiveRng: (() => number) | null = null;
@@ -517,6 +521,8 @@ export class GameEngine {
     this.totalGoldEarned = 0;
     this.totalHealingReceived = 0;
     this.simSeconds = 0;
+    this.lastStandReadyAt = 0;
+    this.lastStandFiredAt = null;
     this.droppedSimSeconds = 0;
     this.waveTopTowers = null;
     this.debugPhysicsEnabled = false;
@@ -2045,6 +2051,38 @@ export class GameEngine {
       composition: { ...upcoming.composition },
       bossAbilities: abilities.map((ability) => bossAbilityLabel(ability)),
     };
+  }
+
+  // Seconds until Last Stand is ready again; 0 when it can fire.
+  lastStandCooldown(): number {
+    return Math.max(0, this.lastStandReadyAt - this.simSeconds);
+  }
+
+  triggerLastStand(): boolean {
+    const grid = this.grid;
+    const defense = this.baseDefense;
+    if (!grid || !defense || !this.enemyManager || this.lastStandCooldown() > 0) return false;
+    if (this.progressivePlacementHold || this.runState.bonusPicker) return false;
+    if (this.runState.state !== GameState.PLAYING) return false;
+    const settings = getGameContent().towers.baseDefense.lastStand;
+    const levelSteps = defense.level - 1;
+    const radius = (settings.radiusTiles + settings.radiusTilesPerLevel * levelSteps) * grid.tileSize;
+    const fraction = settings.maxHpFraction + settings.maxHpFractionPerLevel * levelSteps;
+    const base = grid.getBase();
+    const center = grid.tileToWorld(base.x, base.y);
+    this.enemyManager.forEachEnemyInRange(center.x, center.y, radius, (enemy) => {
+      const share = enemy.type === "boss" ? fraction * settings.bossFactor : fraction;
+      const dealt = enemy.takeDamage(enemy.maxHp * share, armorIgnoringHit) ?? 0;
+      defense.totalDamageDealt += dealt;
+      defense.waveDamage += dealt;
+      enemy.applyStun(settings.stunSeconds);
+      enemy.applyKnockback(settings.knockbackTiles * grid.tileSize);
+    });
+    this.lastStandReadyAt = this.simSeconds + settings.cooldownSeconds;
+    this.lastStandFiredAt = this.simSeconds;
+    this.particleSpawner.spawn(center.x, center.y, "#ffd84d", 24, { speed: 140, life: 0.6 });
+    this.host.playSound("boss_die");
+    return true;
   }
 
   // Gold for starting the next wave now, or null when an early call is not allowed:

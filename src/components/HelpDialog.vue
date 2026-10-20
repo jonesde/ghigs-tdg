@@ -92,7 +92,7 @@ const row1 = buildRow(1, [
   ...["Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P"].map((label) => ({
     label,
     width: keySize,
-    highlighted: label === "W" || label === "U" || label === "E",
+    highlighted: label === "Q" || label === "W" || label === "U" || label === "E",
   })),
   { label: "[", width: keySize },
   { label: "]", width: keySize },
@@ -291,6 +291,13 @@ const keyboardKeys = [...row0, ...row1, ...row2, ...row3, ...row3Arrows, ...row4
                 </g>
 
                 <g class="kb-label-group">
+                  <text x="30" y="286" class="kb-label-text">
+                    <tspan class="kb-label-key">Q</tspan>
+                    <tspan class="kb-label-desc"> Last Stand</tspan>
+                  </text>
+                </g>
+
+                <g class="kb-label-group">
                   <text x="242" y="286" class="kb-label-text">
                     <tspan class="kb-label-key">G</tspan>
                     <tspan class="kb-label-desc"> Call Next Wave</tspan>
@@ -405,6 +412,10 @@ const keyboardKeys = [...row0, ...row1, ...row2, ...row3, ...row3Arrows, ...row4
                 <tr>
                   <td><kbd>F</kbd></td>
                   <td>Cycle targeting mode on the selected tower (first → last → etc)</td>
+                </tr>
+                <tr>
+                  <td><kbd>Q</kbd></td>
+                  <td>Last Stand: a shockwave from the base that damages, stuns, and throws back nearby enemies (long cooldown)</td>
                 </tr>
                 <tr>
                   <td><kbd>G</kbd></td>

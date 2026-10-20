@@ -221,6 +221,7 @@ export interface GameStoreLike {
   bonusPickerSelectedOption?: number;
   selectBonusPickerOption?: (index: number) => void;
   earlyCallGold?: number | null;
+  lastStandCooldown?: number;
 }
 
 interface GameStateShape {
@@ -276,6 +277,7 @@ interface GameStateShape {
   nextWavePreview: NextWavePreview | null;
   // Gold an early call of the next wave pays now; null when the call is not allowed.
   earlyCallGold: number | null;
+  lastStandCooldown: number;
   supplyDrops: SupplyDropSnapshot[];
   mapCaches: MapCacheSnapshot[];
   mapBuildings: MapBuildingSnapshot[];
@@ -337,6 +339,7 @@ export const useGameStore = defineStore("game", {
     nextBossAbilityNames: [],
     nextWavePreview: null,
     earlyCallGold: null,
+    lastStandCooldown: 0,
     supplyDrops: [],
     mapCaches: [],
     mapBuildings: [],

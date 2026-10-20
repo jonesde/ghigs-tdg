@@ -14,6 +14,7 @@ const liftPerHeight = 2.2;
 const liftBase = 4;
 
 const deathPopSeconds = 0.35;
+const shockwaveSeconds = 0.6;
 
 interface DeathPop {
   x: number;
@@ -21,6 +22,7 @@ interface DeathPop {
   age: number;
   radius: number;
   color: number;
+  seconds: number;
 }
 
 interface EnemyVisual {
@@ -105,6 +107,7 @@ export class EnemySpriteLayer {
         age: 0,
         radius: visual.boss ? 34 : 14,
         color: visual.boss ? 0xffd84d : 0xfff2d6,
+        seconds: deathPopSeconds,
       });
       visual.sprite.destroy();
       visual.mendOverlay?.destroy();
@@ -169,12 +172,17 @@ export class EnemySpriteLayer {
     for (let index = labelIndex; index < this.labelPool.length; index++) this.labelPool[index]!.visible = false;
   }
 
+  // The base's Last Stand: one wide ring out to the ability's reach.
+  addShockwave(x: number, y: number, radius: number): void {
+    this.deathPops.push({ x, y, age: 0, radius, color: 0xffd84d, seconds: shockwaveSeconds });
+  }
+
   private drawDeathPops(animDt: number): void {
     this.pops.clear();
     for (const pop of this.deathPops) pop.age += animDt;
-    this.deathPops = this.deathPops.filter((pop) => pop.age < deathPopSeconds);
+    this.deathPops = this.deathPops.filter((pop) => pop.age < pop.seconds);
     for (const pop of this.deathPops) {
-      const progress = pop.age / deathPopSeconds;
+      const progress = pop.age / pop.seconds;
       const radius = pop.radius * (0.35 + 0.65 * Math.sqrt(progress));
       this.pops
         .circle(pop.x, pop.y, radius)

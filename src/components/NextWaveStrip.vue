@@ -63,13 +63,31 @@ const callLabel = computed(() => {
   return gold > 0 ? `+${gold}` : "Go";
 });
 
+const lastStandLabel = computed(() => (gameStore.lastStandCooldown > 0 ? `${gameStore.lastStandCooldown}s` : "Ready"));
+
+function lastStand(): void {
+  dispatchCommand({ commandId: 0, type: "action:lastStand" });
+}
+
 function callNextWave(): void {
   dispatchCommand({ commandId: 0, type: "action:callNextWave" });
 }
 </script>
 
 <template>
-  <div v-if="gameStore.nextWavePreview" class="next-wave-strip" aria-label="Next wave">
+  <div class="next-wave-strip" aria-label="Next wave">
+    <button
+      type="button"
+      class="last-stand-btn"
+      :class="{ ready: gameStore.lastStandCooldown === 0 }"
+      :disabled="gameStore.lastStandCooldown > 0"
+      title="Last Stand (q): shockwave from the base — damages, stuns, and throws back every nearby enemy"
+      :aria-label="`Last Stand, ${lastStandLabel}`"
+      @click="lastStand"
+    >
+      ⚡ <span class="last-stand-state">{{ lastStandLabel }}</span>
+    </button>
+    <template v-if="gameStore.nextWavePreview">
     <span class="next-wave-label">Next {{ gameStore.nextWavePreview.wave }}</span>
     <span
       v-for="chip in chips"
@@ -95,6 +113,7 @@ function callNextWave(): void {
     >
       ▶▶ <span class="call-gold">{{ callLabel }}</span>
     </button>
+    </template>
   </div>
 </template>
 
@@ -155,6 +174,28 @@ function callNextWave(): void {
   color: var(--color-gold);
   cursor: pointer;
   font-size: 12px;
+}
+
+.last-stand-btn {
+  margin-right: 6px;
+  padding: 2px 8px;
+  border-radius: 4px;
+  border: 1px solid var(--color-line-strong);
+  background: transparent;
+  color: var(--color-text-dim);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  cursor: default;
+}
+
+.last-stand-btn.ready {
+  border-color: var(--color-gold);
+  color: var(--color-gold);
+  cursor: pointer;
+}
+
+.last-stand-btn.ready:hover {
+  background: color-mix(in srgb, var(--color-gold) 18%, transparent);
 }
 
 .call-wave-btn:hover {

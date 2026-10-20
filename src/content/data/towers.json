@@ -160,6 +160,16 @@
       { "range": 6, "damage": 200, "fireRate": 1.2, "projSpeed": 28 },
       { "range": 7, "damage": 330, "fireRate": 1.4, "projSpeed": 30 }
     ],
-    "levelSevenDamageMultiplier": 2
+    "levelSevenDamageMultiplier": 2,
+    "lastStand": {
+      "cooldownSeconds": 75,
+      "radiusTiles": 2.75,
+      "radiusTilesPerLevel": 0.25,
+      "maxHpFraction": 0.2,
+      "maxHpFractionPerLevel": 0.04,
+      "bossFactor": 0.35,
+      "stunSeconds": 1.2,
+      "knockbackTiles": 0.8
+    }
   }
 }
