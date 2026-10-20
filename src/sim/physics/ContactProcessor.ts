@@ -3,19 +3,12 @@ import type { Enemy } from "@/sim/enemies/Enemy.js";
 import type { Tower } from "@/sim/towers/Tower.js";
 import { type ColliderTag, parseColliderTag } from "./ColliderUserData.js";
 
-export interface ProjectileHitEvent {
-  projectileId: number;
-  enemyId: number;
-}
-
 export interface ContactProcessorHooks {
   getEnemyById(enemyId: number): Enemy | null | undefined;
   getTowerById(towerId: string): Tower | null | undefined;
-  onProjectileHit?(projectileId: number, enemyId: number): void;
 }
 
-// Drains Rapier collision events into gameplay flags: enemy↔base, enemy↔tower,
-// projectile↔enemy. Maintains active contact sets so attack ticks only run while
+// Drains Rapier collision events into gameplay flags: enemy↔base, enemy↔tower. Maintains active contact sets so attack ticks only run while
 // contact is live.
 export class ContactProcessor {
   private hooks: ContactProcessorHooks;
@@ -27,8 +20,6 @@ export class ContactProcessor {
   // corridor walls emit COLLISION_EVENTS but never park or damage; Enemy.postPhysics
   // drift resync owns wall-shove recovery. Pruned alongside the other sets.
   private corridorPinCount = new Map<number, number>();
-  // Accumulated projectile hits this step (consumed by ProjectileManager)
-  private projectileHits: ProjectileHitEvent[] = [];
 
   constructor(hooks: ContactProcessorHooks) {
     this.hooks = hooks;
@@ -42,7 +33,6 @@ export class ContactProcessor {
     this.enemyBaseContact.clear();
     this.enemyTowerContact.clear();
     this.corridorPinCount.clear();
-    this.projectileHits = [];
   }
 
   // Drops every contact record for one enemy. Call when the enemy body is destroyed
@@ -98,11 +88,6 @@ export class ContactProcessor {
         towerIds.delete(tagB.towerId);
         if (towerIds.size === 0) this.enemyTowerContact.delete(tagA.enemyId);
       }
-      return;
-    }
-    if (tagA.kind === "projectile" && tagB.kind === "enemy" && started) {
-      this.projectileHits.push({ projectileId: tagA.projectileId, enemyId: tagB.enemyId });
-      this.hooks.onProjectileHit?.(tagA.projectileId, tagB.enemyId);
       return;
     }
     if (tagA.kind === "enemy" && tagB.kind === "corridor" && started) {
@@ -176,15 +161,8 @@ export class ContactProcessor {
     }
   }
 
-  applyToEnemies(enemies: Enemy[]): ProjectileHitEvent[] {
+  applyToEnemies(enemies: Enemy[]): void {
     this.applyContactFlags(enemies);
-    return this.drainProjectileHits();
-  }
-
-  drainProjectileHits(): ProjectileHitEvent[] {
-    const hits = this.projectileHits;
-    this.projectileHits = [];
-    return hits;
   }
 
   private pickContactTower(enemy: Enemy, towerIds: Set<string> | undefined): Tower | null {

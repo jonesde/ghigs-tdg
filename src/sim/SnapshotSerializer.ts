@@ -391,7 +391,6 @@ function snapshotTower(t: Tower, persistState: PersistState, isSelected: boolean
     health: t.health,
     maxHealth: t.maxHealth,
     color: t.color,
-    animation: t.animation,
     base: { fixedAim: t.base.fixedAim ?? false },
     // Elapsed sim ms since place (_gameSeconds); TowerPanel cancel window uses this.
     placedAt: Math.round(t._gameSeconds * 1000),

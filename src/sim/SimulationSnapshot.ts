@@ -1,4 +1,4 @@
-import type { MapThemeAnimation, SpawnState } from "@/render/themes/index.js";
+import type { SpawnState } from "@/render/themes/index.js";
 import type { ProgressiveStamp } from "@/sim/grid/ProgressiveMap.js";
 import type { ParticleSpawnRequest } from "@/sim/ParticleSystem.js";
 import type { ProjectileManager } from "@/sim/ProjectileManager.js";
@@ -15,7 +15,8 @@ import type { BonusOffer, BonusPickerState, RunBonuses } from "./runBonuses.js";
 // damage unlock.
 // 4: MapBuildingSnapshot gained active and meta gained activeBuildingEffects, so a
 // render/HMR pairing can never show an unpowered building at full strength.
-export const snapshotSchemaVersion = 4;
+// 5: TowerSnapshot dropped animation; the renderer resolves fire frames from the theme.
+export const snapshotSchemaVersion = 5;
 
 // Sim seconds one wave-graph dot covers. The worker flushes a dot on this cadence
 // and stamps the dots array with a generation so it ships only on the ticks where
@@ -436,7 +437,6 @@ export interface TowerSnapshot {
   health: number;
   maxHealth: number;
   color: string;
-  animation: MapThemeAnimation | null;
   // Cheap per-tower fields (always present).
   base: { fixedAim: boolean };
   placedAt: number; // elapsed sim ms since place; TowerPanel derives cancel window locally

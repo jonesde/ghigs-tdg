@@ -31,7 +31,6 @@ function makeTower(overrides: Partial<TowerSnapshot>): TowerSnapshot {
     health: 100,
     maxHealth: 100,
     color: "#c8c8c8",
-    animation: null,
     base: { fixedAim: false },
     placedAt: 0,
     ...overrides,

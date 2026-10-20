@@ -152,7 +152,6 @@ export class TowerManager {
       grid,
       this.theme,
       this.defaultTowerVisuals[type] ?? null,
-      undefined,
       paidCost,
     );
     // Register on the grid first so a failed registration does not burn a tower ID.

@@ -265,7 +265,6 @@ describe("projectile hit radius", () => {
     enemyManager = new EnemyManager(grid, makeParticleSystem(), 0);
     enemyManager.setPhysicsWorld(physicsWorld);
     projectileManager = new ProjectileManager(enemyManager, makeParticleSystem(), null, grid);
-    projectileManager.setPhysicsWorld(physicsWorld);
   });
 
   afterEach(() => {
@@ -281,7 +280,6 @@ describe("projectile hit radius", () => {
     enemy.centerY = y;
     enemy.body?.setTranslation({ x, y }, true);
     physicsWorld.step();
-    physicsWorld.getContactProcessor().drainProjectileHits();
     const settled = enemy.body.translation();
     enemy.x = settled.x;
     enemy.y = settled.y;
@@ -303,8 +301,7 @@ describe("projectile hit radius", () => {
     });
     projectileManager.prePhysics(fixedDeltaSeconds);
     physicsWorld.step();
-    const contactHits = physicsWorld.getContactProcessor().drainProjectileHits();
-    projectileManager.postPhysics(fixedDeltaSeconds, contactHits);
+    projectileManager.postPhysics(fixedDeltaSeconds);
     return { hpBefore, renderData: projectileManager.getRenderData() };
   }
 
@@ -338,7 +335,6 @@ describe("one coarse sweep matches eight fine sweeps", () => {
     const enemyManager = new EnemyManager(grid, makeParticleSystem(), 0);
     enemyManager.setPhysicsWorld(physicsWorld);
     const projectileManager = new ProjectileManager(enemyManager, makeParticleSystem(), null, grid);
-    projectileManager.setPhysicsWorld(physicsWorld);
 
     const place = (type: string, x: number, y: number) => {
       const enemy = enemyManager.spawn(type, 1, 0, 1)!;

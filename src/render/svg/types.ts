@@ -1,6 +1,8 @@
 export const SVG_NS = "http://www.w3.org/2000/svg";
 
-export const GRID_TILE_SIZE = 36;
+import { GRID_TILE_SIZE } from "@/content/gridConstants.js";
+
+export { GRID_TILE_SIZE };
 export const TOWER_SCALED_SIZE = GRID_TILE_SIZE * 0.75;
 export const ENEMY_SCALED_SIZE = GRID_TILE_SIZE * 0.75;
 

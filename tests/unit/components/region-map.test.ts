@@ -1,4 +1,4 @@
-import { mount, type DOMWrapper } from "@vue/test-utils";
+import { type DOMWrapper, mount } from "@vue/test-utils";
 import { describe, expect, it } from "vitest";
 import RegionMap from "@/components/RegionMap.vue";
 import type { RegionMapNodeView } from "@/components/RegionMapNodeView.js";
@@ -160,10 +160,9 @@ describe("RegionMap", () => {
 
   it("curves the medal row around the circle top for 3- and 4-glyph rows", () => {
     const medalSlotPositions = (marker: DOMWrapper<Element>) =>
-      marker.findAll(".map-node-medals tspan").map((slot) => ({
-        x: Number(slot.attributes("x")),
-        y: Number(slot.attributes("y")),
-      }));
+      marker
+        .findAll(".map-node-medals tspan")
+        .map((slot) => ({ x: Number(slot.attributes("x")), y: Number(slot.attributes("y")) }));
     expect(medalSlotPositions(nodeWithBestWave("3", 50))).toEqual([
       { x: -24, y: -38 },
       { x: 0, y: -46 },
@@ -180,5 +179,4 @@ describe("RegionMap", () => {
       { x: 12, y: -46 },
     ]);
   });
-
 });

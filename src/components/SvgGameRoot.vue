@@ -1260,7 +1260,7 @@ onMounted(async () => {
   // EnemyManager resolves frame timing from the same active theme + default
   // visual fallback the worker used at spawn.
   enemyManager = new EnemyManager(themeBundle.active, themeBundle.defaultEnemyVisuals);
-  towerManager = new TowerManager();
+  towerManager = new TowerManager(themeBundle.active);
   projectileManager = new ProjectileManager();
   particleManager = new ParticleManager();
   effectManager = new EffectManager();

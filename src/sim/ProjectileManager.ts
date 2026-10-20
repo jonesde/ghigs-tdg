@@ -1,9 +1,7 @@
 import { getGameContent } from "@/content/gameContent.js";
-import { GRID_TILE_SIZE } from "@/render/svg/types.js";
+import { GRID_TILE_SIZE } from "@/content/gridConstants.js";
 import type { ParticleSpawner } from "@/sim/ParticleSystem.js";
 import { activePerfSink, phaseCount, phaseEnd, phaseStart } from "@/sim/perfTrace.js";
-import type { ProjectileHitEvent } from "@/sim/physics/ContactProcessor.js";
-import type { PhysicsWorld } from "@/sim/physics/PhysicsWorld.js";
 import { damageAgainstFlying } from "@/sim/towers/towerFlyingDamage.js";
 
 const bounceDamageFalloff = getGameContent().towers.tuning.bounceDamageFalloff;
@@ -84,8 +82,6 @@ export interface ProjectileGame {
   lastDirX: number;
   lastDirY: number;
   // Pre-step position. The body-path hit cast sweeps from here through the post-step point.
-  sweepOriginX: number;
-  sweepOriginY: number;
 }
 
 // Single source of truth for projectile pierce totals, used by every tower path.
@@ -299,7 +295,6 @@ export class ProjectileManager {
   private enemyManager: EnemyManager;
   private particles: ParticleSpawner | null;
   private grid: GridRef | null;
-  private physicsWorld: PhysicsWorld | null = null;
   private onStunEffect: OnStunEffectCallback | null;
   private onGoldReward: OnGoldRewardCallback | null;
   private onCacheHit: ((cacheId: number, damage: number) => void) | null = null;
@@ -313,13 +308,6 @@ export class ProjectileManager {
   // Defaults to Math.random only so render-side / legacy test constructions keep
   // working; the sim hot path always runs on the injected fork for replay determinism.
   private rng: () => number = Math.random;
-  // Projectile ids that already have a Rapier body this frame.
-  private bodyIds = new Set<number>();
-  // Live projectile lookup by id for contact-event resolution. Mirrors
-  // `projectiles`, including inactive impact-frame retention entries (they stay
-  // until the next prePhysics splice), so a contact can never resolve the wrong
-  // projectile by position scan.
-  private projectilesById = new Map<number, ProjectileGame>();
   // Reused scratch state for findNearestEnemy: the widening sub-range values and
   // a stable visitor, so the chain/bounce/stormcall search allocates nothing.
   private nearestSearchX: number = 0;
@@ -378,10 +366,6 @@ export class ProjectileManager {
   // full life on a stale position.
   setSimSeconds(simSeconds: number): void {
     this.simSeconds = simSeconds;
-  }
-
-  setPhysicsWorld(physicsWorld: PhysicsWorld | null): void {
-    this.physicsWorld = physicsWorld;
   }
 
   setOnGoldReward(callback: OnGoldRewardCallback | null): void {
@@ -485,14 +469,11 @@ export class ProjectileManager {
       ...(opts.cacheId !== undefined ? { cacheId: opts.cacheId } : {}),
       lastDirX: 0,
       lastDirY: 0,
-      sweepOriginX: opts.x,
-      sweepOriginY: opts.y,
     };
 
     if (projectile.cacheId !== undefined) {
       // No body: a sensor would still register enemy contacts on the way to the cache.
       this.projectiles.push(projectile);
-      this.projectilesById.set(projectile.id, projectile);
       return;
     }
 
@@ -518,13 +499,9 @@ export class ProjectileManager {
     );
 
     this.projectiles.push(projectile);
-    this.projectilesById.set(projectile.id, projectile);
   }
 
-  // Single removal point for the projectile list so the id index cannot drift.
   private removeProjectileAt(index: number): void {
-    const projectile = this.projectiles[index];
-    if (projectile) this.projectilesById.delete(projectile.id);
     this.projectiles.splice(index, 1);
   }
 
@@ -581,20 +558,17 @@ export class ProjectileManager {
       const projectile = this.projectiles[i];
       if (!projectile) continue;
       if (!projectile.active) {
-        this.destroyProjectileBody(projectile.id);
         this.removeProjectileAt(i);
         continue;
       }
       projectile.age += dt;
       if (projectile.age > maxProjectileAge) {
         this.removeProjectile(projectile, "expired");
-        this.destroyProjectileBody(projectile.id);
         this.removeProjectileAt(i);
         continue;
       }
-      this.updateCircleProjectile(projectile, dt, false);
+      this.updateCircleProjectile(projectile, dt);
       if (!projectile.active) {
-        this.destroyProjectileBody(projectile.id);
         this.removeProjectileAt(i);
       }
     }
@@ -607,78 +581,26 @@ export class ProjectileManager {
       const projectile = this.projectiles[i];
       if (!projectile) continue;
       if (!projectile.active) {
-        this.destroyProjectileBody(projectile.id);
         this.removeProjectileAt(i);
         continue;
       }
       projectile.age += dt;
       if (projectile.age > maxProjectileAge) {
         this.removeProjectile(projectile, "expired");
-        this.destroyProjectileBody(projectile.id);
         this.removeProjectileAt(i);
       }
     }
   }
 
-  // After physics step: read body positions, process contact hits, castShape fallback.
-  postPhysics(dt: number, contactHits: ProjectileHitEvent[]): void {
-    // x/y is still the pre-step point: prePhysics sets velocity and does not integrate.
-    // The hit cast sweeps that segment. Starting at the post-step point looks one step
-    // ahead and removes the glyph short of the enemy. Impact FX then use the post-step
-    // point, or the snapped surface if this step hit.
-    for (const projectile of this.projectiles) {
-      if (!projectile.active) continue;
-      projectile.sweepOriginX = projectile.x;
-      projectile.sweepOriginY = projectile.y;
-      const bodyPosition = this.physicsWorld?.getProjectilePosition(projectile.id);
-      if (bodyPosition) {
-        projectile.x = bodyPosition.x;
-        projectile.y = bodyPosition.y;
-      }
-    }
-
-    const hitByContact = new Set<number>();
-    const contactStartedAt = phaseStart(activePerfSink());
-    for (const hit of contactHits) {
-      const projectile = this.projectilesById.get(hit.projectileId);
-      const enemy = this.enemyManager.getEnemyById(hit.enemyId);
-      if (!projectile?.active || !enemy || enemy.removed) continue;
-      if (projectile.groundOnly && (enemy.flyingHeight ?? 0) > 0) continue;
-      if (projectile.hitEnemyIds?.has(enemy.id)) continue;
-      this.hitCircleProjectile(projectile, enemy);
-      if (!projectile.hitEnemyIds) projectile.hitEnemyIds = new Set();
-      projectile.hitEnemyIds.add(enemy.id);
-      hitByContact.add(projectile.id);
-    }
-    phaseEnd(activePerfSink(), "projectileContactMs", contactStartedAt);
-
+  // After the physics step: sweep each live shot along this step's segment. Inactive
+  // entries stay in the list so the snapshot after this tick still draws the snapped
+  // glyph; prePhysics splices them on the next tick, before another cast.
+  postPhysics(dt: number): void {
     for (let i = this.projectiles.length - 1; i >= 0; i--) {
       const projectile = this.projectiles[i];
-      if (!projectile) continue;
-      if (!projectile.active) {
-        // Stay in the list so the snapshot after this tick still draws the snapped glyph.
-        // prePhysics splices inactive projectiles on the next tick, before another cast.
-        this.destroyProjectileBody(projectile.id);
-        continue;
-      }
-      const hasBody = this.bodyIds.has(projectile.id);
-      const pierceRemaining = projectile.maxHitCount > 1 && projectile.hitCount < projectile.maxHitCount;
-      // Traveling bodies that already resolved a hit this step skip the swept
-      // cast unless they still have pierce remaining (same-tick multi-hit).
-      const contactOwnedThisTick = hasBody && hitByContact.has(projectile.id) && !pierceRemaining;
-      if (!contactOwnedThisTick) {
-        this.updateCircleProjectile(projectile, dt, hasBody);
-      }
-      if (!projectile.active) {
-        this.destroyProjectileBody(projectile.id);
-      }
+      if (!projectile?.active) continue;
+      this.updateCircleProjectile(projectile, dt);
     }
-  }
-
-  private destroyProjectileBody(projectileId: number): void {
-    if (!this.bodyIds.has(projectileId)) return;
-    this.physicsWorld?.removeProjectileBody(projectileId);
-    this.bodyIds.delete(projectileId);
   }
 
   private glyphHitRadius(projectile: ProjectileGame): number {
@@ -687,13 +609,10 @@ export class ProjectileManager {
 
   // Center travel for this step only. The cast ball is the glyph, so this length must
   // not also include that radius: the old threshold did, and every enemy was struck
-  // about a boss-width before the glyph arrived. A body has already moved, so the
-  // segment starts at the pre-step point saved in postPhysics. The manual path has
-  // not integrated yet, so the segment is the step about to be taken.
+  // about a boss-width before the glyph arrived. The segment is the step about to be taken.
   private stepCast(
     projectile: ProjectileGame,
     dt: number,
-    positionFromBody: boolean,
     aimX: number,
     aimY: number,
     clampToAim: boolean,
@@ -705,34 +624,6 @@ export class ProjectileManager {
     castLength: number;
     moveDist: number;
   } {
-    if (positionFromBody) {
-      const originX = projectile.sweepOriginX;
-      const originY = projectile.sweepOriginY;
-      const traveledX = projectile.x - originX;
-      const traveledY = projectile.y - originY;
-      const traveled = Math.hypot(traveledX, traveledY);
-      if (traveled > 1e-6) {
-        return {
-          originX,
-          originY,
-          directionX: traveledX / traveled,
-          directionY: traveledY / traveled,
-          castLength: traveled,
-          moveDist: traveled,
-        };
-      }
-      const aimDeltaX = aimX - originX;
-      const aimDeltaY = aimY - originY;
-      const aimDistance = Math.hypot(aimDeltaX, aimDeltaY) || 1;
-      return {
-        originX,
-        originY,
-        directionX: aimDeltaX / aimDistance,
-        directionY: aimDeltaY / aimDistance,
-        castLength: 0,
-        moveDist: 0,
-      };
-    }
     const originX = projectile.x;
     const originY = projectile.y;
     const aimDeltaX = aimX - originX;
@@ -745,14 +636,12 @@ export class ProjectileManager {
     return { originX, originY, directionX, directionY, castLength: moveDist, moveDist };
   }
 
-  // `positionFromBody`: when true, body already advanced position this step — only
-  // run hit casts and range checks, do not double-integrate translation.
-  private advanceCacheShot(projectile: ProjectileGame, dt: number, positionFromBody: boolean): void {
+  private advanceCacheShot(projectile: ProjectileGame, dt: number): void {
     const cacheId = projectile.cacheId;
     if (cacheId === undefined) return;
     const ballRadius = this.glyphHitRadius(projectile);
-    const segment = this.stepCast(projectile, dt, positionFromBody, projectile.targetX, projectile.targetY, true);
-    if (!positionFromBody && segment.moveDist > 0) {
+    const segment = this.stepCast(projectile, dt, projectile.targetX, projectile.targetY, true);
+    if (segment.moveDist > 0) {
       projectile.x += segment.directionX * segment.moveDist;
       projectile.y += segment.directionY * segment.moveDist;
     }
@@ -791,10 +680,10 @@ export class ProjectileManager {
     phaseCount(sink, "shapeCasts");
   }
 
-  private updateCircleProjectile(projectile: ProjectileGame, dt: number, positionFromBody = false): void {
+  private updateCircleProjectile(projectile: ProjectileGame, dt: number): void {
     if (projectile.targetId === 0) {
       if (projectile.cacheId !== undefined) {
-        this.advanceCacheShot(projectile, dt, positionFromBody);
+        this.advanceCacheShot(projectile, dt);
         return;
       }
       const ballRadius = this.glyphHitRadius(projectile);
@@ -806,7 +695,7 @@ export class ProjectileManager {
         projectile.fixedAimHits = 0;
       }
 
-      const segment = this.stepCast(projectile, dt, positionFromBody, projectile.targetX, projectile.targetY, true);
+      const segment = this.stepCast(projectile, dt, projectile.targetX, projectile.targetY, true);
       const maxHits = projectile.maxHitCount > 0 ? projectile.maxHitCount : 1;
 
       this.timeShapeCast(
@@ -828,7 +717,7 @@ export class ProjectileManager {
       );
       if (!projectile.active) return;
 
-      if (!positionFromBody && segment.moveDist > 0) {
+      if (segment.moveDist > 0) {
         projectile.x += segment.directionX * segment.moveDist;
         projectile.y += segment.directionY * segment.moveDist;
       }
@@ -869,7 +758,7 @@ export class ProjectileManager {
     projectile.targetY = enemy.y;
     projectile.lastDirX = distance > 0 ? deltaX / distance : 1;
     projectile.lastDirY = distance > 0 ? deltaY / distance : 0;
-    const segment = this.stepCast(projectile, dt, positionFromBody, enemy.x, enemy.y, false);
+    const segment = this.stepCast(projectile, dt, enemy.x, enemy.y, false);
     if (projectile.hitEnemyIds === undefined) {
       projectile.hitEnemyIds = new Set<number>();
     }
@@ -902,7 +791,7 @@ export class ProjectileManager {
     }
     if (!projectile.active) return;
 
-    if (!positionFromBody && segment.moveDist > 0) {
+    if (segment.moveDist > 0) {
       projectile.x += segment.directionX * segment.moveDist;
       projectile.y += segment.directionY * segment.moveDist;
     }
@@ -1414,7 +1303,6 @@ export class ProjectileManager {
 
   private removeProjectile(projectile: ProjectileGame, _reason: string): void {
     projectile.active = false;
-    this.destroyProjectileBody(projectile.id);
   }
 
   getRenderData(): Array<{ id: number; x: number; y: number; radius: number; color: string; icon: string }> {
@@ -1459,12 +1347,7 @@ export class ProjectileManager {
   }
 
   clear(): void {
-    for (const projectileId of this.bodyIds) {
-      this.physicsWorld?.removeProjectileBody(projectileId);
-    }
-    this.bodyIds.clear();
     this.projectiles = [];
-    this.projectilesById.clear();
     this.pendingLightning.clear();
     this.pendingStuns.clear();
   }

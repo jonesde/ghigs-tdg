@@ -34,39 +34,34 @@ describe("PhysicsWorld proximity queries", () => {
     return e;
   }
 
-  it("queryEnemiesInRange returns only enemies within center-distance range", () => {
+  function enemiesInRange(x: number, y: number, range: number): Enemy[] {
+    const found: Enemy[] = [];
+    pw.forEachEnemyInRange(x, y, range, (enemy) => found.push(enemy));
+    return found;
+  }
+
+  it("forEachEnemyInRange visits only enemies within center-distance range", () => {
     const a = addEnemyAt(100, 100);
     const b = addEnemyAt(120, 100);
     addEnemyAt(1000, 1000);
     pw.step();
-    const near = pw.queryEnemiesInRange(100, 100, 50);
+    const near = enemiesInRange(100, 100, 50);
     expect(near).toContain(a);
     expect(near).toContain(b);
     expect(near).toHaveLength(2);
-    expect(pw.queryEnemiesInRange(500, 500, 5)).toHaveLength(0);
-  });
-
-  it("forEachEnemyInRange visits the same set as queryEnemiesInRange", () => {
-    addEnemyAt(100, 100);
-    addEnemyAt(120, 100);
-    addEnemyAt(1000, 1000);
-    pw.step();
-    const arr = pw.queryEnemiesInRange(100, 100, 50);
-    const via: Enemy[] = [];
-    pw.forEachEnemyInRange(100, 100, 50, (e) => via.push(e));
-    expect(via.map((e) => e.id).sort()).toEqual(arr.map((e) => e.id).sort());
+    expect(enemiesInRange(500, 500, 5)).toHaveLength(0);
   });
 
   it("never returns removed enemies (Risk 5)", () => {
     const e = addEnemyAt(100, 100);
     pw.step();
-    expect(pw.queryEnemiesInRange(100, 100, 50)).toContain(e);
+    expect(enemiesInRange(100, 100, 50)).toContain(e);
     e.removed = true;
     pw.step();
-    expect(pw.queryEnemiesInRange(100, 100, 50)).not.toContain(e);
+    expect(enemiesInRange(100, 100, 50)).not.toContain(e);
     pw.removeEnemy(e);
     pw.step();
-    expect(pw.queryEnemiesInRange(100, 100, 50)).toHaveLength(0);
+    expect(enemiesInRange(100, 100, 50)).toHaveLength(0);
   });
 });
 

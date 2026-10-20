@@ -146,7 +146,7 @@ describe("SnapshotSerializer (Phase 5)", () => {
     expect(t.sellValue).toBeGreaterThan(0);
     expect(t.canUpgrade).toBeTruthy();
     expect(t.stats).toBeTruthy();
-    expect(t.animation).toBeTruthy();
+    expect((t as Record<string, unknown>).animation).toBeUndefined();
   });
 
   it("publishes the Cheaper Upgrades price the worker charges", () => {

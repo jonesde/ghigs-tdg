@@ -1,6 +1,8 @@
 import type { MapsContent } from "@/content/schemas/maps.js";
 
-export const DEFAULT_THEME_ID = "default";
+import { DEFAULT_THEME_ID } from "@/content/themeIds.js";
+
+export { DEFAULT_THEME_ID };
 
 export interface MapThemeManifestEntry {
   id: string;

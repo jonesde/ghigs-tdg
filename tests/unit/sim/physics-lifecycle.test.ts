@@ -84,7 +84,6 @@ describe("ColliderUserData.parseColliderTag", () => {
       tileX: 2,
       tileY: 3,
     });
-    expect(parseColliderTag({ kind: "projectile", projectileId: 4 })).toEqual({ kind: "projectile", projectileId: 4 });
     expect(parseColliderTag({ kind: "sensor", sensorId: "tower-1:frost" })).toEqual({
       kind: "sensor",
       sensorId: "tower-1:frost",
@@ -97,7 +96,7 @@ describe("ColliderUserData.parseColliderTag", () => {
     expect(parseColliderTag({ kind: "tower", towerId: 9, tileX: 1, tileY: 1 })).toBeNull();
     expect(parseColliderTag({ kind: "enemy", enemyId: "7" })).toBeNull();
     expect(parseColliderTag({ kind: "enemy", enemyId: Number.NaN })).toBeNull();
-    expect(parseColliderTag({ kind: "projectile" })).toBeNull();
+    expect(parseColliderTag({ kind: "projectile", projectileId: 4 })).toBeNull();
     expect(parseColliderTag({ kind: "sensor" })).toBeNull();
     expect(parseColliderTag({ kind: "sensor", sensorId: "x", ownerId: 5 })).toBeNull();
     expect(parseColliderTag({ kind: "nope" })).toBeNull();
@@ -264,8 +263,7 @@ describe("PhysicsWorld query scratch Balls", () => {
     try {
       const allocationsBefore = getPhysicsQueryBallAllocations();
       for (let queryIndex = 0; queryIndex < 20; queryIndex++) {
-        physicsWorld.queryEnemiesInRange(10, 10, 50 + queryIndex);
-        physicsWorld.forEachEnemyInRange(10, 10, 50, () => {});
+        physicsWorld.forEachEnemyInRange(10, 10, 50 + queryIndex, () => {});
         physicsWorld.castShapePierce(0, 0, 1, 0, 5, 100, 3, () => true);
       }
       expect(getPhysicsQueryBallAllocations() - allocationsBefore).toBeLessThanOrEqual(1);

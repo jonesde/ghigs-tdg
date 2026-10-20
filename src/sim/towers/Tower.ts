@@ -10,7 +10,7 @@ interface AuraTarget {
 import { getGameContent } from "@/content/gameContent.js";
 import type { TowerMeta } from "@/content/schemas/towers.js";
 import type { TowerId } from "@/content/towerIds.js";
-import type { MapThemeAnimation, MapThemeData, TowerVisualMeta } from "@/render/themes/index.js";
+import type { MapThemeData, TowerVisualMeta } from "@/render/themes/index.js";
 import type { SoundPlayer } from "@/sim/HostBindings.js";
 import type { PersistState } from "@/sim/PersistState.js";
 import { createDefaultPersistState } from "@/sim/PersistState.js";
@@ -280,7 +280,6 @@ export class Tower {
   color: string;
   icon: string;
   name: string;
-  animation: MapThemeAnimation | null;
   visualMeta: TowerVisualMeta | null;
   theme: MapThemeData | null;
   level: number;
@@ -295,7 +294,6 @@ export class Tower {
   _gameSeconds: number = 0;
   variant: "A" | "B" | null;
   fixedAimDir: "N" | "E" | "S" | "W" | null;
-  placedAt: number;
   addons: number[];
   save: PersistState | undefined;
   _statsCache: TowerStats | null;
@@ -370,7 +368,6 @@ export class Tower {
     grid: GridRef,
     theme: MapThemeData | null = null,
     defaultVisual: TowerVisualMeta | null = null,
-    placedAt: number = Date.now(),
     paidCost?: number,
   ) {
     this.type = type;
@@ -389,7 +386,6 @@ export class Tower {
     this.color = towerVisual?.color || defaultVisual?.color || "#8fbc8f";
     this.icon = towerVisual?.icon || defaultVisual?.icon || "\u2500";
     this.name = towerVisual?.name || defaultVisual?.name || type;
-    this.animation = towerVisual?.animation || null;
     this.visualMeta = towerVisual;
 
     this.level = 1;
@@ -405,7 +401,6 @@ export class Tower {
     this._gameSeconds = 0;
     this.variant = null;
     this.fixedAimDir = null;
-    this.placedAt = placedAt;
     this.addons = save?.unlocked[type]
       ? save.unlocked[type].addons.map((unlocked, i) => (unlocked ? i : null)).filter((x) => x !== null)
       : [];

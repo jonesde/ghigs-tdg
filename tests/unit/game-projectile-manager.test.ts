@@ -1265,7 +1265,7 @@ describe("ProjectileManager", () => {
   describe("ground-only projectiles (flying enemies)", () => {
     const grid = { width: 10, height: 10, tileSize: 36, tiles: [], blocked: new Set() };
 
-    it("a ground-only projectile's contact hit passes over a flying enemy", () => {
+    it("a ground-only projectile's sweep passes over a flying enemy", () => {
       const flyer = createMockEnemy({ id: 1, x: 100, y: 200, hp: 100, maxHp: 100, flyingHeight: 2 });
       const takeDamage = vi.fn();
       flyer.takeDamage = takeDamage;
@@ -1285,14 +1285,13 @@ describe("ProjectileManager", () => {
         targetY: 200,
         groundOnly: true,
       });
-      const projectileId = manager.getRenderData()[0].id;
 
-      manager.postPhysics(0.016, [{ projectileId, enemyId: flyer.id }]);
+      manager.postPhysics(0.016);
 
       expect(takeDamage).not.toHaveBeenCalled();
     });
 
-    it("an air-capable projectile's contact hit still damages a flying enemy", () => {
+    it("an air-capable projectile's sweep still damages a flying enemy", () => {
       const flyer = createMockEnemy({ id: 1, x: 100, y: 200, hp: 100, maxHp: 100, flyingHeight: 2 });
       const takeDamage = vi.fn();
       flyer.takeDamage = takeDamage;
@@ -1311,9 +1310,8 @@ describe("ProjectileManager", () => {
         targetX: 200,
         targetY: 200,
       });
-      const projectileId = manager.getRenderData()[0].id;
 
-      manager.postPhysics(0.016, [{ projectileId, enemyId: flyer.id }]);
+      manager.postPhysics(0.016);
 
       expect(takeDamage).toHaveBeenCalled();
     });
@@ -1813,7 +1811,7 @@ describe("projectile hit reach uses the enemy radius", () => {
       critChance: 0,
     });
 
-    shotManager.postPhysics(hitStepDt, []);
+    shotManager.postPhysics(hitStepDt);
     const renderData = shotManager.getRenderData();
     expect(renderData).toHaveLength(1);
     expect(renderData[0]!.x).toBeCloseTo(gap - enemyRadius, 5);

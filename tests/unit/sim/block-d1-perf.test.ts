@@ -304,68 +304,6 @@ describe("Tower targeting visitor paths (Block D1-D)", () => {
   });
 });
 
-describe("ProjectileManager id index (Block D1-F)", () => {
-  it("resolves the contact projectile by id and retains the impact frame one tick", () => {
-    const grid = new Grid(makeBastionMap());
-    const enemyManager = new EnemyManager(grid, new NoopParticleSpawner(), 0);
-    const firstEnemy = enemyManager.spawn("minion", 1, 0, 1);
-    const secondEnemy = enemyManager.spawn("minion", 1, 0, 1);
-    firstEnemy.x = 500;
-    firstEnemy.y = 100;
-    secondEnemy.x = 600;
-    secondEnemy.y = 100;
-    const manager = new ProjectileManager(enemyManager, new ParticleSystem(), null, {
-      width: grid.width,
-      height: grid.height,
-      tileSize: grid.tileSize,
-      tiles: grid.tiles,
-      blocked: grid.blocked,
-    });
-    manager.spawn({
-      x: 0,
-      y: 0,
-      damage: 10,
-      speed: 10,
-      range: 30,
-      towerType: "basic",
-      towerLevel: 1,
-      targetId: firstEnemy.id,
-      targetX: 500,
-      targetY: 100,
-    });
-    manager.spawn({
-      x: 0,
-      y: 0,
-      damage: 20,
-      speed: 10,
-      range: 30,
-      towerType: "basic",
-      towerLevel: 1,
-      targetId: secondEnemy.id,
-      targetX: 600,
-      targetY: 100,
-    });
-    const renderIds = manager.getRenderData().map((entry) => entry.id);
-    const secondProjectileId = renderIds[1]!;
-    const firstHpBefore = firstEnemy.hp;
-    const secondHpBefore = secondEnemy.hp;
-
-    manager.postPhysics(fixedDeltaSeconds, [{ projectileId: secondProjectileId, enemyId: secondEnemy.id }]);
-    expect(secondEnemy.hp).toBeLessThan(secondHpBefore);
-    expect(firstEnemy.hp).toBe(firstHpBefore);
-    expect(manager.getRenderData().map((entry) => entry.id)).toContain(secondProjectileId);
-
-    manager.prePhysics(fixedDeltaSeconds);
-    expect(manager.getRenderData().map((entry) => entry.id)).not.toContain(secondProjectileId);
-
-    // The index entry is dropped with the list entry, so a stale contact for the
-    // removed projectile no longer resolves.
-    const staleHp = secondEnemy.hp;
-    manager.postPhysics(fixedDeltaSeconds, [{ projectileId: secondProjectileId, enemyId: secondEnemy.id }]);
-    expect(secondEnemy.hp).toBe(staleHp);
-  });
-});
-
 describe("cannon splash visitor (Block D1-F3)", () => {
   it("damages nearby enemies without calling getEnemiesInRange", () => {
     const primary = makeMockEnemy({ id: 1, x: 100, y: 100 });
@@ -386,7 +324,9 @@ describe("cannon splash visitor (Block D1-F3)", () => {
         }
       },
       getEnemyById: (id) => enemies.find((enemy) => enemy.id === id) ?? null,
-      castShapePierce: () => {},
+      castShapePierce: (_originX, _originY, _directionX, _directionY, _radius, _distance, _maxHits, visit) => {
+        visit(primary);
+      },
     };
     const manager = new ProjectileManager(enemyManager, new ParticleSystem(), null, {
       width: 10,
@@ -406,7 +346,7 @@ describe("cannon splash visitor (Block D1-F3)", () => {
       targetId: primary.id,
       splash: 1,
     });
-    manager.postPhysics(fixedDeltaSeconds, [{ projectileId: 1, enemyId: primary.id }]);
+    manager.postPhysics(fixedDeltaSeconds);
     expect(primary.takeDamage).toHaveBeenCalledTimes(1);
     expect(nearby.takeDamage).toHaveBeenCalledTimes(1);
     expect(farAway.takeDamage).not.toHaveBeenCalled();

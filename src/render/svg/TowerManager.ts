@@ -1,5 +1,5 @@
 import { getGameContent } from "@/content/gameContent.js";
-import type { MapThemeAnimation } from "@/render/themes/index.js";
+import type { MapThemeAnimation, MapThemeData } from "@/render/themes/index.js";
 import type { BaseSentrySnapshot, TowerSnapshot } from "../../sim/SimulationSnapshot.js";
 import { GRID_TILE_SIZE, SVG_NS, TOWER_SCALED_SIZE } from "./types.js";
 
@@ -26,6 +26,14 @@ export class TowerManager {
   private activeIds: Set<string> = new Set();
   private sentryProxies: SentryRenderProxy[] = [];
   private basePipEls: SVGCircleElement[] = [];
+  // Fire animation timing is resolved by tower type from the run theme, the same
+  // object the <defs> symbols are built from, so the snapshot carries no frame payload.
+  private theme: MapThemeData | null;
+
+  constructor(theme: MapThemeData | null = null) {
+    this.theme = theme;
+  }
+
   init(layer: SVGGElement): void {
     this.layer = layer;
   }
@@ -48,7 +56,7 @@ export class TowerManager {
       }
 
       const proxy = this.towerMap.get(towerId) as TowerRenderProxy;
-      proxy.sync(tower, dt);
+      proxy.sync(tower, this.theme?.towers[tower.type]?.animation ?? null, dt);
 
       const pipCount = Math.max(0, tower.level - 1);
       let pips = this.pipMap.get(towerId);
@@ -222,7 +230,7 @@ class TowerRenderProxy {
     return this.el;
   }
 
-  sync(tower: TowerSnapshot, dt: number): void {
+  sync(tower: TowerSnapshot, animation: MapThemeAnimation | null, dt: number): void {
     this.el.style.visibility = "visible";
     this.el.style.opacity = tower.isGhost ? String(getGameContent().towers.tuning.ghostOpacity) : "1";
     if (tower.color !== this.lastColor) {
@@ -233,9 +241,8 @@ class TowerRenderProxy {
     const fireAnimTime = tower.fireAnimTime;
     if (fireAnimTime > 0 && fireAnimTime !== this.lastSeenFireAnimTime) {
       this.lastSeenFireAnimTime = fireAnimTime;
-      const config = tower.animation;
-      if (config && config.duration > 0) {
-        this.animConfig = config;
+      if (animation && animation.duration > 0) {
+        this.animConfig = animation;
         this.animStartElapsed = this.scaledElapsed;
       }
     }

@@ -1,8 +1,8 @@
 import { getGameContent } from "@/content/gameContent.js";
+import { DEFAULT_THEME_ID } from "@/content/themeIds.js";
 import { themeProgressivePlacementInterval, themeProgressiveRerollGoldPerWave } from "@/content/themeMaps.js";
 import type { TowerId } from "@/content/towerIds.js";
 import type { MapThemeData } from "@/render/themes/index.js";
-import { DEFAULT_THEME_ID } from "@/render/themes/index.js";
 import {
   type ActiveMendSource,
   BossAbilityRuntime,
@@ -441,7 +441,6 @@ export class GameEngine {
     this.physicsWorld?.dispose();
     this.physicsWorld = new PhysicsWorld(this.grid);
     this.enemyManager.setPhysicsWorld(this.physicsWorld);
-    this.projectileManager.setPhysicsWorld(this.physicsWorld);
     this.contactProcessor = new ContactProcessor({
       getEnemyById: (enemyId) => this.enemyManager?.getEnemyById(enemyId) ?? null,
       getTowerById: (towerId) => this.towerManager?.getTowerById(towerId) ?? null,
@@ -701,13 +700,10 @@ export class GameEngine {
     const physicsStartedAt = phaseStart(this.perfSink);
     this.physicsWorld!.step(dt);
     phaseEnd(this.perfSink, "physicsMs", physicsStartedAt);
-    // PhysicsWorld.step already projected contact flags onto enemies; drain the
-    // projectile hit queue for postPhysics resolution.
-    const projectileHits = this.contactProcessor?.drainProjectileHits() ?? [];
     this.enemyManager.postStep(dt, onEnemyKill, onEnemyBeginAttackBase);
-    // Projectiles read body positions and resolve hits (contacts + cast fallback).
+    // Projectiles sweep their step segment against the post-step enemy positions.
     const postPhysicsStartedAt = phaseStart(this.perfSink);
-    this.projectileManager?.postPhysics(dt, projectileHits);
+    this.projectileManager?.postPhysics(dt);
     phaseEnd(this.perfSink, "projectilesMs", postPhysicsStartedAt);
     this.clampBallisticEnemiesToNavMesh();
 

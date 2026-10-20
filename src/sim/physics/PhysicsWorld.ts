@@ -48,21 +48,7 @@ export function resetPhysicsQueryStatsForTests(): void {
   scratchBallAllocationCount = 0;
 }
 
-export interface ProjectileBodyOptions {
-  projectileId: number;
-  x: number;
-  y: number;
-  radius: number;
-  velocityX: number;
-  velocityY: number;
-  // Sensor: collision events still fire, but the kinematic ball does not shove
-  // the enemy. Solid resolve is what pushed melee targets off a blocking tower.
-  isSensor?: boolean;
-  restitution?: number;
-  collidesWithWalls?: boolean;
-}
-
-// Wraps one Rapier2d world: enemy motion, static geometry, projectile bodies,
+// Wraps one Rapier2d world: enemy motion, static geometry,
 // contact events, impulses, and mass/CCD. Always on after getRapier() resolves.
 export class PhysicsWorld {
   private grid: Grid;
@@ -73,7 +59,6 @@ export class PhysicsWorld {
   private corridorBodies: RAPIER.RigidBody[] = [];
   private enemyByHandle: Map<number, Enemy> = new Map();
   private towerById: Map<string, Tower> = new Map();
-  private projectileBodies: Map<number, RAPIER.RigidBody> = new Map();
   private auraSensors: Map<string, { body: RAPIER.RigidBody; radius: number }> = new Map();
   private contactProcessor: ContactProcessor;
   // When false, DetourCrowd owns enemy-enemy avoidance (GameEngine sets this).
@@ -349,60 +334,6 @@ export class PhysicsWorld {
     launchEnemy(enemy, impulseX, impulseY);
   }
 
-  addProjectileBody(options: ProjectileBodyOptions): RAPIER.RigidBody {
-    const RAPIER = getRapier();
-    this.removeProjectileBody(options.projectileId);
-    const tag: ColliderTag = { kind: "projectile", projectileId: options.projectileId };
-    // Kinematic velocity-based: we set linvel each tick for homing; solid or sensor.
-    const bodyDesc = RAPIER.RigidBodyDesc.kinematicVelocityBased()
-      .setTranslation(options.x, options.y)
-      .lockRotations()
-      .setLinvel(options.velocityX, options.velocityY)
-      .setCcdEnabled(true)
-      .setUserData(tag);
-    const body = this.world.createRigidBody(bodyDesc);
-    const colliderDesc = RAPIER.ColliderDesc.ball(options.radius)
-      .setRestitution(options.restitution ?? 0)
-      .setActiveEvents(ActiveEvents.COLLISION_EVENTS);
-    if (options.isSensor) colliderDesc.setSensor(true);
-    if (options.collidesWithWalls) {
-      // Hit everything including walls.
-      colliderDesc.setCollisionGroups((projectileGroup << 16) | allGroups);
-    } else {
-      // Only collide with enemies (group 1).
-      colliderDesc.setCollisionGroups((projectileGroup << 16) | enemyGroup);
-    }
-    this.world.createCollider(colliderDesc, body);
-    this.projectileBodies.set(options.projectileId, body);
-    return body;
-  }
-
-  setProjectileVelocity(projectileId: number, velocityX: number, velocityY: number): void {
-    const body = this.projectileBodies.get(projectileId);
-    if (!body) return;
-    body.setLinvel({ x: velocityX, y: velocityY }, true);
-  }
-
-  getProjectilePosition(projectileId: number): { x: number; y: number } | null {
-    const body = this.projectileBodies.get(projectileId);
-    if (!body) return null;
-    const translation = body.translation();
-    return { x: translation.x, y: translation.y };
-  }
-
-  projectileSensorRadius(projectileId: number): number | null {
-    const collider = this.projectileBodies.get(projectileId)?.collider(0);
-    if (!collider) return null;
-    return collider.radius();
-  }
-
-  removeProjectileBody(projectileId: number): void {
-    const body = this.projectileBodies.get(projectileId);
-    if (!body) return;
-    this.world.removeRigidBody(body);
-    this.projectileBodies.delete(projectileId);
-  }
-
   private isEnemyCollider = (collider: RAPIER.Collider): boolean => {
     const parent = collider.parent();
     return parent !== null && this.enemyByHandle.has(parent.handle);
@@ -426,31 +357,6 @@ export class PhysicsWorld {
       this.queryBall.radius = radius;
     }
     return this.queryBall;
-  }
-
-  queryEnemiesInRange(x: number, y: number, range: number): Enemy[] {
-    const result: Enemy[] = [];
-    const rangeSquared = range * range;
-    this.world.intersectionsWithShape(
-      { x, y },
-      0,
-      this.scratchBall(range),
-      (collider) => {
-        const enemy = this.enemyFromCollider(collider);
-        if (enemy) {
-          const deltaX = enemy.x - x;
-          const deltaY = enemy.y - y;
-          if (deltaX * deltaX + deltaY * deltaY <= rangeSquared) result.push(enemy);
-        }
-        return true;
-      },
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      this.isEnemyCollider,
-    );
-    return result;
   }
 
   forEachEnemyInRange(x: number, y: number, range: number, cb: (enemy: Enemy) => void): void {
@@ -582,7 +488,6 @@ export class PhysicsWorld {
     this.baseBody = null;
     this.towerBodies = [];
     this.corridorBodies = [];
-    this.projectileBodies.clear();
     this.auraSensors.clear();
     this.enemyByHandle.clear();
     this.towerById.clear();
