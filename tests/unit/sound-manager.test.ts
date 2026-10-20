@@ -134,7 +134,10 @@ describe("SoundManager", () => {
       const oscillator = audioContext.createOscillator.mock.results[0].value;
       const toneFilter = audioContext.createBiquadFilter.mock.results[0].value;
       expect(oscillator.type).toBe(oscillatorType);
-      expect(oscillator.frequency.setValueAtTime).toHaveBeenCalledWith(frequencyStart, expect.anything());
+      // Each play varies pitch by up to ±5% so repeated shots do not drone.
+      const startedAt = oscillator.frequency.setValueAtTime.mock.calls[0][0];
+      expect(startedAt / frequencyStart).toBeGreaterThan(0.949);
+      expect(startedAt / frequencyStart).toBeLessThan(1.051);
       expect(oscillator.frequency.exponentialRampToValueAtTime).toHaveBeenCalled();
       expect(toneFilter.frequency.value).toBe(lowpassHz);
       if (usesNoise) {

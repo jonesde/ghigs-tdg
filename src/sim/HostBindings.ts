@@ -7,7 +7,17 @@ import type { RunCheckpoint } from "./runCheckpoint.js";
 // Canonical sound-name type — replaces the module-private declaration in SoundManager.ts.
 // Uses a template-literal for tower shoot sounds to give compile-time safety against typos.
 export type ShootSoundName = `shoot_${TowerId}`;
-export type SoundName = ShootSoundName | "place" | "base_hit" | "boss_die" | "sell" | "cancel";
+export type SoundName =
+  | ShootSoundName
+  | "place"
+  | "base_hit"
+  | "boss_die"
+  | "sell"
+  | "cancel"
+  | "upgrade"
+  | "wave_clear"
+  | "boss_spawn"
+  | "last_stand";
 
 // Anything the sim needs to ask the host to do that isn't a sound, a persistence flush,
 // or a confirm dialog.

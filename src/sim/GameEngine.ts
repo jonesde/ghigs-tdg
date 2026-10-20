@@ -865,6 +865,7 @@ export class GameEngine {
     setWave(this.runState, wave);
     const clearGold = getGameContent().economy.waveClearGold;
     this.earnGold(clearGold.base + clearGold.perWave * wave);
+    this.host.playSound("wave_clear");
     this.applyWaveProgressRewards(wave);
     // Cross-module: hands the cleared board to the host to keep for resume.
     if (wave < victoryWave) this.host.saveCheckpoint?.(this.captureCheckpoint());
@@ -1238,6 +1239,7 @@ export class GameEngine {
     if (this.runState.gold < cost) return;
     setGold(this.runState, this.runState.gold - cost);
     defense.doUpgrade(cost);
+    this.host.playSound("upgrade");
   }
 
   buildSurcharge(): number {
@@ -1321,6 +1323,7 @@ export class GameEngine {
     if (this.runState.gold < cost) return;
     setGold(this.runState, this.runState.gold - cost);
     tower.doUpgrade(this.persistState, cost);
+    this.host.playSound("upgrade");
   }
 
   specializeSelected(variant: string): void {
@@ -1334,7 +1337,10 @@ export class GameEngine {
     // can no-op (e.g. the variant is not unlocked in the worker's persistState),
     // and deducting unconditionally would silently lose gold with no effect.
     const applied = tower.specialize(variant as "A" | "B", this.persistState, cost);
-    if (applied) setGold(this.runState, this.runState.gold - cost);
+    if (applied) {
+      setGold(this.runState, this.runState.gold - cost);
+      this.host.playSound("upgrade");
+    }
   }
 
   // Merges the main-thread-owned persist slices (unlocked + generalAddons) into
@@ -1986,6 +1992,7 @@ export class GameEngine {
   private onEnemySpawned(enemy: Enemy): void {
     if (enemy.type !== "boss" || !this.grid) return;
     this.runState.bossesSpawned += 1;
+    this.host.playSound("boss_spawn");
     // A boss is unreadable above bossSpeedLimit. The worker owns timeScale, so
     // the HUD label follows on the next snapshot; a multi-boss wave re-checks per
     // boss and is a no-op once already at the limit.
@@ -2184,7 +2191,7 @@ export class GameEngine {
     this.lastStandReadyAt = this.simSeconds + settings.cooldownSeconds;
     this.lastStandFiredAt = this.simSeconds;
     this.particleSpawner.spawn(center.x, center.y, "#ffd84d", 24, { speed: 140, life: 0.6 });
-    this.host.playSound("boss_die");
+    this.host.playSound("last_stand");
     return true;
   }
 
