@@ -1,4 +1,5 @@
 import type { MapThemeData, TowerVisualMeta } from "@/render/themes/index.js";
+import type { DamageModifiers } from "@/sim/enemies/damage.js";
 import type { SoundPlayer } from "@/sim/HostBindings.js";
 import type { ParticleSpawner } from "@/sim/ParticleSystem.js";
 import type { PersistState } from "@/sim/PersistState.js";
@@ -14,7 +15,7 @@ interface EnemyManagerRef {
     id: number;
     applySlow(amount: number, duration: number): void;
     applyStun?(duration: number): void;
-    takeDamage(amount: number, armorPiercing?: boolean): number | undefined;
+    takeDamage(amount: number, modifiers?: DamageModifiers): number | undefined;
   }[];
   getEnemiesInRange(
     x: number,
@@ -29,7 +30,7 @@ interface EnemyManagerRef {
     id: number;
     applySlow(amount: number, duration: number): void;
     applyStun?(duration: number): void;
-    takeDamage(amount: number, armorPiercing?: boolean): number | undefined;
+    takeDamage(amount: number, modifiers?: DamageModifiers): number | undefined;
   }[];
   getEnemyById(id: number): { id: number; removed: boolean; x: number; y: number; hp: number } | null;
   forEachEnemyInRange(
@@ -45,7 +46,7 @@ interface EnemyManagerRef {
       id: number;
       applySlow(amount: number, duration: number): void;
       applyStun?(duration: number): void;
-      takeDamage(amount: number, armorPiercing?: boolean): number | undefined;
+      takeDamage(amount: number, modifiers?: DamageModifiers): number | undefined;
     }) => void,
   ): void;
   towerAt(x: number, y: number): Tower | null;

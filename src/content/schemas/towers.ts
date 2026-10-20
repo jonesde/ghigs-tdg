@@ -19,6 +19,8 @@ export const TowerBaseSchema = z.object({
   health: z.number(),
   knockbackBase: z.number().optional(),
   knockbackScale: z.number().optional(),
+  armorPierce: z.number().min(0).max(1).optional(),
+  shieldBreaker: z.number().min(1).optional(),
 });
 
 export const TowerMetaSchema = z.object({ cost: z.number() });
@@ -36,10 +38,10 @@ export const TowerAddonEffectSchema = z.object({
   bounceShot: z.boolean().optional(),
   splashStun: z.number().optional(),
   antiAir: z.boolean().optional(),
-  armorPiercing: z.boolean().optional(),
+  shieldPiercing: z.boolean().optional(),
   doubleDischarge: z.number().optional(),
   burnCircuit: z.boolean().optional(),
-  trueShot: z.number().optional(),
+  executeThresholdAdd: z.number().optional(),
   markTarget: z.number().optional(),
   chargeShot: z.boolean().optional(),
   antiHeal: z.boolean().optional(),
@@ -88,7 +90,6 @@ export const TowerTuningSchema = z.object({
   chargeShotCount: z.number(),
   bounceDamageFalloff: z.number(),
   antiHealDuration: z.number(),
-  marksmanChance: z.number(),
   ghostRestoreBaseSeconds: z.number(),
   ghostRestorePerLevel: z.number(),
   ghostRestoreMinSeconds: z.number(),
@@ -99,7 +100,6 @@ export const TowerTuningSchema = z.object({
   ghostOpacity: z.number(),
   electricFenceRangeTiles: z.number(),
   electricFenceInterval: z.number(),
-  knockbackHpDivisor: z.number(),
 });
 
 const BaseGunTierSchema = z.object({

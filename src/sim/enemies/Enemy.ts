@@ -9,6 +9,7 @@ import { restoreCrowdAgentVelocity } from "@/sim/navmesh/CrowdManager.js";
 import { fromRecast, toRecast } from "@/sim/navmesh/coords.js";
 import { launchEnemy } from "@/sim/physics/launchEnemy.js";
 import type { Tower } from "@/sim/towers/Tower.js";
+import { type DamageModifiers, damageAfterArmor, plainHit, trueDamage } from "./damage.js";
 import { computeEnemyWaveStats } from "./enemyWaveStats.js";
 import {
   canTraverseTile,
@@ -259,6 +260,7 @@ export class Enemy {
   knockResist: number;
   shield: number;
   maxShield: number;
+  armor: number;
   heal: number;
   healRange: number;
   spawnIndex: number;
@@ -425,6 +427,7 @@ export class Enemy {
     const waveStats = computeEnemyWaveStats(meta, level, wave, difficultyTick, regionFactor);
     this.shield = waveStats.shield;
     this.maxShield = this.shield;
+    this.armor = waveStats.armor;
     this.heal = meta.heal || 0;
     this.healRange = (meta.healRange || 0) * grid.tileSize;
     this.spawnsMinions = !!meta.spawnIntervalSeconds && (meta.spawnCap ?? 0) > 0;
@@ -584,16 +587,18 @@ export class Enemy {
   // Returns the total damage applied this call: shield absorbed + HP damage
   // (post-resist, pre-overkill-clamp). Callers use the return only for telemetry
   // (DPS graph / milestones); kill and gold-on-kill logic reads `removed`/`hp`.
-  takeDamage(amount: number, armorPiercing: boolean = false) {
+  takeDamage(amount: number, modifiers: DamageModifiers = plainHit) {
     if (amount <= 0) return 0;
     let absorbed = 0;
-    if (this.shield > 0 && !armorPiercing) {
-      absorbed = Math.min(this.shield, amount);
+    if (this.shield > 0 && !modifiers.shieldPiercing) {
+      absorbed = Math.min(this.shield, amount * modifiers.shieldBreaker);
       this.shield -= absorbed;
-      amount -= absorbed;
+      amount -= absorbed / modifiers.shieldBreaker;
     }
     if (amount <= 0) return absorbed;
-    let dmg = amount * (1 - this.resist);
+    let dmg =
+      damageAfterArmor(amount, this.armor, modifiers.armorPierce, getGameContent().enemies.armorMinDamageFraction) *
+      (1 - this.resist);
     if (this.markTargetMult > 0) {
       dmg *= 1 + this.markTargetMult;
     }
@@ -737,10 +742,10 @@ export class Enemy {
       for (let burnIndex = this.burnStack.length - 1; burnIndex >= 0; burnIndex--) {
         const burnEntry = this.burnStack[burnIndex]!;
         burnEntry.timer -= dt;
-        // Burn bypasses shields (armorPiercing) but still takes enemy resist via
+        // Burn bypasses shields and armor but still takes enemy resist via
         // takeDamage. Credit the applied damage to the inflicting tower so the DPS
         // graph and milestone progression include burn.
-        const burnDamage = this.takeDamage(burnEntry.dps * dt, true);
+        const burnDamage = this.takeDamage(burnEntry.dps * dt, trueDamage);
         if (burnEntry.sourceTowerId) {
           enemyManager?.creditDamage?.(burnEntry.sourceTowerId, burnDamage);
         }

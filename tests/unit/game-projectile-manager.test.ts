@@ -396,7 +396,7 @@ describe("ProjectileManager", () => {
 
       manager.update(0.016);
 
-      expect(takeDamage).toHaveBeenCalledWith(10, false);
+      expect(takeDamage).toHaveBeenCalledWith(10, expect.objectContaining({ shieldPiercing: false }));
       expect(manager.getRenderData()).toHaveLength(0);
     });
 
@@ -446,7 +446,7 @@ describe("ProjectileManager", () => {
 
       manager.update(0.016);
 
-      expect(takeDamage).toHaveBeenCalledWith(20, false);
+      expect(takeDamage).toHaveBeenCalledWith(20, expect.objectContaining({ shieldPiercing: false }));
     });
 
     it("pierces to next target when maxHitCount > 0", () => {
@@ -468,12 +468,12 @@ describe("ProjectileManager", () => {
         towerType: "railgun",
         towerLevel: 1,
         targetId: 1,
-        pierce: 1,
+        pierce: 0,
         critChance: 0,
       });
 
       manager.update(0.016);
-      expect(takeDamage1).toHaveBeenCalledWith(10, false);
+      expect(takeDamage1).toHaveBeenCalledWith(10, expect.objectContaining({ shieldPiercing: false }));
 
       for (let step = 0; step < 20 && manager.getRenderData().length > 0; step++) {
         manager.update(0.016);
@@ -504,7 +504,7 @@ describe("ProjectileManager", () => {
 
       manager.update(0.016);
 
-      expect(takeDamage1).toHaveBeenCalledWith(10, false);
+      expect(takeDamage1).toHaveBeenCalledWith(10, expect.objectContaining({ shieldPiercing: false }));
       expect(manager.getRenderData()).toHaveLength(0);
     });
 
@@ -1221,14 +1221,17 @@ describe("ProjectileManager", () => {
 
       manager.update(0.5);
 
-      expect(takeDamage1).toHaveBeenCalledWith(10, false);
+      expect(takeDamage1).toHaveBeenCalledWith(10, expect.objectContaining({ shieldPiercing: false }));
       // splash radius = 1 * tileSize(36) = 36px; enemy2 at 30px away is within it.
-      // Splash damage must forward the projectile's armorPiercing flag,
+      // Splash damage must forward the projectile's shieldPiercing flag,
       // which is false here — consistency with the primary target.
-      expect(takeDamage2).toHaveBeenCalledWith(10 * getGameContent().towers.tuning.splashDamageRatio, false);
+      expect(takeDamage2).toHaveBeenCalledWith(
+        10 * getGameContent().towers.tuning.splashDamageRatio,
+        expect.objectContaining({ shieldPiercing: false }),
+      );
     });
 
-    it("forwards the armorPiercing flag to splash secondary targets", () => {
+    it("forwards the shieldPiercing flag to splash secondary targets", () => {
       const enemy1 = createMockEnemy({ id: 1, x: 100, y: 200, hp: 100, maxHp: 100 });
       const enemy2 = createMockEnemy({ id: 2, x: 130, y: 200, hp: 100, maxHp: 100 });
       const takeDamage2 = vi.fn();
@@ -1252,13 +1255,16 @@ describe("ProjectileManager", () => {
         towerLevel: 1,
         targetId: 1,
         splash: 1,
-        armorPiercing: true,
+        shieldPiercing: true,
       });
 
       manager.update(0.5);
 
       // Shielded/secondary enemies must have shields bypassed, matching the primary.
-      expect(takeDamage2).toHaveBeenCalledWith(10 * getGameContent().towers.tuning.splashDamageRatio, true);
+      expect(takeDamage2).toHaveBeenCalledWith(
+        10 * getGameContent().towers.tuning.splashDamageRatio,
+        expect.objectContaining({ shieldPiercing: true }),
+      );
     });
   });
 
@@ -1341,7 +1347,7 @@ describe("ProjectileManager", () => {
 
       manager.update(0.5);
 
-      expect(takeDamage1).toHaveBeenCalledWith(10, false);
+      expect(takeDamage1).toHaveBeenCalledWith(10, expect.objectContaining({ shieldPiercing: false }));
       expect(takeDamage2).not.toHaveBeenCalled();
     });
 
@@ -1413,15 +1419,20 @@ describe("ProjectileManager", () => {
     });
   });
 
-  describe("instant-kill armor piercing (H2)", () => {
-    it("passes armorPiercing to takeDamage for trueShot", () => {
-      const enemy = createMockEnemy({ id: 1, x: 100, y: 200, hp: 50, maxHp: 50 });
-      const takeDamage = vi.fn();
-      enemy.takeDamage = takeDamage;
-      enemyManager = createMockEnemyManager([enemy]);
-      // Force the trueShot roll to succeed via injected rng (not Math.random)
-      manager = new ProjectileManager(enemyManager, particles, null, null, () => 0);
+  describe("execute threshold", () => {
+    function damageableEnemy(hp: number, type = "minion") {
+      const enemy = createMockEnemy({ id: 1, x: 100, y: 200, hp, maxHp: 100 });
+      enemy.type = type;
+      enemy.takeDamage = vi.fn((amount: number) => {
+        enemy.hp = Math.max(0, enemy.hp - amount);
+        return amount;
+      });
+      return enemy;
+    }
 
+    function fireAt(enemy, executeThreshold: number) {
+      enemyManager = createMockEnemyManager([enemy]);
+      manager = new ProjectileManager(enemyManager, particles, null, null, () => 0.99);
       manager.spawn({
         x: 100,
         y: 200,
@@ -1431,35 +1442,28 @@ describe("ProjectileManager", () => {
         towerType: "sniper",
         towerLevel: 1,
         targetId: 1,
-        trueShot: 1,
+        executeThreshold,
       });
       manager.update(0.5);
+    }
 
-      expect(takeDamage).toHaveBeenCalledWith(51, true);
+    it("finishes a non-boss left at or below the threshold with true damage", () => {
+      const enemy = damageableEnemy(30);
+      fireAt(enemy, 0.25);
+      expect(enemy.takeDamage).toHaveBeenLastCalledWith(
+        21,
+        expect.objectContaining({ shieldPiercing: true, armorPierce: 1 }),
+      );
+      expect(enemy.hp).toBe(0);
     });
 
-    it("passes armorPiercing to takeDamage for marksman", () => {
-      const enemy = createMockEnemy({ id: 1, x: 100, y: 200, hp: 50, maxHp: 50 });
-      const takeDamage = vi.fn();
-      enemy.takeDamage = takeDamage;
-      enemyManager = createMockEnemyManager([enemy]);
-      // Force the marksman roll to succeed via injected rng (not Math.random)
-      manager = new ProjectileManager(enemyManager, particles, null, null, () => 0);
-
-      manager.spawn({
-        x: 100,
-        y: 200,
-        damage: 10,
-        speed: 1000,
-        range: 5,
-        towerType: "sniper",
-        towerLevel: 1,
-        targetId: 1,
-        marksman: true,
-      });
-      manager.update(0.5);
-
-      expect(takeDamage).toHaveBeenCalledWith(51, true);
+    it("leaves an enemy above the threshold and never executes a boss", () => {
+      const healthy = damageableEnemy(60);
+      fireAt(healthy, 0.25);
+      expect(healthy.hp).toBe(50);
+      const boss = damageableEnemy(30, "boss");
+      fireAt(boss, 0.25);
+      expect(boss.hp).toBe(20);
     });
   });
 
@@ -1837,11 +1841,11 @@ describe("pending visual-effect caps (Block D2)", () => {
 });
 
 describe("computeMaxHitCount (Block E1 pierce centralization)", () => {
-  it("reproduces the railgun total (1 + tier + pierce)", () => {
-    expect(computeMaxHitCount("railgun", 1, null, 0)).toBe(1);
-    expect(computeMaxHitCount("railgun", 5, "A", 0)).toBe(2);
-    expect(computeMaxHitCount("railgun", 7, "B", 2)).toBe(6);
-    expect(computeMaxHitCount("railgun", 6, "B", undefined)).toBe(3);
+  it("reproduces the railgun total (2 + tier + pierce)", () => {
+    expect(computeMaxHitCount("railgun", 1, null, 0)).toBe(2);
+    expect(computeMaxHitCount("railgun", 5, "A", 0)).toBe(3);
+    expect(computeMaxHitCount("railgun", 7, "B", 2)).toBe(7);
+    expect(computeMaxHitCount("railgun", 6, "B", undefined)).toBe(4);
   });
 
   it("reproduces the sniper Piercer total (pierce ?? 1 from level 5)", () => {

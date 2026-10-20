@@ -11,7 +11,7 @@ export const STAT_FIELDS = [
   "pierceFalloff",
   "slowAmt",
   "slowDur",
-  "marksman",
+  "executeThreshold",
   "napalm",
   "stormcall",
   "knockbackBase",
@@ -20,7 +20,9 @@ export const STAT_FIELDS = [
   "fenceDamage",
   "fenceStun",
   "healthMult",
-  "armorPiercing",
+  "shieldPiercing",
+  "armorPierce",
+  "shieldBreaker",
 ] as const;
 
 export const StatFieldSchema = z.enum(STAT_FIELDS);

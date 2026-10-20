@@ -3,20 +3,20 @@
   "addonCosts": [100, 300, 900],
   "variantInfo": {
     "basic": {
-      "A": { "name": "Rapid Fire", "desc": "Fires 2× faster with 60% damage per shot." },
-      "B": { "name": "Heavy Shot", "desc": "Fires half as fast but each round deals 2.5× damage." }
+      "A": { "name": "Rapid Fire", "desc": "Fires 2× faster at 60% damage per shot; shreds shields 2.5× faster." },
+      "B": { "name": "Heavy Shot", "desc": "Fires half as fast, each round deals 2.5× damage and ignores half of enemy armor." }
     },
     "ice": {
-      "A": { "name": "Permafrost", "desc": "Shots deal frost AoE damage in a growing radius around each hit." },
-      "B": { "name": "Shatter", "desc": "Doubles frost damage and cracks enemy armor." }
+      "A": { "name": "Permafrost", "desc": "Frost splash 30/60/90% wider and its slow lasts 60% longer." },
+      "B": { "name": "Shatter", "desc": "Doubles frost damage and passes straight through shields." }
     },
     "sniper": {
-      "A": { "name": "Marksman", "desc": "20% chance to instantly eliminate non-boss enemies." },
+      "A": { "name": "Marksman", "desc": "Executes non-boss enemies a shot leaves below 20/25/30% health." },
       "B": { "name": "Piercer", "desc": "Bullets pierce through 3 enemies in a line." }
     },
     "cannon": {
-      "A": { "name": "Fragmentation", "desc": "Increases splash radius by 40% per tier." },
-      "B": { "name": "Napalm", "desc": "Shots leave a burning patch that damages over time." }
+      "A": { "name": "Fragmentation", "desc": "Splash 25/50/80% wider; shrapnel ignores 60% of enemy armor." },
+      "B": { "name": "Napalm", "desc": "Shots set enemies burning; burn ignores shields and armor." }
     },
     "lightning": {
       "A": { "name": "Overload", "desc": "Adds 2 chain targets per tier with +20% damage." },
@@ -28,7 +28,7 @@
     },
     "sturdyWall": {
       "A": { "name": "Thorn Wall", "desc": "Reflects 30/60/100% of damage taken back at a ground attacker." },
-      "B": { "name": "Electric Fence", "desc": "Zaps touching ground enemies for damage and briefly stuns them." }
+      "B": { "name": "Electric Fence", "desc": "Zaps touching ground enemies for 60/180/500 damage a second through armor and briefly stuns them." }
     },
     "shotgunTank": {
       "A": { "name": "Reinforced", "desc": "Greatly increases tower health (1.5x/2x/3x per tier)." },
@@ -47,7 +47,7 @@
       { "name": "Ice Burst", "desc": "Periodic freeze burst stuns nearby enemies." }
     ],
     "sniper": [
-      { "name": "True Shot", "desc": "20% chance to instant-kill non-boss enemies." },
+      { "name": "True Shot", "desc": "Executes non-boss enemies a shot leaves below 10% health; adds to Marksman." },
       { "name": "Mark Target", "desc": "Revealed target takes +25% damage from all sources." },
       { "name": "Long Range", "desc": "Grants +2 additional range." }
     ],

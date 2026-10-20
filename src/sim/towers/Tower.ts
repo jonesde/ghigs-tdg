@@ -1,10 +1,11 @@
+import { armorIgnoringHit, type DamageModifiers } from "@/sim/enemies/damage.js";
 import type { Enemy } from "@/sim/enemies/Enemy.js";
 
 interface AuraTarget {
   flyingHeight?: number;
   applySlow(amount: number, duration: number): void;
   applyStun?(duration: number): void;
-  takeDamage(amount: number, armorPiercing?: boolean): number | undefined;
+  takeDamage(amount: number, modifiers?: DamageModifiers): number | undefined;
 }
 
 import { getGameContent } from "@/content/gameContent.js";
@@ -80,7 +81,7 @@ interface EnemyManagerRef {
     flyingHeight?: number;
     applySlow(amount: number, duration: number): void;
     applyStun?(duration: number): void;
-    takeDamage(amount: number, armorPiercing?: boolean): number | undefined;
+    takeDamage(amount: number, modifiers?: DamageModifiers): number | undefined;
   }[];
   getEnemiesInRange(
     x: number,
@@ -96,7 +97,7 @@ interface EnemyManagerRef {
     flyingHeight?: number;
     applySlow(amount: number, duration: number): void;
     applyStun?(duration: number): void;
-    takeDamage(amount: number, armorPiercing?: boolean): number | undefined;
+    takeDamage(amount: number, modifiers?: DamageModifiers): number | undefined;
   }[];
   forEachEnemyInRange(
     x: number,
@@ -112,7 +113,7 @@ interface EnemyManagerRef {
       flyingHeight?: number;
       applySlow(amount: number, duration: number): void;
       applyStun?(duration: number): void;
-      takeDamage(amount: number, armorPiercing?: boolean): number | undefined;
+      takeDamage(amount: number, modifiers?: DamageModifiers): number | undefined;
     }) => void,
   ): void;
   getEnemyById(
@@ -124,7 +125,7 @@ interface EnemyManagerRef {
     callback: (enemy: {
       applySlow(amount: number, duration: number): void;
       applyStun?(duration: number): void;
-      takeDamage(amount: number, armorPiercing?: boolean): number | undefined;
+      takeDamage(amount: number, modifiers?: DamageModifiers): number | undefined;
     }) => void,
   ): boolean;
 }
@@ -147,7 +148,7 @@ interface ProjectileManagerRef {
     slowDur?: number;
     towerId?: string;
     napalm?: boolean;
-    marksman?: boolean;
+    executeThreshold?: number;
     knockbackBase?: number;
     knockbackScale?: number;
     variant?: "A" | "B" | null;
@@ -156,8 +157,9 @@ interface ProjectileManagerRef {
     bounceShot?: boolean;
     splashStun?: number;
     groundOnly?: boolean;
-    armorPiercing?: boolean;
-    trueShot?: number;
+    shieldPiercing?: boolean;
+    armorPierce?: number;
+    shieldBreaker?: number;
     markTarget?: number;
     antiHeal?: boolean;
     pierce?: number;
@@ -198,7 +200,7 @@ interface TowerStats {
   pierceFalloff: number;
   slowAmt: number;
   slowDur: number;
-  marksman: boolean;
+  executeThreshold: number;
   napalm: boolean;
   stormcall: boolean;
   knockbackBase: number;
@@ -207,7 +209,9 @@ interface TowerStats {
   fenceDamage: number;
   fenceStun: number;
   healthMult: number;
-  armorPiercing: boolean;
+  shieldPiercing: boolean;
+  armorPierce: number;
+  shieldBreaker: number;
   groundOnly: boolean;
   // Damage taken by a flying target, read per shot rather than folded into
   // `damage`: the same shot hits a ground enemy at the base value.
@@ -222,7 +226,6 @@ interface TowerStats {
   splashStun: number;
   doubleDischarge: number;
   burnCircuit: boolean;
-  trueShot: number;
   markTarget: number;
   chargeShot: boolean;
   antiHeal: boolean;
@@ -355,7 +358,7 @@ export class Tower {
     const stats = this.frameStats ?? this.stats;
     if (stats.groundOnly && (enemy.flyingHeight ?? 0) > 0) return;
     const fenceDamage = damageAgainstFlying(stats.fenceDamage, stats.flyingDamageMult, enemy.flyingHeight);
-    const dealtDamage = enemy.takeDamage(fenceDamage) ?? fenceDamage;
+    const dealtDamage = enemy.takeDamage(fenceDamage, armorIgnoringHit) ?? fenceDamage;
     this.creditDamage(dealtDamage);
     if (enemy.applyStun) enemy.applyStun(stats.fenceStun);
   };
@@ -475,7 +478,6 @@ export class Tower {
     const pierceFalloff = core.pierceFalloff;
     let slowAmt = core.slowAmt;
     const slowDur = core.slowDur;
-    const marksman = core.marksman;
     const napalm = core.napalm;
     const stormcall = core.stormcall;
     const knockbackBase = core.knockbackBase;
@@ -484,7 +486,7 @@ export class Tower {
     const fenceDamage = core.fenceDamage;
     const fenceStun = core.fenceStun;
     let healthMult = core.healthMult;
-    let armorPiercing = core.armorPiercing;
+    let shieldPiercing = core.shieldPiercing;
     let groundOnly = core.groundOnly;
 
     // Apply data-driven addon effects
@@ -502,7 +504,7 @@ export class Tower {
         if (effect.pierceAdd != null) pierce += effect.pierceAdd;
         if (effect.healthMult != null) healthMult *= effect.healthMult;
         if (effect.fireRateMult != null) fireRate *= effect.fireRateMult;
-        if (effect.armorPiercing) armorPiercing = true;
+        if (effect.shieldPiercing) shieldPiercing = true;
         if (effect.antiAir) groundOnly = false;
       }
     }
@@ -542,7 +544,7 @@ export class Tower {
     let splashStun = 0;
     let doubleDischarge = 0;
     let burnCircuit = false;
-    let trueShot = 0;
+    let executeThresholdAdd = 0;
     let markTarget = 0;
     let chargeShot = false;
     let antiHeal = false;
@@ -560,7 +562,7 @@ export class Tower {
         if (effect.splashStun != null) splashStun = effect.splashStun;
         if (effect.doubleDischarge != null) doubleDischarge = effect.doubleDischarge;
         if (effect.burnCircuit) burnCircuit = true;
-        if (effect.trueShot != null) trueShot = effect.trueShot;
+        if (effect.executeThresholdAdd != null) executeThresholdAdd += effect.executeThresholdAdd;
         if (effect.markTarget != null) markTarget = effect.markTarget;
         if (effect.chargeShot) chargeShot = true;
         if (effect.antiHeal) antiHeal = true;
@@ -588,7 +590,7 @@ export class Tower {
       pierceFalloff,
       slowAmt,
       slowDur: slowedDuration,
-      marksman,
+      executeThreshold: core.executeThreshold + executeThresholdAdd,
       napalm,
       stormcall,
       knockbackBase,
@@ -597,7 +599,9 @@ export class Tower {
       fenceDamage,
       fenceStun,
       healthMult,
-      armorPiercing,
+      shieldPiercing,
+      armorPierce: core.armorPierce,
+      shieldBreaker: core.shieldBreaker,
       groundOnly,
       flyingDamageMult: this.siteFlyingDamageMult,
       critChance,
@@ -609,7 +613,6 @@ export class Tower {
       splashStun,
       doubleDischarge,
       burnCircuit,
-      trueShot,
       markTarget,
       chargeShot,
       antiHeal,
@@ -1116,7 +1119,7 @@ export class Tower {
       slowAmt: stats.slowAmt,
       slowDur: stats.slowDur,
       napalm: stats.napalm,
-      marksman: stats.marksman,
+      executeThreshold: stats.executeThreshold,
       knockbackBase: stats.knockbackBase,
       knockbackScale: stats.knockbackScale,
       variant: this.variant,
@@ -1125,8 +1128,9 @@ export class Tower {
       bounceShot: stats.bounceShot,
       splashStun: stats.splashStun,
       groundOnly: stats.groundOnly,
-      armorPiercing: stats.armorPiercing,
-      trueShot: stats.trueShot,
+      shieldPiercing: stats.shieldPiercing,
+      armorPierce: stats.armorPierce,
+      shieldBreaker: stats.shieldBreaker,
       markTarget: stats.markTarget,
       antiHeal: stats.antiHeal,
       pierce: stats.pierce,
@@ -1153,7 +1157,7 @@ function applyIncomingDamage(tower: Tower, amount: number, attacker?: Enemy): vo
       stats.flyingDamageMult,
       attacker.flyingHeight,
     );
-    const dealtDamage = attacker.takeDamage(reflected) ?? reflected;
+    const dealtDamage = attacker.takeDamage(reflected, armorIgnoringHit) ?? reflected;
     tower.creditDamage(dealtDamage);
   }
   tower.health -= incoming;

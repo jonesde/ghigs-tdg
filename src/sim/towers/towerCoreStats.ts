@@ -1,4 +1,4 @@
-import { applyVariantOps } from "@/content/applyVariantOps.js";
+import { applyVariantOps, type TowerVariantStats } from "@/content/applyVariantOps.js";
 import { getGameContent } from "@/content/gameContent.js";
 import type { TowerBase } from "@/content/schemas/towers.js";
 import type { TowerId } from "@/content/towerIds.js";
@@ -9,27 +9,7 @@ export interface TowerBaseConfig extends TowerBase {
   pierce?: number | undefined;
 }
 
-export interface TowerCoreStats {
-  range: number;
-  damage: number;
-  fireRate: number;
-  splash: number;
-  chain: number;
-  stun: number;
-  pierce: number;
-  pierceFalloff: number;
-  slowAmt: number;
-  slowDur: number;
-  marksman: boolean;
-  napalm: boolean;
-  stormcall: boolean;
-  knockbackBase: number;
-  knockbackScale: number;
-  thornReflectPct: number;
-  fenceDamage: number;
-  fenceStun: number;
-  healthMult: number;
-  armorPiercing: boolean;
+export interface TowerCoreStats extends TowerVariantStats {
   groundOnly: boolean;
 }
 
@@ -59,109 +39,44 @@ export function computeTowerCoreStats(
   level: number,
   variant: "A" | "B" | null,
 ): TowerCoreStats {
+  const tuning = getGameContent().towers.tuning;
   const effectiveBase = resolveEffectiveBase(base, type, variant);
-  let range = effectiveBase.range * getGameContent().towers.tuning.levelRangeMult ** (level - 1);
-  let damage = effectiveBase.damage * getGameContent().towers.tuning.levelDmgMult ** (level - 1);
-  let fireRate = effectiveBase.fireRate * getGameContent().towers.tuning.levelRateMult ** (level - 1);
-  let splash = (effectiveBase.splash || 0) * getGameContent().towers.tuning.levelSplashMult ** (level - 1);
-  let chain = effectiveBase.chain || 0;
-  let stun = effectiveBase.stun || 0;
-  let pierce = effectiveBase.pierce || 0;
-  let pierceFalloff = effectiveBase.pierceFalloff || 0;
-  let slowAmt = effectiveBase.slowAmt || 0;
-  let slowDur = effectiveBase.slowDur || 0;
-  let marksman = false;
-  let napalm = false;
-  let stormcall = false;
-  let knockbackBase = effectiveBase.knockbackBase ?? 0;
-  let knockbackScale = effectiveBase.knockbackScale ?? 0;
-  let thornReflectPct = 0;
-  let fenceDamage = 0;
-  let fenceStun = 0;
-  let healthMult = 1;
-  let armorPiercing = false;
-  const groundOnly = effectiveBase.groundOnly ?? false;
+  let stats: TowerVariantStats = {
+    range: effectiveBase.range * tuning.levelRangeMult ** (level - 1),
+    damage: effectiveBase.damage * tuning.levelDmgMult ** (level - 1),
+    fireRate: effectiveBase.fireRate * tuning.levelRateMult ** (level - 1),
+    splash: (effectiveBase.splash || 0) * tuning.levelSplashMult ** (level - 1),
+    chain: effectiveBase.chain || 0,
+    stun: effectiveBase.stun || 0,
+    pierce: effectiveBase.pierce || 0,
+    pierceFalloff: effectiveBase.pierceFalloff || 0,
+    slowAmt: effectiveBase.slowAmt || 0,
+    slowDur: effectiveBase.slowDur || 0,
+    executeThreshold: 0,
+    napalm: false,
+    stormcall: false,
+    knockbackBase: effectiveBase.knockbackBase ?? 0,
+    knockbackScale: effectiveBase.knockbackScale ?? 0,
+    thornReflectPct: 0,
+    fenceDamage: 0,
+    fenceStun: 0,
+    healthMult: 1,
+    shieldPiercing: false,
+    armorPierce: effectiveBase.armorPierce ?? 0,
+    shieldBreaker: effectiveBase.shieldBreaker ?? 1,
+  };
 
   if (level >= 5 && variant) {
     const variantConfig = getGameContent().towers.variants[type]?.[variant];
-    if (variantConfig?.statOps?.length) {
-      ({
-        range,
-        damage,
-        fireRate,
-        splash,
-        chain,
-        stun,
-        pierce,
-        pierceFalloff,
-        slowAmt,
-        slowDur,
-        marksman,
-        napalm,
-        stormcall,
-        knockbackBase,
-        knockbackScale,
-        thornReflectPct,
-        fenceDamage,
-        fenceStun,
-        healthMult,
-        armorPiercing,
-      } = applyVariantOps(
-        {
-          range,
-          damage,
-          fireRate,
-          splash,
-          chain,
-          stun,
-          pierce,
-          pierceFalloff,
-          slowAmt,
-          slowDur,
-          marksman,
-          napalm,
-          stormcall,
-          knockbackBase,
-          knockbackScale,
-          thornReflectPct,
-          fenceDamage,
-          fenceStun,
-          healthMult,
-          armorPiercing,
-        },
-        variantConfig.statOps,
-        level - 5,
-      ));
-    }
+    if (variantConfig?.statOps?.length) stats = applyVariantOps(stats, variantConfig.statOps, level - 5);
   }
 
   // Hard ceiling after level scaling and variant ops. Help reads this value, so a
   // later level cannot advertise a rate the tower is not allowed to fire.
-  fireRate = Math.min(fireRate, getGameContent().towers.tuning.maxFireRate);
+  stats.fireRate = Math.min(stats.fireRate, tuning.maxFireRate);
+  stats.armorPierce = Math.min(1, stats.armorPierce);
 
-  return {
-    range,
-    damage,
-    fireRate,
-    splash,
-    chain,
-    stun,
-    pierce,
-    pierceFalloff,
-    slowAmt,
-    slowDur,
-    marksman,
-    napalm,
-    stormcall,
-    knockbackBase,
-    knockbackScale,
-    thornReflectPct,
-    fenceDamage,
-    fenceStun,
-    healthMult,
-    armorPiercing,
-    groundOnly,
-  };
+  return { ...stats, groundOnly: effectiveBase.groundOnly ?? false };
 }
 
 // Health growth is tuned independently of the damage growth (levelHealthMult

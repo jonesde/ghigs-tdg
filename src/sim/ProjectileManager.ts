@@ -1,5 +1,6 @@
 import { getGameContent } from "@/content/gameContent.js";
 import { GRID_TILE_SIZE } from "@/content/gridConstants.js";
+import { type DamageModifiers, trueDamage } from "@/sim/enemies/damage.js";
 import type { ParticleSpawner } from "@/sim/ParticleSystem.js";
 import { activePerfSink, phaseCount, phaseEnd, phaseStart } from "@/sim/perfTrace.js";
 import { damageAgainstFlying } from "@/sim/towers/towerFlyingDamage.js";
@@ -53,7 +54,8 @@ export interface ProjectileGame {
   burnDuration: number;
   critMultiplier: number;
   isCrit: boolean;
-  marksman: boolean;
+  // A non-boss hit at or below this fraction of max HP after the shot dies outright.
+  executeThreshold: number;
   active: boolean;
   age: number;
   hitCount: number;
@@ -65,8 +67,9 @@ export interface ProjectileGame {
   bounceCount: number;
   splashStun: number;
   groundOnly: boolean;
-  armorPiercing: boolean;
-  trueShot: number;
+  shieldPiercing: boolean;
+  armorPierce: number;
+  shieldBreaker: number;
   markTarget: number;
   antiHeal: boolean;
   burnCircuit: boolean;
@@ -96,7 +99,7 @@ export function computeMaxHitCount(
   variant: "A" | "B" | null | undefined,
   pierce: number | undefined,
 ): number {
-  if (towerType === "railgun") return 1 + Math.max(0, towerLevel - 4) + (pierce ?? 0);
+  if (towerType === "railgun") return 2 + Math.max(0, towerLevel - 4) + (pierce ?? 0);
   if (towerType === "sniper" && towerLevel >= 5 && variant === "B") return pierce ?? 1;
   return 0;
 }
@@ -107,7 +110,7 @@ interface LightningTarget {
   y: number;
   removed?: boolean;
   flyingHeight?: number;
-  takeDamage(dmg: number, armorPiercing?: boolean): number | undefined;
+  takeDamage(dmg: number, modifiers?: DamageModifiers): number | undefined;
   applyStun?(duration: number): void;
   applyBurn?(dps: number, duration: number, sourceTowerId?: string): void;
   applyKnockback?(amount: number): void;
@@ -131,7 +134,7 @@ type CastEnemy = {
   maxHp: number;
   removed: boolean;
   flyingHeight?: number;
-  takeDamage(dmg: number, armorPiercing?: boolean): number | undefined;
+  takeDamage(dmg: number, modifiers?: DamageModifiers): number | undefined;
   applyBurn?(dps: number, duration: number, sourceTowerId?: string): void;
   applySlow?(factor: number, duration: number): void;
   applyStun?(duration: number): void;
@@ -153,7 +156,7 @@ export interface EnemyManager {
     hp: number;
     maxHp: number;
     flyingHeight?: number;
-    takeDamage(dmg: number, armorPiercing?: boolean): number | undefined;
+    takeDamage(dmg: number, modifiers?: DamageModifiers): number | undefined;
     applyBurn?(dps: number, duration: number, sourceTowerId?: string): void;
     applySlow?(factor: number, duration: number): void;
     applyStun?(duration: number): void;
@@ -174,7 +177,7 @@ export interface EnemyManager {
       maxHp: number;
       removed: boolean;
       flyingHeight?: number;
-      takeDamage(dmg: number, armorPiercing?: boolean): number | undefined;
+      takeDamage(dmg: number, modifiers?: DamageModifiers): number | undefined;
       applyBurn?(dps: number, duration: number, sourceTowerId?: string): void;
       applySlow?(factor: number, duration: number): void;
       applyStun?(duration: number): void;
@@ -195,7 +198,7 @@ export interface EnemyManager {
     maxHp: number;
     removed: boolean;
     flyingHeight?: number;
-    takeDamage(dmg: number, armorPiercing?: boolean): number | undefined;
+    takeDamage(dmg: number, modifiers?: DamageModifiers): number | undefined;
   } | null;
   castShapePierce(
     originX: number,
@@ -217,7 +220,7 @@ export interface EnemyManager {
     maxHp: number;
     removed: boolean;
     flyingHeight?: number;
-    takeDamage(dmg: number, armorPiercing?: boolean): number | undefined;
+    takeDamage(dmg: number, modifiers?: DamageModifiers): number | undefined;
   }[];
 }
 
@@ -402,7 +405,7 @@ export class ProjectileManager {
     slowDur?: number;
     towerId?: string;
     napalm?: boolean;
-    marksman?: boolean;
+    executeThreshold?: number;
     knockbackBase?: number;
     knockbackScale?: number;
     variant?: "A" | "B" | null;
@@ -411,8 +414,9 @@ export class ProjectileManager {
     bounceShot?: boolean;
     splashStun?: number;
     groundOnly?: boolean;
-    armorPiercing?: boolean;
-    trueShot?: number;
+    shieldPiercing?: boolean;
+    armorPierce?: number;
+    shieldBreaker?: number;
     markTarget?: number;
     antiHeal?: boolean;
     pierce?: number;
@@ -447,7 +451,7 @@ export class ProjectileManager {
       burnDuration: 0,
       critMultiplier: 2,
       isCrit: false,
-      marksman: false,
+      executeThreshold: opts.executeThreshold ?? 0,
       active: true,
       age: 0,
       hitCount: 0,
@@ -458,8 +462,9 @@ export class ProjectileManager {
       bounceCount: 0,
       splashStun: opts.splashStun ?? 0,
       groundOnly: opts.groundOnly ?? false,
-      armorPiercing: opts.armorPiercing ?? false,
-      trueShot: opts.trueShot ?? 0,
+      shieldPiercing: opts.shieldPiercing ?? false,
+      armorPierce: opts.armorPierce ?? 0,
+      shieldBreaker: opts.shieldBreaker ?? 1,
       markTarget: opts.markTarget ?? 0,
       antiHeal: opts.antiHeal ?? false,
       burnCircuit: false,
@@ -490,7 +495,6 @@ export class ProjectileManager {
       opts.towerType,
       opts.towerLevel,
       opts.napalm ?? false,
-      opts.marksman ?? false,
       knockbackBase,
       knockbackScale,
       opts.variant,
@@ -510,7 +514,6 @@ export class ProjectileManager {
     towerType: string,
     towerLevel: number,
     napalm: boolean,
-    marksman: boolean,
     knockbackBase: number,
     knockbackScale: number,
     variant?: "A" | "B" | null,
@@ -539,10 +542,6 @@ export class ProjectileManager {
     // direct spawn without stats) omits the pair.
     if (knockbackBase > 0) {
       projectile.knockback = knockbackBase + knockbackScale * tier;
-    }
-
-    if (marksman) {
-      projectile.marksman = this.rng() < getGameContent().towers.tuning.marksmanChance;
     }
 
     // Piercer: pierce through N enemies means N hits (not N-1).
@@ -868,47 +867,19 @@ export class ProjectileManager {
     const falloff = projectile.pierceFalloff > 0 ? projectile.pierceFalloff : 1;
     const scaledDamage = finalDamage * falloff ** projectile.hitCount;
 
-    // True Shot: 20% chance to instant-kill non-boss enemies
-    if (projectile.trueShot > 0 && enemy.type !== "boss" && this.rng() < projectile.trueShot) {
-      const instantKillDamage = enemy.hp + 1;
-      const dealtDamage = enemy.takeDamage(instantKillDamage, true) ?? instantKillDamage;
-      this.recordDamage(projectile.towerId, dealtDamage);
-      if (this.particles) {
-        this.particles.spawn(projectile.x, projectile.y, projectile.color, 3, {
-          speed: 30,
-          life: 0.2,
-          opacity: hitParticleOpacityScale,
-        });
-      }
-      if (projectile.isCrit && projectile.goldOnCrit > 0 && this.onGoldReward) {
-        this.onGoldReward(projectile.goldOnCrit);
-      }
-      this.removeProjectile(projectile, "hit");
-      return;
-    }
-
-    if (projectile.marksman && enemy.type !== "boss") {
-      const instantKillDamage = enemy.hp + 1;
-      const dealtDamage = enemy.takeDamage(instantKillDamage, true) ?? instantKillDamage;
-      this.recordDamage(projectile.towerId, dealtDamage);
-      if (this.particles) {
-        this.particles.spawn(projectile.x, projectile.y, projectile.color, 3, {
-          speed: 30,
-          life: 0.2,
-          opacity: hitParticleOpacityScale,
-        });
-      }
-      if (projectile.isCrit && projectile.goldOnCrit > 0 && this.onGoldReward) {
-        this.onGoldReward(projectile.goldOnCrit);
-      }
-      this.removeProjectile(projectile, "hit");
-      return;
-    }
-
     // Damage first so a marking shot does not multiply its own hit; mark after.
     const flyingDamage = damageAgainstFlying(scaledDamage, projectile.flyingDamageMult, enemy.flyingHeight);
-    const dealtDamage = enemy.takeDamage(flyingDamage, projectile.armorPiercing) ?? 0;
+    const dealtDamage = enemy.takeDamage(flyingDamage, projectile) ?? 0;
     this.recordDamage(projectile.towerId, dealtDamage);
+    if (
+      projectile.executeThreshold > 0 &&
+      enemy.type !== "boss" &&
+      enemy.hp > 0 &&
+      enemy.hp <= enemy.maxHp * projectile.executeThreshold
+    ) {
+      const executeDamage = enemy.hp + 1;
+      this.recordDamage(projectile.towerId, enemy.takeDamage(executeDamage, trueDamage) ?? executeDamage);
+    }
 
     if (projectile.markTarget > 0 && enemy.applyMarkTarget) {
       enemy.applyMarkTarget(projectile.markTarget, getGameContent().towers.tuning.markTargetDuration);
@@ -942,14 +913,10 @@ export class ProjectileManager {
       }
     }
 
-    if (projectile.knockback > 0) {
-      const knockAmount =
-        projectile.knockback *
-        (this.grid?.tileSize ?? GRID_TILE_SIZE) *
-        Math.max(0.1, Math.min(2, getGameContent().towers.tuning.knockbackHpDivisor / enemy.maxHp));
-      if (knockAmount > 0 && enemy.applyKnockback) {
-        enemy.applyKnockback(knockAmount);
-      }
+    // Knockback distance is per tower in tiles; each enemy type's knockResist is
+    // the only thing that shortens it, so it stays useful at every wave.
+    if (projectile.knockback > 0 && enemy.applyKnockback) {
+      enemy.applyKnockback(projectile.knockback * (this.grid?.tileSize ?? GRID_TILE_SIZE));
     }
 
     if (projectile.maxHitCount > 0) {
@@ -976,7 +943,7 @@ export class ProjectileManager {
       }
     }
 
-    if (projectile.splashRadius > 0 && this.particles) {
+    if (projectile.splashRadius > 0) {
       const splashRadiusPx = projectile.splashRadius * (this.grid?.tileSize ?? 1);
       const tileSize = this.grid?.tileSize ?? GRID_TILE_SIZE;
       const splashDamage = scaledDamage * getGameContent().towers.tuning.splashDamageRatio;
@@ -988,7 +955,7 @@ export class ProjectileManager {
         const dealtSplash =
           splashEnemy.takeDamage(
             damageAgainstFlying(splashDamage, projectile.flyingDamageMult, splashEnemy.flyingHeight),
-            projectile.armorPiercing,
+            projectile,
           ) ?? 0;
         this.recordDamage(projectile.towerId, dealtSplash);
 
@@ -1007,12 +974,7 @@ export class ProjectileManager {
           splashEnemy.applySlow(projectile.slowFactor, projectile.slowDuration);
         }
         if (projectile.knockback > 0 && splashEnemy.applyKnockback) {
-          const knockDivisor = getGameContent().towers.tuning.knockbackHpDivisor;
-          const knockAmount =
-            projectile.knockback * tileSize * Math.max(0.1, Math.min(2, knockDivisor / splashEnemy.maxHp));
-          if (knockAmount > 0) {
-            splashEnemy.applyKnockback(knockAmount);
-          }
+          splashEnemy.applyKnockback(projectile.knockback * tileSize);
         }
         // Stun Shell uses splashStun; otherwise projectile stun applies to splash too.
         const splashStunDuration = projectile.splashStun > 0 ? projectile.splashStun : projectile.stunDuration;

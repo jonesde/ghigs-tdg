@@ -71,7 +71,7 @@ const numberFields = [
   "fenceStun",
 ];
 
-const flagFields = ["marksman", "napalm", "stormcall", "armorPiercing", "groundOnly"];
+const flagFields = ["marksman", "napalm", "stormcall", "shieldPiercing", "groundOnly"];
 
 beforeEach(() => {
   const pinia = createPinia();

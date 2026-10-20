@@ -7,6 +7,7 @@ interface EnemyCombatMeta {
   attackDamage: number;
   attackSpeed: number;
   shield?: number | undefined;
+  armor?: number | undefined;
 }
 
 export interface EnemyWaveStats {
@@ -15,6 +16,7 @@ export interface EnemyWaveStats {
   attackDps: number;
   bounty: number;
   shield: number;
+  armor: number;
 }
 
 // Level growth keeps higher-level maps paid. laterWaveBountyMult applies only
@@ -77,5 +79,6 @@ export function computeEnemyWaveStats(
     attackDps: attackDamage * meta.attackSpeed,
     bounty: enemyLevelBounty(meta.bounty, level, wave),
     shield: meta.shield ? meta.shield * hpMult : 0,
+    armor: meta.armor ? meta.armor * enemyLevelMult(level, getGameContent().enemies.levelArmorMult) : 0,
   };
 }

@@ -36,8 +36,8 @@ function abilityText(towerId: TowerId, core: TowerCoreStats): string {
     if (core.knockbackBase > 0) parts.push("Knockback");
     if (core.napalm) parts.push("Burn");
     if (core.stormcall) parts.push("Storm");
-    if (core.marksman) parts.push("Marksman crit");
-    if (core.armorPiercing) parts.push("Ignores shields");
+    if (core.executeThreshold > 0) parts.push(`Executes below ${Math.round(core.executeThreshold * 100)}% hp`);
+    if (core.shieldPiercing) parts.push("Ignores shields");
     if (core.thornReflectPct > 0) parts.push(`Thorns ${Math.round(core.thornReflectPct * 100)}%`);
     if (core.fenceDamage > 0) parts.push(`Fence ${core.fenceDamage}/s, ${formatStat(core.fenceStun)}s stun`);
   }

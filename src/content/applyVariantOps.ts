@@ -11,7 +11,7 @@ export type TowerVariantStats = {
   pierceFalloff: number;
   slowAmt: number;
   slowDur: number;
-  marksman: boolean;
+  executeThreshold: number;
   napalm: boolean;
   stormcall: boolean;
   knockbackBase: number;
@@ -20,7 +20,9 @@ export type TowerVariantStats = {
   fenceDamage: number;
   fenceStun: number;
   healthMult: number;
-  armorPiercing: boolean;
+  shieldPiercing: boolean;
+  armorPierce: number;
+  shieldBreaker: number;
 };
 
 function readNumber(stats: TowerVariantStats, field: StatField): number {

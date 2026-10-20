@@ -6,6 +6,8 @@ export const EnemyMetaSchema = z.object({
   bounty: z.number(),
   radius: z.number(),
   shield: z.number().optional(),
+  // Flat damage removed from every hit, scaled by levelArmorMult (see Enemy.takeDamage).
+  armor: z.number().min(0).optional(),
   heal: z.number().optional(),
   healRange: z.number().optional(),
   resist: z.number().optional(),
@@ -28,6 +30,9 @@ export const EnemiesContentSchema = z
     lateWaveStartWave: z.number(),
     lateWaveDamageGrowth: z.number(),
     levelDamageMult: z.object({ intercept: z.number(), slopePerLevel: z.number() }),
+    levelArmorMult: z.object({ intercept: z.number(), slopePerLevel: z.number() }),
+    // Floor on a hit's damage after armor, as a fraction of the pre-armor hit.
+    armorMinDamageFraction: z.number().min(0).max(1),
     waveDamageMult: z.number(),
     bountyLevelGrowth: z.number(),
     bountyFullThroughWave: z.number(),

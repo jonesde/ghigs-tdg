@@ -300,11 +300,14 @@ describe("Tower", () => {
       expect(tower.stats.damage).toBeCloseTo(baseDamage * 2, 4);
     });
 
-    it("Variant A (Marksman) sets marksman flag", () => {
+    it("Variant A (Marksman) sets the tier-1 execute threshold", () => {
+      const marksmanOp = getGameContent().towers.variants.sniper.A.statOps.find(
+        (op) => op.field === "executeThreshold",
+      );
       const tower = new Tower("sniper", 0, 0, makeSave(), makeMockGrid());
       tower.level = 4;
       expect(tower.specialize("A", makeSave())).toBe(true);
-      expect(tower.stats.marksman).toBe(true);
+      expect(tower.stats.executeThreshold).toBe((marksmanOp as { tiers: number[] }).tiers[0]);
     });
 
     it("Variant B (Piercer) sets pierce to 3", () => {
@@ -314,16 +317,18 @@ describe("Tower", () => {
       expect(tower.stats.pierce).toBe(3);
     });
 
-    it("Variant A (Permafrost) multiplies the level-scaled splash by [1, 1.25, 1.5] per tier", () => {
+    it("Variant A (Permafrost) multiplies the level-scaled splash by the permafrost tiers per tier", () => {
+      const permafrostOp = getGameContent().towers.variants.ice.A.statOps.find((op) => op.field === "splash");
+      const permafrostTiers = (permafrostOp as { tiers: number[] }).tiers;
       const tower = new Tower("ice", 0, 0, makeSave(), makeMockGrid());
       const baseSplash = towerBase.ice.splash!;
       tower.level = 4;
       expect(tower.specialize("A", makeSave())).toBe(true);
-      expect(tower.stats.splash).toBeCloseTo(baseSplash * levelSplashMult ** 4 * 1, 6);
+      expect(tower.stats.splash).toBeCloseTo(baseSplash * levelSplashMult ** 4 * permafrostTiers[0]!, 6);
       expect(tower.doUpgrade(makeSave()).ok).toBe(true);
-      expect(tower.stats.splash).toBeCloseTo(baseSplash * levelSplashMult ** 5 * 1.25, 6);
+      expect(tower.stats.splash).toBeCloseTo(baseSplash * levelSplashMult ** 5 * permafrostTiers[1]!, 6);
       expect(tower.doUpgrade(makeSave()).ok).toBe(true);
-      expect(tower.stats.splash).toBeCloseTo(baseSplash * levelSplashMult ** 6 * 1.5, 6);
+      expect(tower.stats.splash).toBeCloseTo(baseSplash * levelSplashMult ** 6 * permafrostTiers[2]!, 6);
     });
 
     it("Variant A (Fragment) multiplies the level-scaled splash by the fragment tiers per tier", () => {
@@ -458,11 +463,11 @@ describe("Tower", () => {
       expect(tower.stats.iceBurst).toBe(true);
     });
 
-    it("sniper addon [0] (True Shot) sets trueShot chance", () => {
+    it("sniper addon [0] (True Shot) adds its execute threshold", () => {
       const save = makeSave();
       save.unlocked.sniper.addons = [true, false, false];
       const tower = new Tower("sniper", 0, 0, save, makeMockGrid());
-      expect(tower.stats.trueShot).toBe(0.2);
+      expect(tower.stats.executeThreshold).toBe(getGameContent().towers.addonEffects.sniper[0]!.executeThresholdAdd);
     });
 
     it("sniper addon [1] (Mark Target) sets markTarget percentage", () => {

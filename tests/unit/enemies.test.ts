@@ -364,10 +364,10 @@ describe("Enemy", () => {
       expect(enemy.hp).toBeLessThan(enemy.maxHp);
     });
 
-    it("does not use shield when armorPiercing is true", () => {
+    it("does not use shield when shieldPiercing is true", () => {
       const enemy = new Enemy("shielded", 1, 0, grid, 1, 0);
       const initialShield = (enemy as { shield: number }).shield;
-      enemy.takeDamage(10, true);
+      enemy.takeDamage(10, { shieldPiercing: true, armorPierce: 0, shieldBreaker: 1 });
       expect((enemy as { shield: number }).shield).toBe(initialShield);
       expect(enemy.hp).toBeLessThan(enemy.maxHp);
     });
