@@ -3,6 +3,7 @@ import type { ProgressiveStamp } from "@/sim/grid/ProgressiveMap.js";
 import type { ParticleSpawnRequest } from "@/sim/ParticleSystem.js";
 import type { ProjectileManager } from "@/sim/ProjectileManager.js";
 import type { BossAbilityId } from "./bossAbilities.js";
+import type { NextWavePreview } from "./GameEngine.js";
 import type { GameRunState } from "./GameRunState.js";
 import type { ActiveBuildingBonus, BuildingKind } from "./mapSites.js";
 import type { BonusOffer, BonusPickerState, RunBonuses } from "./runBonuses.js";
@@ -186,6 +187,8 @@ export interface SnapshotMeta {
   baseHealth: number;
   maxBaseHealth: number;
   gold: number;
+  // Gold added to the next non-exempt build price (see towerEconomy.buildCost).
+  buildSurcharge?: number;
   currentWave: number;
   waveCountdown: { remaining: number; nextWave: number } | null;
   timeScale: number;
@@ -263,6 +266,9 @@ export interface SnapshotMeta {
   mapCaches?: MapCacheSnapshot[];
   mapBuildings?: MapBuildingSnapshot[];
   nextBossAbilityNames?: string[];
+  nextWavePreview?: NextWavePreview | null;
+  // Gold an early call pays right now; null when the call is not allowed.
+  earlyCallGold?: number | null;
   bombardShots?: BombardShotSnapshot[];
 }
 

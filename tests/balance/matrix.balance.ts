@@ -69,5 +69,5 @@ it("runs the balance matrix", () => {
       }
     }
   }
-  writeFileSync(resolve(outputDir, "summary.txt"), `${rows.join("\n")}\n`);
+  writeFileSync(resolve(outputDir, process.env.BALANCE_SUMMARY ?? "summary.txt"), `${rows.join("\n")}\n`);
 });

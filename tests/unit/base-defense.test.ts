@@ -31,10 +31,11 @@ const levelSevenLongDamage =
 it("does not clamp sentry fire rate at the tower cap", () => {
   const { defense } = insetDefense();
   defense.level = 7;
-  defense.buildingFireRateMult = 2;
-  const shortGun = defense.shortGun();
   const tierRate = baseDefenseContent.shortRange[baseDefenseContent.shortRange.length - 1]!.fireRate;
-  expect(shortGun?.fireRate).toBeCloseTo(tierRate * 2, 6);
+  const rateMult = (2 * getGameContent().towers.tuning.maxFireRate) / tierRate;
+  defense.buildingFireRateMult = rateMult;
+  const shortGun = defense.shortGun();
+  expect(shortGun?.fireRate).toBeCloseTo(tierRate * rateMult, 6);
   expect(shortGun!.fireRate).toBeGreaterThan(getGameContent().towers.tuning.maxFireRate);
 });
 

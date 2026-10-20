@@ -265,6 +265,8 @@ export class SnapshotStore {
     // Diff-and-write — only update fields that changed, to minimize Vue
     // reactivity overhead. Pinia reactivity is fine-grained per field.
     if (gs.gold !== meta.gold) gs.gold = meta.gold;
+    const buildSurcharge = meta.buildSurcharge ?? 0;
+    if (gs.buildSurcharge !== buildSurcharge) gs.buildSurcharge = buildSurcharge;
     if (gs.baseHealth !== meta.baseHealth) gs.baseHealth = meta.baseHealth;
     if (gs.maxBaseHealth !== meta.maxBaseHealth) gs.maxBaseHealth = meta.maxBaseHealth;
     if (gs.currentWave !== meta.currentWave) gs.currentWave = meta.currentWave;

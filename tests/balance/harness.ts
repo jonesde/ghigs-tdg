@@ -57,6 +57,9 @@ export interface BalanceRunResult {
   wallMs: number;
   waves: WaveMetrics[];
   towerMix: Record<string, number>;
+  // Damage dealt over the whole run by each tower type (towers alive at the end).
+  damageByType: Record<string, number>;
+  baseDamageDealt: number;
 }
 
 export interface BalanceRunOptions {
@@ -207,9 +210,11 @@ export function runBalance(options: BalanceRunOptions): BalanceRunResult {
   if (trackedWave > 0) closeWave();
 
   const towerMix: Record<string, number> = {};
+  const damageByType: Record<string, number> = {};
   for (const tower of engine.towerManager?.towers ?? []) {
     const key = tower.variant ? `${tower.type}${tower.variant}` : tower.type;
     towerMix[key] = (towerMix[key] ?? 0) + 1;
+    damageByType[tower.type] = (damageByType[tower.type] ?? 0) + tower.totalDamageDealt;
   }
   const result: BalanceRunResult = {
     bot: options.bot.name,
@@ -222,6 +227,8 @@ export function runBalance(options: BalanceRunOptions): BalanceRunResult {
     wallMs: performance.now() - wallStartedAt,
     waves,
     towerMix,
+    damageByType,
+    baseDamageDealt: engine.baseDefense?.totalDamageDealt ?? 0,
   };
   engine.dispose();
   return result;

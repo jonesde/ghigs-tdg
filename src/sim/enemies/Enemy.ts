@@ -301,6 +301,7 @@ export class Enemy {
   // Attack ability. Damage scales with level and wave through its own
   // coefficients, independent of the HP coefficients above.
   attackDamage: number = 0;
+  baseAttackDamage: number = 0;
   // Cross-module: EnemyManager owns the run's Anti-Arms tier and re-points this at
   // every live enemy when action:syncPersist carries a mid-run purchase, so the
   // reduction tracks the enemy rather than a value frozen at spawn.
@@ -441,6 +442,7 @@ export class Enemy {
     this.speed = meta.speed;
     this.bounty = waveStats.bounty;
     this.attackDamage = waveStats.attackDamage;
+    this.baseAttackDamage = waveStats.baseAttackDamage;
     this.attackSpeed = meta.attackSpeed;
     this.attackTimer = 0;
     this.blockedByTower = null;
@@ -493,10 +495,18 @@ export class Enemy {
   // Read per hit rather than folded into attackDamage, because the enemy's own health
   // changes between hits and healing restores its full punch.
   get effectiveAttackDamage(): number {
+    return this.attackDamage * this.woundDamageFactor();
+  }
+
+  get effectiveBaseAttackDamage(): number {
+    return this.baseAttackDamage * this.woundDamageFactor();
+  }
+
+  private woundDamageFactor(): number {
     const reductionPct = this.readWoundDamageReduction();
-    if (!(reductionPct > 0)) return this.attackDamage;
+    if (!(reductionPct > 0)) return 1;
     const healthLostFraction = this.maxHp > 0 ? Math.max(0, 1 - this.hp / this.maxHp) : 0;
-    return this.attackDamage * Math.max(0, 1 - reductionPct * healthLostFraction);
+    return Math.max(0, 1 - reductionPct * healthLostFraction);
   }
 
   applySlow(amount: number, duration: number) {
@@ -1081,7 +1091,7 @@ export class Enemy {
     if (this.attackingBase && this.baseTarget && this.stunTimer <= 0) {
       this.attackTimer -= dt;
       if (this.attackTimer <= 0) {
-        this.baseTarget.takeDamage(this.effectiveAttackDamage, this);
+        this.baseTarget.takeDamage(this.effectiveBaseAttackDamage, this);
         this.attackAnimTime = this._gameSeconds;
         this.attackTimer = 1 / (this.attackSpeed * this.slowFactor);
       }

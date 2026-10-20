@@ -116,7 +116,7 @@ import { TowerManager } from "@/sim/towers/TowerManager.js";
 import { WaveGraphTracker } from "@/sim/WaveGraphTracker.js";
 import { type WaveEntry, WaveManager } from "@/sim/waves/WaveManager.js";
 import { enemyLevelForWave, waveBossCount } from "@/sim/waves/waveComposition.js";
-import { applyUpgradeCostReduction, cashOutAmount } from "./towers/towerEconomy.js";
+import { applyUpgradeCostReduction, buildCost, buildSurchargeFor, cashOutAmount } from "./towers/towerEconomy.js";
 
 // Ceiling the engine enforces on itself when a boss enters the world. A member of
 // GameRunState's timeScales, so the debug whitelist and cycleTimeScale still
@@ -127,6 +127,12 @@ const victoryWave = getGameContent().economy.victoryWave;
 const startingBaseHealth = getGameContent().economy.startingBaseHealth;
 const betweenWavesTimer = getGameContent().economy.betweenWavesTimer;
 const difficultyMultGemBase = getGameContent().economy.difficultyMultGemBase;
+
+export interface NextWavePreview {
+  wave: number;
+  composition: Record<string, number>;
+  bossAbilities: string[];
+}
 
 export class GameEngine {
   runState!: GameRunState;
@@ -232,6 +238,9 @@ export class GameEngine {
   // by the snapshot so the HUD can list what the board is paying.
   activeBuildings: ActiveBuildingBonus = freshActiveBuildingBonus();
   nextBossAbilityNames: string[] = [];
+  // What the next wave holds, for the HUD strip. Rebuilt only when the next wave
+  // number changes, so the snapshot ships the same object between waves.
+  nextWavePreview: NextWavePreview | null = null;
   private progressiveBoard: ProgressiveBoard | null = null;
   private progressiveCatalog: BlockTemplate[] | null = null;
   private progressiveRng: (() => number) | null = null;
@@ -626,6 +635,7 @@ export class GameEngine {
     // rebuild overwrites the buffer.
     this.mendSources = collectMendSourcesInto(this.enemyManager.enemies, this.mendSourceBuffer);
 
+    this.refreshNextWavePreview();
     const wm = this.waveManager;
     if (wm.countdownActive) {
       const currentRemaining = Math.ceil(wm.countdownTimer);
@@ -843,6 +853,8 @@ export class GameEngine {
 
   onWaveCleared(wave: number): void {
     setWave(this.runState, wave);
+    const clearGold = getGameContent().economy.waveClearGold;
+    this.earnGold(clearGold.base + clearGold.perWave * wave);
     this.applyWaveProgressRewards(wave);
     // Stamped at the end of the wave, not onWaveStart, so the medals are already
     // up when the between-waves countdown overlay appears. The victoryWave clear
@@ -1163,10 +1175,7 @@ export class GameEngine {
         this.runState.selectedTowerId = String(existing.id);
       } else {
         const towerType = this.runState.selectedTowerType;
-        const meta = getGameContent().towers.meta[towerType]!;
-        const discount =
-          this.persistState.generalAddons?.sellActive === "discount" ? 1 - getGameContent().economy.sellDiscountPct : 1;
-        const cost = Math.floor(meta.cost * discount);
+        const cost = buildCost(towerType, this.persistState.generalAddons?.sellActive, this.buildSurcharge());
         if (this.runState.gold >= cost && this.grid.canBuild(tx, ty)) {
           // Path-blocking placements are allowed: towers have HP and enemies attack
           // them when the corridor is walled (maze / blocking-tower design).
@@ -1214,6 +1223,10 @@ export class GameEngine {
     if (this.runState.gold < cost) return;
     setGold(this.runState, this.runState.gold - cost);
     defense.doUpgrade(cost);
+  }
+
+  buildSurcharge(): number {
+    return buildSurchargeFor((this.towerManager?.towers ?? []).map((tower) => tower.type));
   }
 
   baseDefenseSnapshot(): BaseDefenseSnapshot | undefined {
@@ -2011,6 +2024,58 @@ export class GameEngine {
       const ability = abilities[index];
       if (ability !== undefined) unstamped[index]!.bossAbility = ability;
     }
+  }
+
+  private refreshNextWavePreview(): void {
+    const manager = this.waveManager;
+    const map = this.runState.map;
+    const upcoming = manager?.upcomingWave() ?? null;
+    if (!upcoming || !map) {
+      this.nextWavePreview = null;
+      return;
+    }
+    if (this.nextWavePreview?.wave === upcoming.wave) return;
+    const bossCount = upcoming.composition.boss ?? 0;
+    const abilities =
+      bossCount > 0 ? rollBossAbilities(map.seed, upcoming.wave, bossCount, this.runState.bossesSpawned === 0) : [];
+    this.nextWavePreview = {
+      wave: upcoming.wave,
+      composition: { ...upcoming.composition },
+      bossAbilities: abilities.map((ability) => bossAbilityLabel(ability)),
+    };
+  }
+
+  // Gold for starting the next wave now, or null when an early call is not allowed:
+  // during a hold or picker, on the victory wave, or while the current wave is still
+  // emitting. Between waves the call only skips the countdown and pays nothing.
+  earlyCallGold(): number | null {
+    const manager = this.waveManager;
+    if (!manager || this.progressivePlacementHold || this.runState.bonusPicker) return null;
+    if (this.runState.state !== GameState.PLAYING && this.runState.state !== GameState.PAUSED) return null;
+    if (manager.currentWave >= victoryWave) return null;
+    if (manager.betweenWaves) return manager.currentWave === 0 ? null : 0;
+    if (!manager.waveFullyEmitted()) return null;
+    const economy = getGameContent().economy;
+    const remainingFraction = Math.max(0, 1 - manager._waveGameTime / economy.preEmptiveWaveTimer);
+    const clearGold = economy.waveClearGold.base + economy.waveClearGold.perWave * manager.currentWave;
+    return Math.round(clearGold * economy.earlyCallClearGoldMult * remainingFraction);
+  }
+
+  callNextWave(): boolean {
+    const gold = this.earlyCallGold();
+    const manager = this.waveManager;
+    if (gold === null || !manager) return false;
+    if (manager.betweenWaves) {
+      manager.betweenTimer = 0;
+      manager.countdownTimer = 0;
+      return true;
+    }
+    if (gold > 0) this.earnGold(gold);
+    manager.advanceWithoutClear(
+      (wave) => this.onWaveExpired(wave),
+      (wave) => this.onWaveStart(wave),
+    );
+    return true;
   }
 
   private refreshBossPreview(): void {

@@ -3,9 +3,9 @@
     "basic": { "cost": 20 },
     "ice": { "cost": 30 },
     "sniper": { "cost": 40 },
-    "cannon": { "cost": 60 },
-    "lightning": { "cost": 70 },
-    "railgun": { "cost": 80 },
+    "cannon": { "cost": 50 },
+    "lightning": { "cost": 60 },
+    "railgun": { "cost": 70 },
     "sturdyWall": { "cost": 20 },
     "shotgunTank": { "cost": 35 }
   },
@@ -13,12 +13,12 @@
     "basic": { "range": 2.5, "damage": 16, "fireRate": 0.9, "projSpeed": 14, "splash": 0, "health": 20 },
     "ice": { "range": 2, "damage": 10, "fireRate": 0.9, "projSpeed": 24, "slowAmt": 0.45, "slowDur": 1.5, "splash": 0.25, "health": 20 },
     "sniper": { "range": 4, "damage": 42, "fireRate": 0.6, "projSpeed": 30, "splash": 0, "stun": 0.2, "armorPierce": 0.25, "health": 25 },
-    "cannon": { "range": 2.5, "damage": 32, "fireRate": 0.4, "projSpeed": 7, "splash": 0.5, "groundOnly": true, "health": 30 },
+    "cannon": { "range": 2.5, "damage": 36, "fireRate": 0.5, "projSpeed": 14, "splash": 0.5, "groundOnly": true, "health": 30 },
     "lightning": { "range": 3, "damage": 32, "fireRate": 0.5, "chain": 2, "stun": 0.15, "health": 35 },
     "railgun": {
       "range": 4,
-      "damage": 32,
-      "fireRate": 0.3,
+      "damage": 60,
+      "fireRate": 0.4,
       "projSpeed": 60,
       "fixedAim": true,
       "pierceFalloff": 0.5,
@@ -147,18 +147,18 @@
   },
   "baseDefense": {
     "shortRange": [
-      { "range": 2.5, "damage": 15, "fireRate": 1, "projSpeed": 12 },
-      { "range": 3, "damage": 40, "fireRate": 2, "projSpeed": 14 },
-      { "range": 3.5, "damage": 70, "fireRate": 3, "projSpeed": 16 },
-      { "range": 3.5, "damage": 120, "fireRate": 4, "projSpeed": 18 },
-      { "range": 4, "damage": 200, "fireRate": 5, "projSpeed": 20 },
-      { "range": 4, "damage": 300, "fireRate": 6, "projSpeed": 22 },
-      { "range": 4.5, "damage": 450, "fireRate": 7, "projSpeed": 24 }
+      { "range": 2.5, "damage": 12, "fireRate": 1, "projSpeed": 12 },
+      { "range": 3, "damage": 22, "fireRate": 1.2, "projSpeed": 14 },
+      { "range": 3.25, "damage": 38, "fireRate": 1.4, "projSpeed": 16 },
+      { "range": 3.5, "damage": 65, "fireRate": 1.6, "projSpeed": 18 },
+      { "range": 3.75, "damage": 110, "fireRate": 1.8, "projSpeed": 20 },
+      { "range": 4, "damage": 185, "fireRate": 2, "projSpeed": 22 },
+      { "range": 4.25, "damage": 310, "fireRate": 2.2, "projSpeed": 24 }
     ],
     "longRange": [
-      { "range": 5, "damage": 250, "fireRate": 3, "projSpeed": 26 },
-      { "range": 6, "damage": 400, "fireRate": 4, "projSpeed": 28 },
-      { "range": 7, "damage": 700, "fireRate": 5, "projSpeed": 30 }
+      { "range": 5, "damage": 120, "fireRate": 1, "projSpeed": 26 },
+      { "range": 6, "damage": 200, "fireRate": 1.2, "projSpeed": 28 },
+      { "range": 7, "damage": 330, "fireRate": 1.4, "projSpeed": 30 }
     ],
     "levelSevenDamageMultiplier": 2
   }

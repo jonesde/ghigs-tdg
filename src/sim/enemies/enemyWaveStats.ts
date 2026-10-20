@@ -13,6 +13,9 @@ interface EnemyCombatMeta {
 export interface EnemyWaveStats {
   maxHp: number;
   attackDamage: number;
+  // Damage one hit deals to the base: the type's unscaled attack times difficulty and
+  // region only, so base health reads as a count of leaks at every wave.
+  baseAttackDamage: number;
   attackDps: number;
   bounty: number;
   shield: number;
@@ -34,25 +37,21 @@ export function enemyLevelBounty(baseBounty: number, level: number, wave: number
 }
 
 // HP and damage scale independently: each has its own level coefficients
-// (linear in level) and its own wave coefficient (linear in wave), plus a late
-// additional linear steepening that starts at enemies.lateWaveStartWave and leaves
-// earlier waves bit-identical. Difficulty is a single shared multiplier over both.
+// (linear in level) and its own wave coefficient (linear in wave), times a late
+// factor 1 + growth * (wave - lateWaveStartWave) that is exactly 1 through the start
+// wave and continuous after it. Difficulty is a single shared multiplier over both.
 // HP = baseHp * enemyLevelMult(level, enemies.levelHpMult) * (1 + enemies.waveHpMult*(wave-1)) * lateHpMult(wave) * diffMult
 // Damage = attackDamage * enemyLevelMult(level, enemies.levelDamageMult) * (1 + enemies.waveDamageMult*(wave-1)) * lateDamageMult(wave) * diffMult
 // Shield scales with exactly the same HP factors: shielded types carry a shield
 // instead of health, so the shield:HP ratio is constant across the run.
 export function lateHpMult(wave: number): number {
-  const pastStart = wave - getGameContent().enemies.lateWaveStartWave;
-  const rawMult = getGameContent().enemies.lateWaveHpGrowth * pastStart;
-  if (rawMult < 1) return 1;
-  return rawMult;
+  const pastStart = Math.max(0, wave - getGameContent().enemies.lateWaveStartWave);
+  return 1 + getGameContent().enemies.lateWaveHpGrowth * pastStart;
 }
 
 export function lateDamageMult(wave: number): number {
-  const pastStart = wave - getGameContent().enemies.lateWaveStartWave;
-  const rawMult = getGameContent().enemies.lateWaveDamageGrowth * pastStart;
-  if (rawMult < 1) return 1;
-  return rawMult;
+  const pastStart = Math.max(0, wave - getGameContent().enemies.lateWaveStartWave);
+  return 1 + getGameContent().enemies.lateWaveDamageGrowth * pastStart;
 }
 
 export function computeEnemyWaveStats(
@@ -76,6 +75,7 @@ export function computeEnemyWaveStats(
   return {
     maxHp: meta.baseHp * hpMult,
     attackDamage,
+    baseAttackDamage: meta.attackDamage * diffMult,
     attackDps: attackDamage * meta.attackSpeed,
     bounty: enemyLevelBounty(meta.bounty, level, wave),
     shield: meta.shield ? meta.shield * hpMult : 0,

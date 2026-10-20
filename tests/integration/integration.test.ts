@@ -191,7 +191,10 @@ describe("Integration: Economy Flow", () => {
     buildTowerAt(engine, 0, 0);
     buildTowerAt(engine, 2, 2);
 
-    expect(buildSnapshot(engine).meta.gold).toBe(initialGold - getGameContent().towers.meta.basic.cost * 2);
+    // The second build pays the per-tower surcharge for the first.
+    const basicCost = getGameContent().towers.meta.basic.cost;
+    const surcharge = getGameContent().economy.buildCostEscalation.goldPerTower;
+    expect(buildSnapshot(engine).meta.gold).toBe(initialGold - basicCost * 2 - surcharge);
   });
 
   it("upgrading a tower costs the correct amount", () => {

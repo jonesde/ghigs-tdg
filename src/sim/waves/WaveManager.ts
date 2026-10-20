@@ -110,7 +110,12 @@ export class WaveManager {
   bossesThisWave: number;
   baseReached: boolean;
   waveComposition: Record<string, number>;
+  // Wave composition stream. Spawn picks draw from their own stream, so generating
+  // the next wave early for the preview cannot shift which mouth an enemy uses.
   rng: () => number;
+  private spawnPickRng: () => number;
+  // The next wave, generated ahead of its start so the HUD can show what is coming.
+  private upcoming: { wave: number; entries: WaveEntry[]; composition: Record<string, number> } | null = null;
   _waveGameTime: number;
   countdownActive: boolean;
   countdownTimer: number;
@@ -133,6 +138,7 @@ export class WaveManager {
     this.enemyManager = enemyManager;
     this.bossCadence = map.bossCadence;
     this.rng = mulberry32(map.seed);
+    this.spawnPickRng = mulberry32(map.seed ^ 0x5bd1e995);
     this.currentWave = 0;
     this.maxWaves = victoryWave;
     this.active = false;
@@ -181,10 +187,24 @@ export class WaveManager {
     }
   }
 
+  // Generates the wave after the current one on first request and keeps it until it
+  // starts. Waves are always generated in order, so the composition stream draws the
+  // same values whenever the preview is first read.
+  upcomingWave(): { wave: number; entries: WaveEntry[]; composition: Record<string, number> } | null {
+    const wave = this.currentWave + 1;
+    if (wave > this.maxWaves) return null;
+    if (!this.upcoming || this.upcoming.wave !== wave) {
+      const entries = this.generateWave(wave);
+      this.upcoming = { wave, entries, composition: this._countTypes(entries) };
+    }
+    return this.upcoming;
+  }
+
   startNextWave() {
+    const newQueue = this.upcomingWave()?.entries ?? this.generateWave(this.currentWave + 1);
+    this.upcoming = null;
     this.currentWave++;
     this.betweenWaves = false;
-    const newQueue = this.generateWave(this.currentWave);
     this.bossAbilityStamper?.(newQueue, this.currentWave);
     this.queue.push(...newQueue);
     if (this.map.style === "progressive") this.spawnWeightCredits = createSpawnWeightCredits(this.corridorWeights());
@@ -421,18 +441,7 @@ export class WaveManager {
         this.betweenWaves = true;
         return;
       }
-      const waveLeaving = this.currentWave;
-      (onWaveExpired ?? onWaveCleared)?.(waveLeaving);
-      if (this.advanceHeld) {
-        this.betweenWaves = true;
-        this.countdownActive = false;
-        this.active = false;
-        return;
-      }
-      this.saveActiveSpawns();
-      this.transitionActiveSpawnsToTransition();
-      this.startNextWave();
-      if (onWaveStart) onWaveStart(this.currentWave);
+      this.advanceWithoutClear(onWaveExpired ?? onWaveCleared, onWaveStart);
       return;
     }
 
@@ -477,6 +486,27 @@ export class WaveManager {
     }
   }
 
+  // Ends the current wave without a clear and starts the next one: the 90 s timer
+  // expiry and a player's early call both come through here. Live enemies stay.
+  advanceWithoutClear(onWaveExpired: ((wave: number) => void) | null, onWaveStart: ((wave: number) => void) | null) {
+    onWaveExpired?.(this.currentWave);
+    if (this.advanceHeld) {
+      this.betweenWaves = true;
+      this.countdownActive = false;
+      this.active = false;
+      return;
+    }
+    this.saveActiveSpawns();
+    this.transitionActiveSpawnsToTransition();
+    this.startNextWave();
+    onWaveStart?.(this.currentWave);
+  }
+
+  // True once the current wave has emitted every enemy it will ever emit.
+  waveFullyEmitted(): boolean {
+    return this.queue.length === 0 && !this.enemyManager.hasPendingEnemies();
+  }
+
   private corridorWeights(): number[] {
     const weights: number[] = [];
     for (let spawnIndex = 0; spawnIndex < this.map.spawns.length; spawnIndex++) {
@@ -487,8 +517,8 @@ export class WaveManager {
   }
 
   private pickBacklogSpawn(): number {
-    const firstCandidate = Math.floor(this.rng() * this.map.spawns.length);
-    const secondCandidate = Math.floor(this.rng() * this.map.spawns.length);
+    const firstCandidate = Math.floor(this.spawnPickRng() * this.map.spawns.length);
+    const secondCandidate = Math.floor(this.spawnPickRng() * this.map.spawns.length);
     return this.enemyManager.getPendingCountForSpawn(secondCandidate) <
       this.enemyManager.getPendingCountForSpawn(firstCandidate)
       ? secondCandidate

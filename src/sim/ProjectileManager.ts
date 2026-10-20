@@ -109,6 +109,7 @@ interface LightningTarget {
   x: number;
   y: number;
   removed?: boolean;
+  bounty?: number;
   flyingHeight?: number;
   takeDamage(dmg: number, modifiers?: DamageModifiers): number | undefined;
   applyStun?(duration: number): void;
@@ -133,6 +134,7 @@ type CastEnemy = {
   hp: number;
   maxHp: number;
   removed: boolean;
+  bounty?: number;
   flyingHeight?: number;
   takeDamage(dmg: number, modifiers?: DamageModifiers): number | undefined;
   applyBurn?(dps: number, duration: number, sourceTowerId?: string): void;
@@ -890,10 +892,7 @@ export class ProjectileManager {
       enemy.applyAntiHeal(getGameContent().towers.tuning.antiHealDuration);
     }
 
-    // Gold Rush: grant gold on critical hit
-    if (projectile.isCrit && projectile.goldOnCrit > 0 && this.onGoldReward) {
-      this.onGoldReward(projectile.goldOnCrit);
-    }
+    if (projectile.isCrit) this.payCritKillBounty(projectile.goldOnCrit, enemy);
 
     if (projectile.burnDps > 0 && enemy.applyBurn) {
       const burnDps = damageAgainstFlying(projectile.burnDps, projectile.flyingDamageMult, enemy.flyingHeight);
@@ -1057,10 +1056,7 @@ export class ProjectileManager {
     const primaryDealt =
       current.takeDamage(damageAgainstFlying(finalDamage, flyingDamageMult, current.flyingHeight)) ?? finalDamage;
     this.recordDamage(opts.towerId, primaryDealt);
-    // Gold Rush: grant gold on critical hit
-    if (isCrit && (opts.goldOnCrit ?? 0) > 0 && this.onGoldReward) {
-      this.onGoldReward(opts.goldOnCrit ?? 0);
-    }
+    if (isCrit) this.payCritKillBounty(opts.goldOnCrit ?? 0, current);
     chainTargets.push(current);
     if (this.particles) {
       this.particles.spawn(current.x, current.y, opts.color ?? "#ffcf4d", 3, {
@@ -1184,10 +1180,7 @@ export class ProjectileManager {
           secondTarget.takeDamage(damageAgainstFlying(secondDamage, flyingDamageMult, secondTarget.flyingHeight)) ??
           secondDamage;
         this.recordDamage(opts.towerId, secondDealt);
-        // Gold Rush: grant gold on critical hit for second bolt
-        if (secondIsCrit && (opts.goldOnCrit ?? 0) > 0 && this.onGoldReward) {
-          this.onGoldReward(opts.goldOnCrit ?? 0);
-        }
+        if (secondIsCrit) this.payCritKillBounty(opts.goldOnCrit ?? 0, secondTarget);
         if (opts.stunDuration > 0 && secondTarget.applyStun) {
           secondTarget.applyStun(opts.stunDuration);
         }
@@ -1261,6 +1254,14 @@ export class ProjectileManager {
       if (this.nearestSearchBest) return this.nearestSearchBest;
     }
     return this.nearestSearchBest;
+  }
+
+  // Gold Rush pays a share of the bounty for a critical hit that kills, so the bonus
+  // tracks kills (which waves bound) instead of shots (which tower count multiplies).
+  private payCritKillBounty(bountyShare: number, enemy: { removed?: boolean; bounty?: number }): void {
+    if (bountyShare <= 0 || !enemy.removed || !this.onGoldReward) return;
+    const bonus = Math.ceil((enemy.bounty ?? 0) * bountyShare);
+    if (bonus > 0) this.onGoldReward(bonus);
   }
 
   private removeProjectile(projectile: ProjectileGame, _reason: string): void {

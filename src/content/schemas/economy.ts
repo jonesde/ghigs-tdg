@@ -6,6 +6,15 @@ export const EconomyContentSchema = z
     // Per entry beyond 1.
     progressiveGoldPerEntry: z.number().int().min(0),
     victoryWave: z.number(),
+    // Each owned tower (except the exempt maze pieces) adds goldPerTower to the next build
+    // price. A flat surcharge, not a percentage, so late builds of every type cost about
+    // the same and cheap towers stop being the obvious way to fill the board.
+    buildCostEscalation: z.object({ goldPerTower: z.number().min(0), exemptTypes: z.array(z.string()) }),
+    // Paid when a wave is fully cleared (not when its timer expires): base + perWave * wave.
+    waveClearGold: z.object({ base: z.number().min(0), perWave: z.number().min(0) }),
+    // Calling the next wave once the current one has fully emitted pays this many wave
+    // clears' worth of gold, scaled by the fraction of the wave timer still left.
+    earlyCallClearGoldMult: z.number().min(0),
     milestoneWaves: z.tuple([z.number(), z.number(), z.number()]),
     milestoneGems: z.record(z.string(), z.number()),
     bonusGemBase: z.number(),

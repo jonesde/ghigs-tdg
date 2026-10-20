@@ -2,6 +2,9 @@
   "startingGoldByRegion": [80, 70, 60],
   "progressiveGoldPerEntry": 50,
   "victoryWave": 100,
+  "buildCostEscalation": { "goldPerTower": 4, "exemptTypes": ["sturdyWall"] },
+  "waveClearGold": { "base": 10, "perWave": 2 },
+  "earlyCallClearGoldMult": 1.5,
   "milestoneWaves": [15, 30, 50],
   "milestoneGems": { "15": 2, "30": 3, "50": 5 },
   "bonusGemBase": 1.09,
@@ -37,7 +40,7 @@
   "startingHealthBonus": [100, 300, 500],
   "startingBaseHealth": 100,
   "baseGoldCost": 50,
-  "baseLevelHealthMult": 3,
+  "baseLevelHealthMult": 1.4,
   "milestoneBonusPct": [[0.02, 0.01], [0.05, 0.02], [0.1, 0.05]],
   "milestoneThresholdPerLevelSquared": 20000
 }

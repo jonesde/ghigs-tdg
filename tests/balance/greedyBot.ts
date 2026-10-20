@@ -1,9 +1,12 @@
 // @ts-nocheck
 import { getGameContent } from "@/content/gameContent.js";
 import type { TowerId } from "@/content/towerIds.js";
+import { damageAfterArmor } from "@/sim/enemies/damage.js";
+import { computeEnemyWaveStats } from "@/sim/enemies/enemyWaveStats.js";
 import type { GameEngine } from "@/sim/GameEngine.js";
 import type { Tower } from "@/sim/towers/Tower.js";
-import { applyUpgradeCostReduction } from "@/sim/towers/towerEconomy.js";
+import { applyUpgradeCostReduction, buildCost } from "@/sim/towers/towerEconomy.js";
+import { enemyLevelForWave } from "@/sim/waves/waveComposition.js";
 import { type BalanceBot, type BotContext, baseSelectionId } from "./harness";
 
 // A stand-in for a competent player: every decision buys the single option with the
@@ -21,6 +24,9 @@ export interface GreedyConfig {
   sameTypePenalty?: number;
   // An affordable option is bought when its value is at least this fraction of the best.
   saveThreshold?: number;
+  // Base level the bot tops up to before anything else, the way a player shores up
+  // the last line before boss waves. Omitted means no floor.
+  baseLevelFloor?(wave: number): number;
 }
 
 interface Option {
@@ -55,8 +61,30 @@ function multiTargetFactor(stats: { chain?: number; splash?: number }): number {
   return (1 + 0.6 * (stats.chain ?? 0)) * (1 + 1.5 * (stats.splash ?? 0));
 }
 
-function towerValue(stats: { damage: number; fireRate: number; chain?: number; splash?: number }): number {
-  return stats.damage * stats.fireRate * multiTargetFactor(stats);
+// Half the value is damage into the open crowd and half is damage into the hardest
+// armored target the run will meet soon (the next boss), because bosses are what end
+// runs and armor is what makes small hits useless against them.
+let referenceArmor = 0;
+
+function towerValue(stats: {
+  damage: number;
+  fireRate: number;
+  chain?: number;
+  splash?: number;
+  armorPierce?: number;
+}): number {
+  const minFraction = getGameContent().enemies.armorMinDamageFraction;
+  const armoredHit = damageAfterArmor(stats.damage, referenceArmor, stats.armorPierce ?? 0, minFraction);
+  const crowd = stats.damage * stats.fireRate * multiTargetFactor(stats);
+  return 0.5 * crowd + 0.5 * armoredHit * stats.fireRate;
+}
+
+function updateReferenceArmor(engine: GameEngine): void {
+  const wave = Math.max(1, engine.runState.currentWave + 1);
+  const mapLevel = engine.runState.map?.level ?? 1;
+  const level = enemyLevelForWave(wave, mapLevel);
+  const boss = getGameContent().enemies.types.boss!;
+  referenceArmor = computeEnemyWaveStats(boss, level, wave, engine.persistState.difficulty.multiplierTick).armor;
 }
 
 function statsAtNextLevel(tower: Tower, variant: "A" | "B" | null): ReturnType<Tower["_computeStats"]> {
@@ -105,7 +133,7 @@ function claimSites(context: BotContext): void {
 export function createGreedyBot(config: GreedyConfig): BalanceBot {
   let corridor: { x: number; y: number }[] | null = null;
   const penalty = config.sameTypePenalty ?? 0.97;
-  const saveThreshold = config.saveThreshold ?? 0.5;
+  const saveThreshold = config.saveThreshold ?? 0;
 
   const collectOptions = (engine: GameEngine): Option[] => {
     const options: Option[] = [];
@@ -117,7 +145,7 @@ export function createGreedyBot(config: GreedyConfig): BalanceBot {
 
     for (const towerType of config.towerTypes) {
       const base = getGameContent().towers.base[towerType];
-      const cost = getGameContent().towers.meta[towerType].cost;
+      const cost = buildCost(towerType, engine.persistState.generalAddons.sellActive, engine.buildSurcharge());
       let bestTile: { tileX: number; tileY: number; coverage: number } | null = null;
       for (let tileY = 0; tileY < grid.height; tileY++) {
         for (let tileX = 0; tileX < grid.width; tileX++) {
@@ -211,6 +239,14 @@ export function createGreedyBot(config: GreedyConfig): BalanceBot {
       if (!engine.grid) return;
       claimSites(context);
       if (engine.runState.bonusPicker || engine.progressivePlacementHold) return;
+      updateReferenceArmor(engine);
+      const floor = config.allowBase ? (config.baseLevelFloor?.(engine.runState.currentWave + 1) ?? 0) : 0;
+      for (let topUp = 0; topUp < 3 && (engine.baseDefense?.level ?? 99) < floor; topUp++) {
+        const snapshot = engine.baseDefenseSnapshot();
+        if (!snapshot?.canUpgrade || engine.runState.gold < snapshot.upgradeCost) break;
+        context.issue({ type: "action:selectTower", towerId: baseSelectionId });
+        context.issue({ type: "action:upgradeSelected" }, "base");
+      }
       for (let actionIndex = 0; actionIndex < 24; actionIndex++) {
         const options = collectOptions(engine).filter((option) => option.value > 0);
         if (options.length === 0) break;
@@ -242,7 +278,14 @@ const defaultVariants: Partial<Record<TowerId, "A" | "B">> = {
 
 export function greedyBots(): BalanceBot[] {
   return [
-    createGreedyBot({ name: "greedy", towerTypes: combatTowers, variants: defaultVariants, allowBase: true }),
+    createGreedyBot({
+      name: "greedy",
+      towerTypes: combatTowers,
+      variants: defaultVariants,
+      allowBase: true,
+      baseLevelFloor: (wave) => 1 + Math.floor(wave / 8),
+    }),
+    createGreedyBot({ name: "greedyPureValue", towerTypes: combatTowers, variants: defaultVariants, allowBase: true }),
     createGreedyBot({ name: "greedyNoBase", towerTypes: combatTowers, variants: defaultVariants, allowBase: false }),
     ...combatTowers.map((towerType) =>
       createGreedyBot({

@@ -134,6 +134,7 @@ export function validateCommand(command: Command, grid?: CommandGridInfo | null)
     case "input:click":
       return clickReason(command.worldX, command.worldY, gridInfo);
     case "action:togglePause":
+    case "action:callNextWave":
     case "action:upgradeSelected":
     case "action:sellSelected":
     case "action:endRun":

@@ -92,18 +92,20 @@ describe("computeEnemyWaveStats", () => {
       expect(lateHpMult(30)).toBe(1);
       expect(lateDamageMult(30)).toBe(1);
       const before = computeEnemyWaveStats(meta, 12, 30, 0);
-      const hpLevelMult = 1 + 0.8 * 11;
-      expect(before.maxHp).toBeCloseTo(meta.baseHp * hpLevelMult * (1 + 0.7 * 29), 8);
+      const content = getGameContent().enemies;
+      const hpLevelMult = content.levelHpMult.intercept + content.levelHpMult.slopePerLevel * 11;
+      expect(before.maxHp).toBeCloseTo(meta.baseHp * hpLevelMult * (1 + content.waveHpMult * 29), 8);
     });
 
-    it("compounds to roughly two orders of magnitude by wave 100", () => {
-      const mult100 = lateHpMult(100);
-      expect(mult100).toBeGreaterThan(50);
-      expect(mult100).toBeLessThan(150);
+    it("grows linearly and continuously after the start wave", () => {
+      const content = getGameContent().enemies;
+      const start = content.lateWaveStartWave;
+      expect(lateHpMult(start + 1)).toBeCloseTo(1 + content.lateWaveHpGrowth, 10);
+      expect(lateHpMult(start + 10) - lateHpMult(start + 9)).toBeCloseTo(content.lateWaveHpGrowth, 10);
       const meta = enemyTypes.minion;
       const early = computeEnemyWaveStats(meta, 12, 30, 0);
       const late = computeEnemyWaveStats(meta, 45, 100, 0);
-      expect(late.maxHp / early.maxHp).toBeGreaterThan(50);
+      expect(late.maxHp / early.maxHp).toBeGreaterThan(10);
     });
   });
 

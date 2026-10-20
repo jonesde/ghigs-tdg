@@ -8,7 +8,7 @@ import { resetEnemyId } from "@/sim/enemies/Enemy.js";
 import { EnemyManager } from "@/sim/enemies/EnemyManager.js";
 import { Grid } from "@/sim/grid/Grid.js";
 import { createSpawnWeightCredits, pickWeightedSpawn, WaveManager } from "@/sim/waves/WaveManager.js";
-import { enemyLevelForWave } from "@/sim/waves/waveComposition.js";
+import { enemyLevelForWave, progressiveWaveUnitCount } from "@/sim/waves/waveComposition.js";
 import { useMapThemeStore } from "@/stores/mapTheme.js";
 import { makeBastionMap, makeMapData } from "../helpers/mock-grid";
 import { makeParticleSystem } from "../helpers/mock-managers";
@@ -388,7 +388,7 @@ describe("WaveManager", () => {
       map.bossCadence = 5;
       const waveManager = makeWaveManager(map);
       const waveOne = waveManager.generateWave(1);
-      expect(waveOne.filter((entry) => entry.type !== "boss")).toHaveLength(47);
+      expect(waveOne.filter((entry) => entry.type !== "boss")).toHaveLength(progressiveWaveUnitCount(1, 12, 4));
       expect(waveOne.every((entry) => entry.level === 1)).toBe(true);
       expect(waveOne.some((entry) => entry.type === "boss")).toBe(false);
       const waveFive = waveManager.generateWave(5);

@@ -4,6 +4,7 @@ import { usePanelDrag } from "@/composables/usePanelDrag.js";
 import { getGameContent } from "@/content/gameContent.js";
 import { type TowerId, TowerIds } from "@/content/towerIds.js";
 import { dispatchCommand } from "@/sim/commandBus.js";
+import { buildCost } from "@/sim/towers/towerEconomy.js";
 import { useGameStore } from "@/stores/game.js";
 import { useMapThemeStore } from "@/stores/mapTheme.js";
 import { usePersistStore } from "@/stores/persist.js";
@@ -11,10 +12,6 @@ import { usePersistStore } from "@/stores/persist.js";
 const gameStore = useGameStore();
 const persistStore = usePersistStore();
 const themeStore = useMapThemeStore();
-
-const discount = computed(() => {
-  return persistStore.generalAddons?.sellActive === "discount" ? 1 - getGameContent().economy.sellDiscountPct : 1;
-});
 
 const towerList = Object.values(TowerIds) as TowerId[];
 
@@ -26,7 +23,7 @@ function toggleBuild(type: TowerId) {
 }
 
 function getCost(type: TowerId) {
-  return Math.floor(getGameContent().towers.meta[type].cost * discount.value);
+  return buildCost(type, persistStore.generalAddons?.sellActive, gameStore.buildSurcharge);
 }
 
 function getTowerDisplayName(type: TowerId): string {

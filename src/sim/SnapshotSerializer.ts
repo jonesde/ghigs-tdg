@@ -171,6 +171,7 @@ function buildMeta(engine: GameEngine, receipt: SnapshotCommandReceipt): Snapsho
     baseHealth: rs.baseHealth,
     maxBaseHealth: rs.maxBaseHealth,
     gold: rs.gold,
+    buildSurcharge: engine.buildSurcharge(),
     currentWave: rs.currentWave,
     waveCountdown: rs.waveCountdown,
     timeScale: rs.timeScale,
@@ -222,6 +223,8 @@ function buildMeta(engine: GameEngine, receipt: SnapshotCommandReceipt): Snapsho
     mapCaches: snapshotCaches(engine),
     mapBuildings: snapshotBuildings(engine),
     nextBossAbilityNames: engine.nextBossAbilityNames,
+    nextWavePreview: engine.nextWavePreview,
+    earlyCallGold: engine.earlyCallGold(),
     bombardShots: snapshotBombards(engine),
   };
 }

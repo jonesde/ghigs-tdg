@@ -98,6 +98,7 @@ import {
 import type { BonusOffer } from "@/sim/runBonuses.js";
 import { SnapshotStore } from "@/sim/SnapshotStore.js";
 import { baseSelectionId } from "@/sim/towers/BaseDefense.js";
+import { buildCost } from "@/sim/towers/towerEconomy.js";
 import { WorkerCommandDispatcher } from "@/sim/WorkerCommandDispatcher.js";
 import GameWorker from "@/sim/WorkerEntry.ts?worker";
 import type { WorkerToMainMessage } from "@/sim/WorkerProtocol.js";
@@ -175,19 +176,17 @@ const buildPreviewTilePos = computed(() =>
   gameStore.selectedTowerType ? currentBuildTile(gameStore.grid, gameStore.hoverTile) : null,
 );
 
-function buildCost(towerType: TowerId): number {
-  const meta = getGameContent().towers.meta[towerType];
-  if (!meta) return Number.POSITIVE_INFINITY;
-  const discount =
-    persistStore.generalAddons?.sellActive === "discount" ? 1 - getGameContent().economy.sellDiscountPct : 1;
-  return Math.floor(meta.cost * discount);
+function currentBuildCost(towerType: TowerId): number {
+  return buildCost(towerType, persistStore.generalAddons?.sellActive, gameStore.buildSurcharge);
 }
 
 const buildPreviewValid = computed(() => {
   const pos = buildPreviewTilePos.value;
   if (!pos || !gameStore.grid) return false;
   if (!gameStore.selectedTowerType) return false;
-  return gameStore.grid.canBuild(pos.tileX, pos.tileY) && gameStore.gold >= buildCost(gameStore.selectedTowerType);
+  return (
+    gameStore.grid.canBuild(pos.tileX, pos.tileY) && gameStore.gold >= currentBuildCost(gameStore.selectedTowerType)
+  );
 });
 
 const buildPreviewColor = computed(() => {
@@ -741,7 +740,7 @@ function clickHasEffectAt(worldX: number, worldY: number): boolean {
     selectedTowerType: towerType,
     buildable: false,
     gold: gameStore.gold,
-    buildCost: towerType ? buildCost(towerType) : Number.POSITIVE_INFINITY,
+    buildCost: towerType ? currentBuildCost(towerType) : Number.POSITIVE_INFINITY,
   };
   const grid = gameStore.grid;
   if (!grid) return clickHasEffect(input);

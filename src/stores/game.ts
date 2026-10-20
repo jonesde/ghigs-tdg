@@ -229,6 +229,7 @@ interface GameStateShape {
   baseHealth: number;
   maxBaseHealth: number;
   gold: number;
+  buildSurcharge: number;
   currentWave: number;
   waveCountdown: { remaining: number; nextWave: number } | null;
   timeScale: number;
@@ -284,6 +285,7 @@ export const useGameStore = defineStore("game", {
     baseHealth: getGameContent().economy.startingBaseHealth,
     maxBaseHealth: getGameContent().economy.startingBaseHealth,
     gold: 0,
+    buildSurcharge: 0,
     currentWave: 0,
     waveCountdown: null,
     timeScale: 1,

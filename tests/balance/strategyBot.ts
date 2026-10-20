@@ -2,7 +2,7 @@
 import { getGameContent } from "@/content/gameContent.js";
 import type { TowerId } from "@/content/towerIds.js";
 import type { GameEngine } from "@/sim/GameEngine.js";
-import { applyUpgradeCostReduction } from "@/sim/towers/towerEconomy.js";
+import { applyUpgradeCostReduction, buildCost as towerBuildCost } from "@/sim/towers/towerEconomy.js";
 import { type BalanceBot, type BotContext, baseSelectionId, type SpendCategory } from "./harness";
 
 export interface StrategyConfig {
@@ -143,7 +143,11 @@ export function createStrategyBot(config: StrategyConfig): BalanceBot {
 
         const towerCount = engine.towerManager?.towers.length ?? 0;
         const nextType = config.towerCycle[cycleIndex % config.towerCycle.length]!;
-        const buildCost = getGameContent().towers.meta[nextType].cost;
+        const buildCost = towerBuildCost(
+          nextType,
+          engine.persistState.generalAddons.sellActive,
+          engine.buildSurcharge(),
+        );
         if (towerCount < config.towerTarget(wave) && gold >= buildCost) {
           let scores = tileScoresByType.get(nextType);
           if (!scores) {

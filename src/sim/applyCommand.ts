@@ -63,6 +63,8 @@ export function applyCommand(engine: GameEngine, command: Command, enemyLookup?:
     case "action:togglePause":
       engine.togglePause();
       return true;
+    case "action:callNextWave":
+      return engine.callNextWave();
     case "action:commanderHold":
       engine.runState.commanderHold = command.hold;
       return true;
