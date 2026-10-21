@@ -19,6 +19,7 @@ import { activePerfSink, phaseCount, phaseEnd, phaseStart } from "@/sim/perfTrac
 import {
   computeTowerCoreStats,
   computeTowerMaxHealth,
+  foldRateOverflow,
   resolveEffectiveBase,
   type TowerBaseConfig,
 } from "@/sim/towers/towerCoreStats.js";
@@ -580,7 +581,7 @@ export class Tower {
     fireRate *= this.runFireRateMult * this.siteFireRateMult;
     // Ceiling after addon, milestone, run, and site multipliers. This is the rate
     // the cooldown and the tower panel both read.
-    fireRate = Math.min(fireRate, getGameContent().towers.tuning.maxFireRate);
+    ({ damage, fireRate } = foldRateOverflow(damage, fireRate, getGameContent().towers.tuning.maxFireRate));
     range *= this.runRangeMult * this.siteRangeMult;
     healthMult *= this.runHealthMult;
     slowAmt *= this.runSlowMult;

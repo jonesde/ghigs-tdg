@@ -29,6 +29,13 @@ export function resolveEffectiveBase(base: TowerBaseConfig, type: TowerId, varia
   };
 }
 
+// The rate ceiling keeps shots countable and readable; rate past it becomes damage per
+// shot, so a fast tower keeps the value of every rate bonus instead of losing it.
+export function foldRateOverflow(damage: number, fireRate: number, maxFireRate: number) {
+  if (fireRate <= maxFireRate) return { damage, fireRate };
+  return { damage: (damage * fireRate) / maxFireRate, fireRate: maxFireRate };
+}
+
 // Base + level scaling + specialization, with no add-on, terrain, milestone, or
 // difficulty input. Tower._computeStats starts from this and layers the
 // save-dependent bonuses on top; the help dialog reads it directly for the
@@ -73,7 +80,9 @@ export function computeTowerCoreStats(
 
   // Hard ceiling after level scaling and variant ops. Help reads this value, so a
   // later level cannot advertise a rate the tower is not allowed to fire.
-  stats.fireRate = Math.min(stats.fireRate, tuning.maxFireRate);
+  const folded = foldRateOverflow(stats.damage, stats.fireRate, tuning.maxFireRate);
+  stats.damage = folded.damage;
+  stats.fireRate = folded.fireRate;
   stats.armorPierce = Math.min(1, stats.armorPierce);
 
   return { ...stats, groundOnly: effectiveBase.groundOnly ?? false };

@@ -2,17 +2,17 @@
   "meta": {
     "basic": { "cost": 20 },
     "ice": { "cost": 30 },
-    "sniper": { "cost": 40 },
+    "sniper": { "cost": 45 },
     "cannon": { "cost": 50 },
-    "lightning": { "cost": 60 },
+    "lightning": { "cost": 70 },
     "railgun": { "cost": 70 },
     "sturdyWall": { "cost": 20 },
     "shotgunTank": { "cost": 35 }
   },
   "base": {
-    "basic": { "range": 2.5, "damage": 16, "fireRate": 0.9, "projSpeed": 14, "splash": 0, "health": 20 },
+    "basic": { "range": 2.5, "damage": 18, "fireRate": 0.9, "projSpeed": 14, "splash": 0, "health": 20 },
     "ice": { "range": 2, "damage": 10, "fireRate": 0.9, "projSpeed": 24, "slowAmt": 0.45, "slowDur": 1.5, "splash": 0.25, "health": 20 },
-    "sniper": { "range": 4, "damage": 42, "fireRate": 0.7, "projSpeed": 30, "splash": 0, "stun": 0.2, "armorPierce": 0.25, "health": 25 },
+    "sniper": { "range": 4, "damage": 42, "fireRate": 0.6, "projSpeed": 30, "splash": 0, "stun": 0.2, "armorPierce": 0.25, "health": 25 },
     "cannon": { "range": 2.5, "damage": 36, "fireRate": 0.5, "projSpeed": 14, "splash": 0.5, "groundOnly": true, "health": 30 },
     "lightning": { "range": 3, "damage": 38, "fireRate": 0.5, "chain": 2, "stun": 0.15, "health": 35 },
     "railgun": {
@@ -59,7 +59,7 @@
     "markTargetDuration": 3,
     "chargeShotMult": 3,
     "chargeShotCount": 5,
-    "bounceDamageFalloff": 0.8,
+    "bounceDamageFalloff": 0.5,
     "antiHealDuration": 2,
     "ghostRestoreBaseSeconds": 50,
     "ghostRestorePerLevel": 5,
@@ -86,7 +86,7 @@
         "name": "Heavy",
         "statOps": [
           { "op": "mul", "field": "fireRate", "factor": 0.5 },
-          { "op": "mul", "field": "damage", "factor": 2.2 },
+          { "op": "mul", "field": "damage", "factor": 2.0 },
           { "op": "set", "field": "armorPierce", "value": 0.35 }
         ]
       }
@@ -136,7 +136,7 @@
     }
   },
   "addonEffects": {
-    "basic": [{ "critChance": 0.15 }, { "goldOnCrit": 1 }, { "bounceShot": true }],
+    "basic": [{ "critChance": 0.15 }, { "goldOnCrit": 0.5 }, { "bounceShot": true }],
     "ice": [{ "frostAura": true }, { "slowMult": 1.25 }, { "iceBurst": true }],
     "sniper": [{ "executeThresholdAdd": 0.1 }, { "markTarget": 0.25 }, { "rangeAdd": 2 }],
     "cannon": [{ "splashMult": 1.5 }, { "splashStun": 0.3 }, { "antiAir": true }],

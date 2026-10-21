@@ -145,13 +145,17 @@ describe("Tower", () => {
       expect(tower.stats.damage).toBeCloseTo(expectedDamage, 4);
     });
 
-    it("clamps stacked fire rate multipliers at maxFireRate and leaves a wall at zero", () => {
+    it("clamps stacked fire rate at maxFireRate, keeps the overflow as damage, and leaves a wall at zero", () => {
       const maxFireRate = getGameContent().towers.tuning.maxFireRate;
       const tower = new Tower("basic", 0, 0, makeSave(), makeMockGrid());
       tower.level = 7;
       tower.variant = "A";
+      const unboosted = tower.stats;
+      const unboostedDps = unboosted.damage * unboosted.fireRate;
       tower.runFireRateMult = 10;
+      tower.clearStatsCache();
       expect(tower.stats.fireRate).toBe(maxFireRate);
+      expect(tower.stats.damage * tower.stats.fireRate).toBeCloseTo(unboostedDps * 10, 4);
       const wall = new Tower("sturdyWall", 0, 0, makeSave(), makeMockGrid());
       expect(wall.stats.fireRate).toBe(0);
     });
@@ -398,7 +402,7 @@ describe("Tower", () => {
       const save = makeSave();
       save.unlocked.basic.addons = [false, true, false];
       const tower = new Tower("basic", 0, 0, save, makeMockGrid());
-      expect(tower.stats.goldOnCrit).toBe(1);
+      expect(tower.stats.goldOnCrit).toBe(getGameContent().towers.addonEffects.basic[1]!.goldOnCrit);
     });
 
     it("cannon addon [0] (Wide Blast) multiplies splash by 1.5", () => {

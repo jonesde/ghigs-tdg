@@ -22,31 +22,24 @@ export interface EnemyWaveStats {
   armor: number;
 }
 
-// Level growth keeps higher-level maps paid. laterWaveBountyMult applies only
-// after bountyFullThroughWave, so the walk from the first boss to the second
-// does not fund another level-2 army.
 export function enemyLevelBounty(baseBounty: number, level: number, wave: number): number {
-  return enemyBounty(
-    baseBounty,
-    level,
-    wave,
-    getGameContent().enemies.bountyLevelGrowth,
-    getGameContent().enemies.bountyFullThroughWave,
-    getGameContent().enemies.laterWaveBountyMult,
-  );
+  return enemyBounty(baseBounty, level, wave, getGameContent().enemies);
 }
 
 // HP and damage scale independently: each has its own level coefficients
 // (linear in level) and its own wave coefficient (linear in wave), times a late
-// factor 1 + growth * (wave - lateWaveStartWave) that is exactly 1 through the start
-// wave and continuous after it. Difficulty is a single shared multiplier over both.
+// factor that is exactly 1 through lateWaveStartWave and continuous after it. The HP
+// factor adds a quadratic term so pressure keeps rising to the last wave: income and
+// tower levels outgrow a linear factor past wave 70, and an exponential one was too
+// weak early and too strong at 100. Difficulty is a single shared multiplier over both.
 // HP = baseHp * enemyLevelMult(level, enemies.levelHpMult) * (1 + enemies.waveHpMult*(wave-1)) * lateHpMult(wave) * diffMult
 // Damage = attackDamage * enemyLevelMult(level, enemies.levelDamageMult) * (1 + enemies.waveDamageMult*(wave-1)) * lateDamageMult(wave) * diffMult
 // Shield scales with exactly the same HP factors: shielded types carry a shield
 // instead of health, so the shield:HP ratio is constant across the run.
 export function lateHpMult(wave: number): number {
-  const pastStart = Math.max(0, wave - getGameContent().enemies.lateWaveStartWave);
-  return 1 + getGameContent().enemies.lateWaveHpGrowth * pastStart;
+  const enemies = getGameContent().enemies;
+  const pastStart = Math.max(0, wave - enemies.lateWaveStartWave);
+  return 1 + enemies.lateWaveHpGrowth * pastStart + enemies.lateWaveHpGrowthQuadratic * pastStart * pastStart;
 }
 
 export function lateDamageMult(wave: number): number {

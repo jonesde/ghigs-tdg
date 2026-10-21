@@ -6,7 +6,7 @@ import { getGameContent } from "@/content/gameContent.js";
 import type { EnemyMeta } from "@/content/schemas/enemies.js";
 import { computeEnemyWaveStats } from "@/sim/enemies/enemyWaveStats.js";
 import { getMapDisplayName } from "@/sim/grid/Map.js";
-import { enemyLevelForWave, waveBossCount, waveUnitCount } from "@/sim/waves/waveComposition.js";
+import { rampedEnemyLevel, waveBossCount, waveUnitCount } from "@/sim/waves/waveComposition.js";
 import { useGameStore } from "@/stores/game.js";
 import { useMapThemeStore } from "@/stores/mapTheme.js";
 import { usePersistStore } from "@/stores/persist.js";
@@ -83,7 +83,7 @@ interface EnemyHelpRow {
 }
 
 const enemyRows = computed<EnemyHelpRow[]>(() => {
-  const enemyLevel = enemyLevelForWave(wave.value, mapLevel.value);
+  const enemyLevel = rampedEnemyLevel(wave.value, mapLevel.value);
   return enemyOrder.map((type) => {
     const meta = getGameContent().enemies.types[type] as EnemyMeta;
     const visual = themeStore.getEnemyVisual(type);
@@ -109,7 +109,7 @@ const enemyRows = computed<EnemyHelpRow[]>(() => {
 });
 
 const armorFloorPercent = Math.round(getGameContent().enemies.armorMinDamageFraction * 100);
-const contextLevel = computed(() => enemyLevelForWave(wave.value, mapLevel.value));
+const contextLevel = computed(() => rampedEnemyLevel(wave.value, mapLevel.value));
 const contextUnitCount = computed(() => waveUnitCount(wave.value));
 const contextBossCount = computed(() => waveBossCount(wave.value, bossCadence.value));
 const contextMapLabel = computed(() => getMapDisplayName(gameStore.map, themeStore.activeTheme));

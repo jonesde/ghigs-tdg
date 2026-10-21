@@ -3,7 +3,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { it } from "vitest";
 import { type BalanceRunResult, runBalance, type UnlockProfile } from "./balanceRunner";
-import { greedyBots } from "./greedyBot";
+import { defaultVariants, greedyBots } from "./greedyBot";
 import { standardBots } from "./strategyBot";
 
 // Matrix selection comes from the environment so one config serves quick checks
@@ -49,6 +49,13 @@ it("runs the balance matrix", () => {
   const profiles = listFromEnv("BALANCE_PROFILES", "mid") as UnlockProfile[];
   const maxWave = Number(process.env.BALANCE_MAX_WAVE ?? 100);
   const difficultyTick = Number(process.env.BALANCE_DIFFICULTY_TICK ?? 0);
+  // BALANCE_VARIANTS=basic:A,ice:A overrides the specialization the greedy bots take.
+  const variants = { ...defaultVariants };
+  for (const entry of listFromEnv("BALANCE_VARIANTS", "")) {
+    const [towerType, variant] = entry.split(":");
+    variants[towerType] = variant;
+  }
+  const variantTag = process.env.BALANCE_VARIANTS ? `-${process.env.BALANCE_VARIANTS.replace(/[:,]/g, "")}` : "";
   const outputDir = resolve(__dirname, "../../tmp/balance");
   mkdirSync(outputDir, { recursive: true });
 
@@ -56,11 +63,11 @@ it("runs the balance matrix", () => {
   for (const profile of profiles) {
     for (const mapIndex of mapIndexes) {
       for (const botName of botNames) {
-        const bot = [...standardBots(), ...greedyBots()].find((candidate) => candidate.name === botName);
+        const bot = [...standardBots(), ...greedyBots(variants)].find((candidate) => candidate.name === botName);
         if (!bot) throw new Error(`unknown bot ${botName}`);
         const result = runBalance({ bot, mapIndex, profile, maxWave, difficultyTick });
         writeFileSync(
-          resolve(outputDir, `${botName}-map${mapIndex}-${profile}-d${difficultyTick}.json`),
+          resolve(outputDir, `${botName}${variantTag}-map${mapIndex}-${profile}-d${difficultyTick}.json`),
           JSON.stringify(result, null, 1),
         );
         const row = summaryRow(result);

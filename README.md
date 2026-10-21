@@ -153,7 +153,10 @@ Runs all tests with Vitest (jsdom environment).
 npm run balance
 BALANCE_BOTS=greedy,only-sniper BALANCE_MAPS=0,12 BALANCE_PROFILES=mid,full npm run balance
 # Parallel sweep, one process per (unlock profile, map) shard
-npm run balance:sweep "fresh mid full" "0 12 24"
+npm run balance:sweep "fresh mid late full" "0 11"
+# The first region in order, spending each run's gems before the next map
+npm run balance:campaign
+BALANCE_CAMPAIGN_TOWERS=sniper npm run balance:campaign
 ```
 
 See `plans/BalanceNotes.md` for targets and readings.

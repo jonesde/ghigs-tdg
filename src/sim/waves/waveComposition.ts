@@ -1,3 +1,4 @@
+import { bountyLevelFactor, waveLevelTerm } from "@/content/formulas.js";
 import { getGameContent } from "@/content/gameContent.js";
 import type { EnemiesContent } from "@/content/schemas/enemies.js";
 
@@ -24,25 +25,25 @@ export function tierThresholdForWave(tier: EnemyTierThreshold, wave: number): nu
 // Enemy level grows one tier per three waves over the map level. The wave
 // generator and the help dialog's enemy table read the same progression.
 export function enemyLevelForWave(wave: number, mapLevel: number): number {
-  return Math.max(1, Math.floor(wave / 3) + mapLevel);
+  return Math.max(1, waveLevelTerm(wave) + mapLevel);
 }
 
 export function waveUnitCount(wave: number): number {
   return getGameContent().enemies.waveCountBase + Math.floor(wave * getGameContent().enemies.waveCountScale);
 }
 
-// Waves 1..15 on a progressive map ramp the map-level term from 1 up to the real
-// map level, so a level-12 board does not open on level-12 minions. Wave 15
-// matches enemyLevelForWave; later waves use that function unchanged.
+// Waves 1..15 ramp the map-level term from 1 up to the real map level, so a
+// level-12 board does not open on level-12 minions with level-1 starting gold.
+// Wave 15 matches enemyLevelForWave; later waves use that function unchanged.
 export const progressiveEarlyWaveCount = 15;
-const progressiveEarlyWaveSpan = progressiveEarlyWaveCount - 1;
+const mapLevelRampSpan = progressiveEarlyWaveCount - 1;
 const progressiveEarlyEntryWeight = 0.25;
 
-export function progressiveEnemyLevel(wave: number, mapLevel: number): number {
+export function rampedEnemyLevel(wave: number, mapLevel: number): number {
   if (wave > progressiveEarlyWaveCount) return enemyLevelForWave(wave, mapLevel);
-  const progress = (wave - 1) / progressiveEarlyWaveSpan;
+  const progress = (wave - 1) / mapLevelRampSpan;
   const rampedMapLevel = 1 + Math.round((mapLevel - 1) * progress);
-  return Math.max(1, Math.floor(wave / 3) + rampedMapLevel);
+  return Math.max(1, waveLevelTerm(wave) + rampedMapLevel);
 }
 
 // Count scale holds bounty steady while the level ramp is below the real map
@@ -51,9 +52,9 @@ export function progressiveEnemyLevel(wave: number, mapLevel: number): number {
 export function progressiveWaveUnitCount(wave: number, mapLevel: number, entryCount: number): number {
   const baseCount = waveUnitCount(wave);
   if (wave > progressiveEarlyWaveCount) return baseCount;
-  const bountyLevelGrowth = getGameContent().enemies.bountyLevelGrowth;
-  const normalFactor = 1 + bountyLevelGrowth * (enemyLevelForWave(wave, mapLevel) - 1);
-  const rampedFactor = 1 + bountyLevelGrowth * (progressiveEnemyLevel(wave, mapLevel) - 1);
+  const enemies = getGameContent().enemies;
+  const normalFactor = bountyLevelFactor(enemyLevelForWave(wave, mapLevel), wave, enemies);
+  const rampedFactor = bountyLevelFactor(rampedEnemyLevel(wave, mapLevel), wave, enemies);
   const scale = normalFactor / rampedFactor;
   const safeEntryCount = Math.max(1, entryCount);
   const entryScale = 1 + progressiveEarlyEntryWeight * (safeEntryCount - 1);

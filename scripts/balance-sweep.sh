@@ -13,7 +13,7 @@ for profile in $profiles; do
   for map in $maps; do
     shard="$profile-$map"
     BALANCE_PROFILES=$profile BALANCE_MAPS=$map BALANCE_SUMMARY=summary-$shard.txt \
-      npx vitest run --config vitest.balance.config.ts > "tmp/balance/log-$shard.txt" 2>&1 &
+      npx vitest run --config vitest.balance.config.ts tests/balance/matrix.balance.ts > "tmp/balance/log-$shard.txt" 2>&1 &
     pids+=($!)
   done
 done

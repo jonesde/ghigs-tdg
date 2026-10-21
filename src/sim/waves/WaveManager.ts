@@ -3,10 +3,9 @@ import type { SpawnState } from "@/render/themes/index.js";
 import type { BossAbilityId } from "@/sim/bossAbilities.js";
 import { mulberry32 } from "@/sim/grid/Map.js";
 import {
-  enemyLevelForWave,
   progressiveEarlyWaveCount,
-  progressiveEnemyLevel,
   progressiveWaveUnitCount,
+  rampedEnemyLevel,
   tierThresholdForWave,
   waveBossCount,
   waveUnitCount,
@@ -322,7 +321,7 @@ export class WaveManager {
     const baseCount = progressive
       ? progressiveWaveUnitCount(n, this.map.level, this.map.entryCount ?? 1)
       : waveUnitCount(n);
-    const enemyLevel = progressive ? progressiveEnemyLevel(n, this.map.level) : enemyLevelForWave(n, this.map.level);
+    const enemyLevel = rampedEnemyLevel(n, this.map.level);
     const bossCount = progressive && n <= progressiveEarlyWaveCount ? 0 : waveBossCount(n, this.bossCadence);
 
     // Render-pool size is not a gameplay balance lever; non-boss count is purely

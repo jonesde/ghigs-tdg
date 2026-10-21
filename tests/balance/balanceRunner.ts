@@ -10,7 +10,7 @@ import { baseSelectionId } from "@/sim/towers/BaseDefense.js";
 import type { Tower } from "@/sim/towers/Tower.js";
 import { createTestThemeBundle, MockHostBindings } from "../helpers/mock-stores";
 
-export type UnlockProfile = "fresh" | "mid" | "full";
+export type UnlockProfile = "fresh" | "mid" | "late" | "full";
 
 export type BotCommand = Command extends infer Each ? (Each extends Command ? Omit<Each, "commandId"> : never) : never;
 
@@ -70,11 +70,15 @@ export interface BalanceRunOptions {
   maxWave?: number;
   decisionIntervalSeconds?: number;
   timeScale?: number;
+  // A campaign passes its own persist state so gems and unlocks carry between runs;
+  // the unlock profile is then ignored.
+  persist?: PersistState;
 }
 
 export function applyUnlockProfile(persist: PersistState, profile: UnlockProfile): void {
   if (profile === "fresh") return;
-  const full = profile === "full";
+  // late: every tower and base level, first tier of the general add-ons; full: everything.
+  const full = profile === "full" || profile === "late";
   for (const unlocks of Object.values(persist.unlocked)) {
     unlocks.levels = unlocks.levels.map((_, index) => full || index < 5);
     unlocks.variantA = unlocks.variantA.map((_, index) => full || index === 0);
@@ -82,6 +86,21 @@ export function applyUnlockProfile(persist: PersistState, profile: UnlockProfile
     if (full) unlocks.addons = unlocks.addons.map(() => true);
   }
   persist.baseUnlocks.levels = persist.baseUnlocks.levels.map((_, index) => full || index < 5);
+  if (!full) return;
+  // Everything a finished skill tree holds, top tier of every general add-on included.
+  const addons = persist.generalAddons;
+  for (const key of [
+    "extraHealth",
+    "startingGold",
+    "upgradeCostReduction",
+    "terrainHeightBonus",
+    "terrainHeightRangeBonus",
+    "damageMilestoneBonus",
+    "enemyWoundDamageReduction",
+    "slowHealing",
+  ]) {
+    addons[key] = profile === "full" ? 2 : 0;
+  }
 }
 
 export function towerPaperDps(tower: Tower): number {
@@ -107,8 +126,13 @@ function emptySpend(): Record<SpendCategory, number> {
 
 export function runBalance(options: BalanceRunOptions): BalanceRunResult {
   const wallStartedAt = performance.now();
-  const persist = createDefaultPersistState();
-  applyUnlockProfile(persist, options.profile);
+  const persist = options.persist ?? createDefaultPersistState();
+  if (!options.persist) applyUnlockProfile(persist, options.profile);
+  // BALANCE_LOCK_ADDONS=basic:2,basic:1 locks tower add-ons for ablation runs.
+  for (const entry of (process.env.BALANCE_LOCK_ADDONS ?? "").split(",").filter(Boolean)) {
+    const [towerType, index] = entry.split(":");
+    persist.unlocked[towerType].addons[Number(index)] = false;
+  }
   persist.difficulty.multiplierTick = options.difficultyTick ?? 0;
   const engine = new GameEngine(persist, createTestThemeBundle(), new MockHostBindings(), options.mapIndex);
   engine.loadMap(options.mapIndex);

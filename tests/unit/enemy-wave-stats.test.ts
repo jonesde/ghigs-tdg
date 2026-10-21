@@ -4,6 +4,7 @@
 import { createPinia, setActivePinia } from "pinia";
 import { beforeEach, describe, expect, it } from "vitest";
 import { enemyOrder } from "@/components/enemyOrder.js";
+import { bountyLevelFactor } from "@/content/formulas.js";
 import { getGameContent } from "@/content/gameContent.js";
 import { Enemy, resetEnemyId } from "@/sim/enemies/Enemy.js";
 import { EnemyManager } from "@/sim/enemies/EnemyManager.js";
@@ -97,15 +98,34 @@ describe("computeEnemyWaveStats", () => {
       expect(before.maxHp).toBeCloseTo(meta.baseHp * hpLevelMult * (1 + content.waveHpMult * 29), 8);
     });
 
-    it("grows linearly and continuously after the start wave", () => {
+    it("grows by its linear and quadratic terms, continuously after the start wave", () => {
       const content = getGameContent().enemies;
       const start = content.lateWaveStartWave;
-      expect(lateHpMult(start + 1)).toBeCloseTo(1 + content.lateWaveHpGrowth, 10);
-      expect(lateHpMult(start + 10) - lateHpMult(start + 9)).toBeCloseTo(content.lateWaveHpGrowth, 10);
+      const linear = content.lateWaveHpGrowth;
+      const quadratic = content.lateWaveHpGrowthQuadratic;
+      expect(lateHpMult(start)).toBe(1);
+      expect(lateHpMult(start + 1)).toBeCloseTo(1 + linear + quadratic, 10);
+      expect(lateHpMult(start + 10) - lateHpMult(start + 9)).toBeCloseTo(linear + quadratic * 19, 10);
       const meta = enemyTypes.minion;
       const early = computeEnemyWaveStats(meta, 12, 30, 0);
       const late = computeEnemyWaveStats(meta, 45, 100, 0);
       expect(late.maxHp / early.maxHp).toBeGreaterThan(10);
+    });
+  });
+
+  describe("bounty", () => {
+    it("pays the map's part of the level more than the wave's part", () => {
+      const enemies = getGameContent().enemies;
+      const wave = 30;
+      const waveLevels = Math.floor(wave / 3);
+      const levelOneMap = bountyLevelFactor(waveLevels + 1, wave, enemies);
+      const levelTwelveMap = bountyLevelFactor(waveLevels + 12, wave, enemies);
+      const perMapLevel = enemies.bountyLevelGrowth + enemies.bountyMapLevelGrowth;
+      expect(levelTwelveMap - levelOneMap).toBeCloseTo(perMapLevel * 11, 10);
+      expect(bountyLevelFactor(waveLevels + 2, wave + 3, enemies) - levelOneMap).toBeCloseTo(
+        enemies.bountyLevelGrowth,
+        10,
+      );
     });
   });
 

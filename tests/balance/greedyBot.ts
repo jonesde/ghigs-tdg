@@ -6,7 +6,7 @@ import { computeEnemyWaveStats } from "@/sim/enemies/enemyWaveStats.js";
 import type { GameEngine } from "@/sim/GameEngine.js";
 import type { Tower } from "@/sim/towers/Tower.js";
 import { applyUpgradeCostReduction, buildCost } from "@/sim/towers/towerEconomy.js";
-import { enemyLevelForWave } from "@/sim/waves/waveComposition.js";
+import { rampedEnemyLevel } from "@/sim/waves/waveComposition.js";
 import { type BalanceBot, type BotContext, baseSelectionId } from "./balanceRunner";
 
 // A stand-in for a competent player: every decision buys the single option with the
@@ -35,12 +35,18 @@ interface Option {
   apply(context: BotContext): void;
 }
 
+// Ground corridor plus a ring around the base: flyers cut straight to the base, so the
+// base approach is the one place every enemy passes, the way a player reads the board.
+const baseApproachTiles = 3;
+
 function corridorTiles(engine: GameEngine): { x: number; y: number }[] {
   const grid = engine.grid!;
+  const base = grid.getBase();
   const tiles: { x: number; y: number }[] = [];
   for (let tileY = 0; tileY < grid.height; tileY++) {
     for (let tileX = 0; tileX < grid.width; tileX++) {
-      if (grid.isPath(tileX, tileY) || grid.isSpawn(tileX, tileY)) tiles.push({ x: tileX, y: tileY });
+      const nearBase = Math.hypot(tileX - base.x, tileY - base.y) <= baseApproachTiles;
+      if (grid.isPath(tileX, tileY) || grid.isSpawn(tileX, tileY) || nearBase) tiles.push({ x: tileX, y: tileY });
     }
   }
   return tiles;
@@ -82,7 +88,7 @@ function towerValue(stats: {
 function updateReferenceArmor(engine: GameEngine): void {
   const wave = Math.max(1, engine.runState.currentWave + 1);
   const mapLevel = engine.runState.map?.level ?? 1;
-  const level = enemyLevelForWave(wave, mapLevel);
+  const level = rampedEnemyLevel(wave, mapLevel);
   const boss = getGameContent().enemies.types.boss!;
   referenceArmor = computeEnemyWaveStats(boss, level, wave, engine.persistState.difficulty.multiplierTick).armor;
 }
@@ -266,8 +272,8 @@ export function createGreedyBot(config: GreedyConfig): BalanceBot {
   };
 }
 
-const combatTowers: TowerId[] = ["basic", "ice", "cannon", "sniper", "lightning", "railgun"];
-const defaultVariants: Partial<Record<TowerId, "A" | "B">> = {
+export const combatTowers: TowerId[] = ["basic", "ice", "cannon", "sniper", "lightning", "railgun"];
+export const defaultVariants: Partial<Record<TowerId, "A" | "B">> = {
   basic: "B",
   ice: "B",
   cannon: "B",
@@ -276,22 +282,22 @@ const defaultVariants: Partial<Record<TowerId, "A" | "B">> = {
   railgun: "B",
 };
 
-export function greedyBots(): BalanceBot[] {
+export function greedyBots(variants = defaultVariants): BalanceBot[] {
   return [
     createGreedyBot({
       name: "greedy",
       towerTypes: combatTowers,
-      variants: defaultVariants,
+      variants,
       allowBase: true,
       baseLevelFloor: (wave) => 1 + Math.floor(wave / 12),
     }),
-    createGreedyBot({ name: "greedyPureValue", towerTypes: combatTowers, variants: defaultVariants, allowBase: true }),
-    createGreedyBot({ name: "greedyNoBase", towerTypes: combatTowers, variants: defaultVariants, allowBase: false }),
+    createGreedyBot({ name: "greedyPureValue", towerTypes: combatTowers, variants, allowBase: true }),
+    createGreedyBot({ name: "greedyNoBase", towerTypes: combatTowers, variants, allowBase: false }),
     ...combatTowers.map((towerType) =>
       createGreedyBot({
         name: `only-${towerType}`,
         towerTypes: [towerType],
-        variants: defaultVariants,
+        variants,
         allowBase: false,
         sameTypePenalty: 1,
       }),

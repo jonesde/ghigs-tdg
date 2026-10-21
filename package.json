@@ -17,7 +17,8 @@
     "typecheck": "tsc --noEmit",
     "check:sim-boundary": "bash scripts/check-sim-boundary.sh",
     "check": "npm run lint && npm run typecheck && npm run check:sim-boundary && npm run test",
-    "balance": "vitest run --config vitest.balance.config.ts",
+    "balance": "vitest run --config vitest.balance.config.ts tests/balance/matrix.balance.ts",
+    "balance:campaign": "vitest run --config vitest.balance.config.ts tests/balance/campaign.balance.ts",
     "balance:sweep": "bash scripts/balance-sweep.sh"
   },
   "dependencies": {

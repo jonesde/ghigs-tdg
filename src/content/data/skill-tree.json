@@ -4,7 +4,7 @@
   "variantInfo": {
     "basic": {
       "A": { "name": "Rapid Fire", "desc": "Fires 2× faster at 60% damage per shot; shreds shields 2.5× faster." },
-      "B": { "name": "Heavy Shot", "desc": "Fires half as fast, each round deals 2.2× damage and ignores a third of enemy armor." }
+      "B": { "name": "Heavy Shot", "desc": "Fires half as fast, each round deals double damage and ignores a third of enemy armor." }
     },
     "ice": {
       "A": { "name": "Permafrost", "desc": "Frost splash 30/60/90% wider and its slow lasts 60% longer." },
@@ -38,8 +38,8 @@
   "addonInfo": {
     "basic": [
       { "name": "Critical Hit", "desc": "15% chance for a ×2 damage critical hit." },
-      { "name": "Gold Rush", "desc": "A critical hit that kills pays the enemy's bounty again." },
-      { "name": "Bounce Shot", "desc": "Bullets bounce to 1 nearby enemy on hit." }
+      { "name": "Gold Rush", "desc": "A critical hit that kills pays half the enemy's bounty again." },
+      { "name": "Bounce Shot", "desc": "Bullets bounce to 1 nearby enemy on hit for half damage." }
     ],
     "ice": [
       { "name": "Frost Aura", "desc": "Permanent slow aura on adjacent path tiles." },

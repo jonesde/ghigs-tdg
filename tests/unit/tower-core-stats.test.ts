@@ -153,9 +153,14 @@ describe("computeTowerCoreStats", () => {
       expect(level7.fireRate).toBeLessThan(getGameContent().towers.tuning.maxFireRate);
     });
 
-    it("clamps a core rate above maxFireRate", () => {
-      const uncapped = computeTowerCoreStats(towerBase.basic, "basic", 30, "A");
-      expect(uncapped.fireRate).toBe(getGameContent().towers.tuning.maxFireRate);
+    it("folds a core rate above maxFireRate into damage per shot", () => {
+      const tuning = getGameContent().towers.tuning;
+      const level = 30;
+      const capped = computeTowerCoreStats(towerBase.basic, "basic", level, "A");
+      const rawRate = towerBase.basic.fireRate * tuning.levelRateMult ** (level - 1) * 2;
+      const rawDamage = towerBase.basic.damage * tuning.levelDmgMult ** (level - 1) * 0.6;
+      expect(capped.fireRate).toBe(tuning.maxFireRate);
+      expect(capped.damage * capped.fireRate).toBeCloseTo(rawDamage * rawRate, 0);
     });
 
     it("grows max health by the health multiplier independently of damage", () => {

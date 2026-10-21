@@ -39,7 +39,7 @@ import { createDefaultPersistState, maybeUnlockNextMap } from "@/sim/PersistStat
 import { fixedDeltaSeconds } from "@/sim/stepBudget.js";
 import { tryRefundGeneral, tryUnlockGeneral } from "@/sim/towers/SkillTree.js";
 import { WaveManager } from "@/sim/waves/WaveManager.js";
-import { enemyLevelForWave, progressiveEnemyLevel } from "@/sim/waves/waveComposition.js";
+import { enemyLevelForWave, rampedEnemyLevel } from "@/sim/waves/waveComposition.js";
 
 const edgeDelta: Record<BlockEdge, { x: number; y: number }> = {
   N: { x: 0, y: -1 },
@@ -565,7 +565,7 @@ describe("progressive economy", () => {
       getEnemiesInRange: () => [],
     });
     expect(enemyLevelForWave(3, levelTwelve.level)).toBe(13);
-    expect(progressiveEnemyLevel(3, levelTwelve.level)).toBe(4);
+    expect(rampedEnemyLevel(3, levelTwelve.level)).toBe(4);
     expect(manager.generateWave(3)[0]!.level).toBe(4);
   });
 

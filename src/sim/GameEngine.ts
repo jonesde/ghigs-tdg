@@ -118,7 +118,7 @@ import type { Tower } from "@/sim/towers/Tower.js";
 import { TowerManager } from "@/sim/towers/TowerManager.js";
 import { WaveGraphTracker } from "@/sim/WaveGraphTracker.js";
 import { type WaveEntry, WaveManager } from "@/sim/waves/WaveManager.js";
-import { enemyLevelForWave, waveBossCount } from "@/sim/waves/waveComposition.js";
+import { rampedEnemyLevel, waveBossCount } from "@/sim/waves/waveComposition.js";
 import { applyUpgradeCostReduction, buildCost, buildSurchargeFor, cashOutAmount } from "./towers/towerEconomy.js";
 
 // Ceiling the engine enforces on itself when a boss enters the world. A member of
@@ -2338,7 +2338,7 @@ export class GameEngine {
     }
     if (trickleSpawnCount(spawnCap, liveChildren, enemyManager.enemies.length, gameplayEnemyCap) <= 0) return;
     const waveNumber = this.waveManager?.currentWave ?? host.wave;
-    const level = enemyLevelForWave(waveNumber, map.level);
+    const level = rampedEnemyLevel(waveNumber, map.level);
     const spawnType = host.type === "boss" ? "minion" : host.spawnTypeName;
     const minion = enemyManager.spawn(spawnType, level, host.spawnIndex, waveNumber);
     if (!minion) return;

@@ -1,6 +1,7 @@
 import { formatEnemyLevelMult } from "@/content/formulas.js";
 import { getGameContent } from "@/content/gameContent.js";
 import { gameplayEnemyCap } from "@/sim/enemies/enemyCaps.js";
+import { progressiveEarlyWaveCount } from "@/sim/waves/waveComposition.js";
 import type { LlmCommanderConfig } from "./types.js";
 
 function describeEnemyTypes(): string {
@@ -54,8 +55,9 @@ You command the enemy army in a tile-based tower-defense game. Your objective is
 
 ${describeEnemyTypes()}
 
-Enemy HP scales by level and wave: hp = baseHp * (${formatEnemyLevelMult(getGameContent().enemies.levelHpMult)}) * (1 + ${getGameContent().enemies.waveHpMult} * (wave - 1)) * (1 + ${getGameContent().enemies.lateWaveHpGrowth} * max(0, wave - ${getGameContent().enemies.lateWaveStartWave})) * difficulty * region, where difficulty and region are run multipliers of at least 1.
-Enemy damage against towers scales the same way with its own coefficients: damage = attackDamage * (${formatEnemyLevelMult(getGameContent().enemies.levelDamageMult)}) * (1 + ${getGameContent().enemies.waveDamageMult} * (wave - 1)) * difficulty * region. Damage against the base does not scale with level or wave: each hit deals attackDamage * difficulty * region, so base health counts leaks.
+Enemy level is floor(wave / 3) plus the map level (eased in from 1 over the first ${progressiveEarlyWaveCount} waves).
+Enemy HP scales by level and wave: hp = baseHp * (${formatEnemyLevelMult(getGameContent().enemies.levelHpMult)}) * (1 + ${getGameContent().enemies.waveHpMult} * (wave - 1)) * (1 + ${getGameContent().enemies.lateWaveHpGrowth} * late + ${getGameContent().enemies.lateWaveHpGrowthQuadratic} * late^2) * difficulty * region, where late = max(0, wave - ${getGameContent().enemies.lateWaveStartWave}) and difficulty and region are run multipliers of at least 1.
+Enemy damage against towers scales the same way with its own coefficients: damage = attackDamage * (${formatEnemyLevelMult(getGameContent().enemies.levelDamageMult)}) * (1 + ${getGameContent().enemies.waveDamageMult} * (wave - 1)) * difficulty * region. Damage against the base does not scale with level, wave, or region: each hit deals attackDamage * difficulty, so base health counts leaks.
 Armored types subtract armor * (${formatEnemyLevelMult(getGameContent().enemies.levelArmorMult)}) from every hit they take, down to ${getGameContent().enemies.armorMinDamageFraction * 100}% of the hit. Shields absorb damage before health.
 
 # Tower types (base level 1 stats)

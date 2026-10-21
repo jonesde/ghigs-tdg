@@ -14,6 +14,7 @@ content packs (`src/content/data/*.json`), and the reasons behind them live in `
 | `npm run lint:fix` | Biome autofix, including import order |
 | `npm run balance` | Headless balance runs (`vitest.balance.config.ts`), results in `tmp/balance/` |
 | `npm run balance:sweep "<profiles>" "<maps>"` | Balance runs sharded across processes |
+| `npm run balance:campaign` | Plays the first region in order, spending gems between maps |
 | `npm run build` | Production build into `dist/` |
 
 ## Architecture
@@ -194,7 +195,9 @@ tower-aware distance to base for commanders, spawn weighting, and UI.
   scale with level, wave, late wave, region, and difficulty. The help tables and the LLM prompt read the same pack
   coefficients.
 - `waveComposition.ts` holds the composition formulas used by `WaveManager`, the next-wave preview, and the help
-  enemy table, so the shown roster is the spawned roster.
+  enemy table, so the shown roster is the spawned roster. Enemy level is `floor(wave / 3)` plus the map level, which
+  `rampedEnemyLevel` eases in from 1 over waves 1–15 on every board.
+- The late HP factor is `1 + lateWaveHpGrowth·p + lateWaveHpGrowthQuadratic·p²`, `p = wave − lateWaveStartWave`.
 - `gameplayEnemyCap` (100 live) and `maxPendingPerSpawn` (`enemyCaps.ts`) bound the field; overflow waits in a
   per-spawn pending queue.
 - Stun and slow are budgeted per enemy: credited stun is capped per one-second window (bosses reduced first), and the
@@ -225,7 +228,9 @@ Damage to the base is the enemy's `baseAttackDamage` (attack × difficulty only)
 
 - Tower stats come from `towerCoreStats.ts`: pack base stats → level scaling → variant `statOps` (interpreted by
   `content/applyVariantOps.ts`, tier index `level − 5`) → addons, milestones, terrain, run cards, building factors.
-  `Tower` caches the result; anything that changes stats must be in `_computeCacheKey`.
+  `Tower` caches the result; anything that changes stats must be in `_computeCacheKey`. Fire rate is capped at
+  `maxFireRate`, and rate past the cap becomes damage per shot (`foldRateOverflow`), so rate bonuses keep their
+  value on fast towers.
 - Paid prices are recorded per level (`Tower.levelCosts`), which is what sell value, downgrade, and checkpoints
   replay. `towerEconomy.ts` is the one place for build cost (with the per-tower surcharge), sell refund, and upgrade
   discount, so the UI quotes exactly what the worker charges.
@@ -238,7 +243,9 @@ Damage to the base is the enemy's `baseAttackDamage` (attack × difficulty only)
 
 Mechanisms here; numbers and reasons in `plans/BalanceNotes.md`.
 
-- Kill bounty from `enemyWaveStats`, cut after `bountyFullThroughWave`, scaled by region.
+- Kill bounty from `enemyWaveStats` (`bountyLevelFactor` in `content/formulas.ts`): the map's part of the enemy
+  level pays `bountyMapLevelGrowth` on top of `bountyLevelGrowth`, so harder maps fund their HP while gold growth
+  inside a run stays limited. Cut after `bountyFullThroughWave`, scaled by region.
 - Wave clear gold (`economy.waveClearGold`) on full clears only.
 - Calling the next wave early (`g`, `earlyCallGold`) pays clear gold × `earlyCallClearGoldMult` × the fraction of
   the wave timer left; between waves it is a free countdown skip. Unavailable during holds, the picker, the victory
@@ -455,7 +462,7 @@ first. Configs posted to the worker must be plain copies (a Pinia proxy fails `p
   the commander workers.
 - `tests/unit/components/` mounts Vue components with Pinia; `tests/setup.ts` provides localStorage, a canvas mock,
   and `performance.now`.
-- `tests/balance/` (`balanceRunner.ts`, `greedyBot.ts`, `strategyBot.ts`, `matrix.balance.ts`) plays whole runs
-  through `applyCommand` with bots and unlock profiles (`fresh`, `mid`, `full`). Select runs with `BALANCE_BOTS`,
-  `BALANCE_MAPS`, `BALANCE_PROFILES`, `BALANCE_MAX_WAVE`, `BALANCE_DIFFICULTY_TICK`. The bots are a floor on player
-  skill: they do not maze or use buildings.
+- `tests/balance/` (`balanceRunner.ts`, `greedyBot.ts`, `strategyBot.ts`, `matrix.balance.ts`,
+  `campaign.balance.ts`) plays whole runs through `applyCommand` with bots and unlock profiles (`fresh`, `mid`,
+  `late`, `full`), or the first region as a campaign that spends its gems between maps. The environment variables
+  are listed in `plans/BalanceNotes.md`. The bots are a floor on player skill: they do not maze or use buildings.

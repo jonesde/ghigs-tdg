@@ -1,86 +1,102 @@
 # Balance Notes
 
-Readings from the headless balance runner (`tests/balance/balanceRunner.ts`, `npm run balance`,
-`npm run balance:sweep`). It drives a real `GameEngine` through `applyCommand`, so a bot can only do what a player
-can do. Its bots are a floor on player skill. They place on the best-coverage terrain tile and buy the best
-expected-damage-per-gold option. They do not maze, aim railguns, or plan around buildings.
+Readings from the headless balance runner (`tests/balance/balanceRunner.ts`). It drives a real `GameEngine` through
+`applyCommand`, so a bot can only do what a player can do. The bots are a floor on player skill: they place on the
+best-coverage terrain tile and buy the best expected-damage-per-gold option. They do not maze, aim railguns, or plan
+around buildings, and the greedy bot underrates snipers against armored bosses.
 
-## Targets (region 0, difficulty 0, greedy bot)
+- `npm run balance` runs one matrix (`BALANCE_BOTS`, `BALANCE_MAPS`, `BALANCE_PROFILES`, `BALANCE_VARIANTS`,
+  `BALANCE_LOCK_ADDONS`, `BALANCE_MAX_WAVE`, `BALANCE_DIFFICULTY_TICK`).
+- `npm run balance:sweep "<profiles>" "<maps>"` shards the matrix across processes.
+- `npm run balance:campaign` plays the first region as a new player meets it: map 1 with nothing unlocked, each map
+  once in order (replayed until it reaches the wave-15 milestone, up to four tries), and the gems from each run spent
+  before the next on the cheapest unlock among the three most-used tower types, the base, and tier-1 general add-ons.
+  `BALANCE_CAMPAIGN_TOWERS=sniper` plays a player who leans on those types.
 
-| Unlock profile | Meaning | Target final wave |
+## Targets (owner's direction, difficulty 0)
+
+- **Wave 50 is the in-run goal.** Challenging but doable in one play-through, with enough gems from the first region
+  for upgrades to start reaching 50 by about map 12.
+- **Wave 100 is "come back later",** after unlocking more of the tree.
+- **The first milestone (wave 15) is reachable fresh,** since it unlocks the next map; the first boss is doable
+  without upgrades.
+- **Later waves stay engaging to the end.** A run should not coast once it passes the 30–40 squeeze.
+
+| Profile | Meaning | Target |
 |---|---|---|
-| fresh | tower levels 1–2, base 1–2 | 20–35 (the first milestone at 15 unlocks the next map) |
-| mid | levels 1–5, first specialization tier, base 1–5 | 40–70 |
-| full | everything | wins wave 100 |
+| fresh | tower levels 1–2, base 1–2 | 20–35 on map 1 |
+| campaign | what one pass through maps 1–11 buys | about 50 on map 12 |
+| late | every tower and base level, tier-1 general add-ons | 60–80; the run ends somewhere in the last stretch |
+| full | the whole tree | wins wave 100 |
 
-Region and difficulty multipliers push the wall earlier, and gem multipliers reward that. A player who mazes and uses
-buildings should beat these numbers.
+## Measured (this pass)
 
-## Measured after the phase 2b/3 pass (maps 0–2)
+| Profile | Map 1 | Map 12 |
+|---|---|---|
+| fresh (greedy / basic / sniper / lightning) | 25 / 20 / 33 / 31 | 11 / 11 / 31 / 11 |
+| late (greedy / basic Heavy / basic Rapid / sniper / lightning) | 68 / 70 / 73 / 67 / 61 | 63 / 72 / – / 70 / 32 |
+| full (greedy) | 100 | 100 |
 
-| Profile | Final wave (greedy / no-base / best single type) |
-|---|---|
-| fresh | 20–25 / 20–25 / up to 41 (lightning) |
-| mid | 41–48 / 41–50 / up to 70 (basic) |
-| full | 71–100 / 71–100 / 100 (basic) |
+Campaign, wave reached per map:
 
-Cumulative gold by wave 100: 66k–90k.
+| Player | Maps 1–6 | Maps 7–12 | First 50 |
+|---|---|---|---|
+| sniper-led | 35, 50, 51, 28, 40, 44 | 48, 61, 31, 61, 22, 52 | map 2 |
+| lightning + sniper | 31, 30, 42, 26, 41, 44 | 47, 53, 31, 31, 21, 56 | map 8 |
+| greedy (leans on basic) | 25, 26, 31, 20, 21, 21 | 20, 26, 21, 27, 19, 22 | never |
+
+Players who read the board (snipers for armored bosses, a tower on the base approach for flyers) land where the
+targets ask. The greedy bot is the floor: it keeps buying level-3 basics, which bosses and armored waves outlast.
+Map 11 (bastion, level 11) and map 9's serpentine are the hardest boards of the region for every strategy.
 
 ## Levers and why they sit where they do
 
-- **Bounty**
-  - `bountyLevelGrowth` is 0.12 and `laterWaveBountyMult` is 0.5.
-  - The old values were 0.4 and 0.25. The 0.25 cut after wave 10 starved waves 10–30, and the 0.4 growth paid
-    ~370k by wave 100, enough to fill every tile.
-- **Wave clear gold**
-  - `waveClearGold` is 10 + 2·wave, paid only on a full clear.
-  - An early call pays `earlyCallClearGoldMult` (1.5) clears' worth, scaled by the fraction of the wave timer
-    still left.
-- **Build surcharge**
-  - `buildCostEscalation.goldPerTower` is 4 gold per owned non-wall tower.
-  - A flat surcharge, not a percentage, so late builds cost about the same for every type and filling the board
-    with 20-gold towers stops being free.
-- **HP curve**
-  - `waveHpMult` is 0.5 (was 0.7) and `lateWaveHpGrowth` is 0.06.
-  - The late factor is now `1 + g·(w − 30)`. It was `max(1, 1.7·(w − 30))`, which jumped ×1.7 at wave 31 and
-    reached ×119 at wave 100: the "weak then really strong" cliff.
-- **Base**
-  - Turret tiers are cut to roughly tower parity per gold. The old level 3→4 step bought ~4,000 paper DPS for
-    200 gold, which made "upgrade the base, add walls" dominant.
-  - Base health per level is ×1.4 (was ×3).
-  - Damage to the base uses the enemy's *unscaled* attack × difficulty × region, so base health reads as a count
-    of leaks. Previously one leaked wave-20 boss dealt ~700 damage a hit to a 100 HP base.
-- **Armor**
-  - Flat per hit: tank 3, mender 2, skyhold 3, boss 4. It is scaled by `levelArmorMult` (slope 0.3) and floored
-    at 20% of the hit.
-  - Slope 0.6 made the first boss un-hittable by un-upgraded towers, which broke the "first boss doable without
-    upgrades" rule.
-- **Gold Rush**
-  - A critical hit that *kills* now pays the bounty again.
-  - It was +1 gold per crit, which with 80+ basics paid ~3,000 gold per wave and fed the board-filling loop.
+- **Map level eases in.** Every board ramps its map level from 1 to the real level over waves 1–15
+  (`rampedEnemyLevel`), as progressive boards already did. Without it a level-10 or level-12 board opened on
+  level-10 enemies against level-1 starting gold and every bot died before wave 12.
+- **Bounty: the map pays, the wave does not run away.**
+  - The bounty level factor is `1 + bountyLevelGrowth·(level − 1) + bountyMapLevelGrowth·(mapLevel − 1)`, with the
+    map's part of the level recovered as `level − floor(wave / 3)`.
+  - `bountyLevelGrowth` (0.12) covers the wave's own level growth. Raising it to 0.3 made map 12 playable but
+    paid 3k gold a wave by wave 100 on map 1, and every build coasted to the end.
+  - `bountyMapLevelGrowth` (0.2) pays a level-12 map about 3.2× per kill, close to its extra HP.
+  - `laterWaveBountyMult` (0.4) applies after wave 10.
+- **Late HP curve.** `lateHpMult = 1 + 0.04·p + 0.0035·p²`, `p = max(0, wave − 45)`: ×1.75 at 55, ×3 at 69, ×6.7 at
+  80, ×13 at 99.
+  - The owner's history: an exponential factor was too weak early and too strong by 100; a linear one was close.
+  - A linear factor from wave 30 either walled the campaign at 30–50 or, gentle enough for the campaign, let gold
+    and tower levels outgrow it after wave 70: the HP-to-DPS ratio peaked near 60 at wave 69 and fell to 45–50 by 99.
+  - The quadratic term keeps 45–60 gentle and makes the ratio climb from about 60 at wave 69 to about 87 at 99.
+- **Wave clear gold** is `10 + 2·wave` on full clears only. An early call pays 1.5 clears' worth, scaled by the
+  timer left.
+- **Build surcharge.** Each owned non-wall tower adds 4 gold to the next build, so filling the board is not free.
+- **Armor** is flat per hit: tank 3, mender 2, skyhold 3, boss 4, scaled by `levelArmorMult` (slope 0.2) and
+  floored at 20% of the hit. At slope 0.3 a level-12 boss carried armor 29 by wave 30 and shrugged off level-4 basics.
+- **Base.** Turret tiers sit near tower parity per gold, base health grows ×1.4 per level, and leaks cost
+  `attackDamage × difficulty`, so base health counts leaks on every map.
 
-## Regions (after the region pass)
+### Tower parity
 
-- **Region HP ramp.** A later region's HP multiplier (1 + 2.5 × region) eases in over its first
-  `regionRampWaves` (20) waves. Applied in full from wave 1, region 2 killed every profile by wave 6.
-- **Leak damage.** Base hits scale with difficulty only, not region, so base health means the same thing on
-  every map.
-- **Region bounty.** Kill gold scales by (region HP factor)^`regionBountyExponent` (0.4).
-
-| Map | fresh | mid | full |
-|---|---|---|---|
-| 0 (region 0, level 1) | 20–30 | 40–43 | 51–100 |
-| 12 (region 1, level 1) | 17–20 | 16–32 | 17–100 |
-| 24 (region 2, level 1) | 4–16 | 4–16 | 51–100 |
-
-Single-type bots are bimodal: a run that survives the wave 30–40 squeeze usually snowballs to 100. The
-HP-to-paper-DPS ratio climbs from about 5 at wave 10 to 60–80 around waves 60–80 and eases near the end.
+- **Rate past the cap becomes damage** (`foldRateOverflow`). The 7/s ceiling stays, but a tower at it keeps the
+  value of every later rate bonus. Before this, Rapid sat at the cap by level 7 and lost every Quick Hands card,
+  building, and milestone rate bonus, which was the real reason Basic Heavy led late (628k vs 120k paper DPS on the
+  same gold).
+- **Heavy** is ×0.5 rate, ×2.0 damage (was 2.2), 0.35 armor pierce: equal DPS to plain, built for armor. Rapid is
+  ×2 rate, ×0.6 damage, ×2.5 against shields: 1.2× DPS, weak to armor. Late Rapid and Heavy now end within three
+  waves of each other.
+- **Bounce Shot** bounces at 50% damage (was 80%). With 80% it was nearly ×1.8 of basic's late output; locking it
+  alone dropped a late basic run from wave 100 to 62.
+- **Gold Rush** pays half the bounty on a critical kill (was the full bounty, about +20% income on a basic board).
+- **Sniper** fires 0.6/s (back to the owner's value) and costs 45. At 0.7/s and 40 gold a sniper-only player
+  reached wave 50 on map 2 with level-3 towers.
+- **Lightning** costs 70 (back to the owner's value); at 60 it led every fresh run.
+- **Basic** deals 18 (was 16), so its small hits keep some bite against early boss armor.
 
 ## Known gaps
 
-- Ground-only single-type bots (cannon, railgun) die when flyers arrive at wave 12. That is a correct constraint,
-  but it means those rows measure air coverage, not tower strength.
-- Basic Heavy still takes most of the greedy bot's damage. Part of that is the bot's valuation: it does not see the
-  sniper's range or execute, or the lightning chain against packed waves.
-- A boss leak is still the main variance in a run. The `greedy` bot's base-level floor is the stand-in for a player
-  topping up the base before boss waves.
+- The greedy bot is a weak player (basics over snipers against bosses), so the low end of the campaign spread is
+  probably lower than any real player.
+- Lightning-only falls off on large high-level boards (map 12, late profile: wave 32), where chains spread over
+  long, wide corridors and the level-12 armor eats its smaller hits.
+- Ground-only single-type bots (cannon, railgun) die when flyers arrive at wave 12. That is a correct constraint.
+- A boss leak is still the main variance in a run.

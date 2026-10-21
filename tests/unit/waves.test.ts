@@ -107,6 +107,13 @@ describe("WaveManager", () => {
       }
     });
 
+    it("eases a high map level in over the opening waves of a catalog map", () => {
+      const map = { ...makeBastionMap(), level: 12 };
+      const waveManager = makeWaveManager(map);
+      for (const entry of waveManager.generateWave(1)) expect(entry.level).toBe(1);
+      for (const entry of waveManager.generateWave(16)) expect(entry.level).toBe(enemyLevelForWave(16, 12));
+    });
+
     it("includes boss at boss cadence waves for region 0", () => {
       const waveManager = makeWaveManager(makeBastionMap());
       const wave = waveManager.generateWave(getGameContent().enemies.bossCadence[0]);
