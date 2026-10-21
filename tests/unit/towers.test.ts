@@ -281,13 +281,16 @@ describe("Tower", () => {
       expect(towerStats.damage).toBeCloseTo(expectedDamage, 4);
     });
 
-    it("Variant B (Heavy) reduces fireRate to 0.5x and increases damage to 2.5x", () => {
+    it("Variant B (Heavy) applies the pack's fire-rate and damage factors", () => {
+      const heavyOps = getGameContent().towers.variants.basic.B.statOps as { field: string; factor?: number }[];
+      const rateFactor = heavyOps.find((op) => op.field === "fireRate")!.factor!;
+      const damageFactor = heavyOps.find((op) => op.field === "damage")!.factor!;
       const tower = new Tower("basic", 0, 0, makeSave(), makeMockGrid());
       tower.level = 5;
       tower.variant = "B";
       const towerStats = tower.stats;
-      const expectedRate = towerBase.basic.fireRate * levelRateMult ** 4 * 0.5;
-      const expectedDamage = towerBase.basic.damage * levelDmgMult ** 4 * 2.5;
+      const expectedRate = towerBase.basic.fireRate * levelRateMult ** 4 * rateFactor;
+      const expectedDamage = towerBase.basic.damage * levelDmgMult ** 4 * damageFactor;
       expect(towerStats.fireRate).toBeCloseTo(expectedRate, 4);
       expect(towerStats.damage).toBeCloseTo(expectedDamage, 4);
     });
