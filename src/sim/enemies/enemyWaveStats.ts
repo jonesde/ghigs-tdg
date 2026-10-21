@@ -63,7 +63,13 @@ export function computeEnemyWaveStats(
 ): EnemyWaveStats {
   const waveHpMult = 1 + getGameContent().enemies.waveHpMult * (wave - 1);
   const waveDamageMult = 1 + getGameContent().enemies.waveDamageMult * (wave - 1);
-  const diffMult = ((difficultyTick || 0) * getGameContent().economy.difficultyMultTick + 1) * (regionFactor || 1);
+  const economy = getGameContent().economy;
+  const difficultyMult = (difficultyTick || 0) * economy.difficultyMultTick + 1;
+  // A later region's multiplier eases in over its first regionRampWaves waves, so
+  // its opening is learnable and its wall arrives sooner than the first region's.
+  const regionRamp = Math.min(1, wave / economy.regionRampWaves);
+  const effectiveRegion = 1 + ((regionFactor || 1) - 1) * regionRamp;
+  const diffMult = difficultyMult * effectiveRegion;
   const levelHpMult = enemyLevelMult(level, getGameContent().enemies.levelHpMult);
   const hpMult = levelHpMult * waveHpMult * lateHpMult(wave) * diffMult;
   const attackDamage =
@@ -75,9 +81,12 @@ export function computeEnemyWaveStats(
   return {
     maxHp: meta.baseHp * hpMult,
     attackDamage,
-    baseAttackDamage: meta.attackDamage * diffMult,
+    // Leaks cost the same at every region, so base health means the same thing on
+    // every map; difficulty still makes them hurt more.
+    baseAttackDamage: meta.attackDamage * difficultyMult,
     attackDps: attackDamage * meta.attackSpeed,
-    bounty: enemyLevelBounty(meta.bounty, level, wave),
+    // Tougher regions pay more per kill, by a fractional power of their HP factor.
+    bounty: Math.ceil(enemyLevelBounty(meta.bounty, level, wave) * effectiveRegion ** economy.regionBountyExponent),
     shield: meta.shield ? meta.shield * hpMult : 0,
     armor: meta.armor ? meta.armor * enemyLevelMult(level, getGameContent().enemies.levelArmorMult) : 0,
   };

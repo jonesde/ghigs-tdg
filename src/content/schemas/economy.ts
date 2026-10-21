@@ -24,6 +24,11 @@ export const EconomyContentSchema = z
     difficultyMultMax: z.number(),
     difficultyMultTick: z.number(),
     regionDifficultyMult: z.number(),
+    // Waves over which a later region's HP multiplier ramps from 1 to full.
+    regionRampWaves: z.number().positive(),
+    // Kill gold scales by (region HP factor) ^ this, so tougher regions pay more but
+    // not as much more as their enemies' health grows.
+    regionBountyExponent: z.number().min(0),
     difficultyMultGemBase: z.number(),
     mapGemMultipliers: z.array(z.number()).length(36),
     firstTimeMilestoneMult: z.number(),

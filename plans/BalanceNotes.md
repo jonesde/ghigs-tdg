@@ -59,6 +59,23 @@ Cumulative gold by wave 100: 66k–90k.
   - A critical hit that *kills* now pays the bounty again.
   - It was +1 gold per crit, which with 80+ basics paid ~3,000 gold per wave and fed the board-filling loop.
 
+## Regions (after the region pass)
+
+- **Region HP ramp.** A later region's HP multiplier (1 + 2.5 × region) eases in over its first
+  `regionRampWaves` (20) waves. Applied in full from wave 1, region 2 killed every profile by wave 6.
+- **Leak damage.** Base hits scale with difficulty only, not region, so base health means the same thing on
+  every map.
+- **Region bounty.** Kill gold scales by (region HP factor)^`regionBountyExponent` (0.4).
+
+| Map | fresh | mid | full |
+|---|---|---|---|
+| 0 (region 0, level 1) | 20–30 | 40–43 | 51–100 |
+| 12 (region 1, level 1) | 17–20 | 16–32 | 17–100 |
+| 24 (region 2, level 1) | 4–16 | 4–16 | 51–100 |
+
+Single-type bots are bimodal: a run that survives the wave 30–40 squeeze usually snowballs to 100. The
+HP-to-paper-DPS ratio climbs from about 5 at wave 10 to 60–80 around waves 60–80 and eases near the end.
+
 ## Known gaps
 
 - Ground-only single-type bots (cannon, railgun) die when flyers arrive at wave 12. That is a correct constraint,

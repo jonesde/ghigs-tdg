@@ -283,7 +283,7 @@ export function greedyBots(): BalanceBot[] {
       towerTypes: combatTowers,
       variants: defaultVariants,
       allowBase: true,
-      baseLevelFloor: (wave) => 1 + Math.floor(wave / 8),
+      baseLevelFloor: (wave) => 1 + Math.floor(wave / 12),
     }),
     createGreedyBot({ name: "greedyPureValue", towerTypes: combatTowers, variants: defaultVariants, allowBase: true }),
     createGreedyBot({ name: "greedyNoBase", towerTypes: combatTowers, variants: defaultVariants, allowBase: false }),

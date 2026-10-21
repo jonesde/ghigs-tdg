@@ -618,7 +618,7 @@ describe("ProjectileManager", () => {
       // enemy1: initial target, full damage (no ping-pong re-hit)
       expect(takeDamage1).toHaveBeenCalledWith(20);
       // enemy2: single chain hop from enemy1 (falloff applied once); not re-chained
-      expect(takeDamage2).toHaveBeenCalledWith(20 * 0.8 ** 1);
+      expect(takeDamage2).toHaveBeenCalledWith(20 * getGameContent().towers.tuning.chainDamageFalloff);
       const effects = manager.getRenderVisualEffects();
       // 1 tower->target flash + 1 chain hop flash
       expect(effects.lightning).toHaveLength(2);
@@ -1705,7 +1705,7 @@ describe("ProjectileManager", () => {
         chain: 1,
       });
 
-      expect(near.takeDamage).toHaveBeenCalledWith(16);
+      expect(near.takeDamage).toHaveBeenCalledWith(20 * getGameContent().towers.tuning.chainDamageFalloff);
       expect(far.takeDamage).not.toHaveBeenCalled();
     });
 
@@ -1732,7 +1732,7 @@ describe("ProjectileManager", () => {
         chain: 1,
       });
 
-      expect(left.takeDamage).toHaveBeenCalledWith(16);
+      expect(left.takeDamage).toHaveBeenCalledWith(20 * getGameContent().towers.tuning.chainDamageFalloff);
       expect(right.takeDamage).not.toHaveBeenCalled();
     });
   });
