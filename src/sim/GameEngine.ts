@@ -41,7 +41,7 @@ import {
 } from "@/sim/GameRunState.js";
 import { Grid } from "@/sim/grid/Grid.js";
 import type { GeneratedMap } from "@/sim/grid/Map.js";
-import { forkRunSeed, generateRandomMap, mulberry32 } from "@/sim/grid/Map.js";
+import { forkRunSeed, generateRandomMap, Mulberry32Stream, mulberry32 } from "@/sim/grid/Map.js";
 import {
   type BlockTemplate,
   boardToGeneratedMap,
@@ -109,7 +109,7 @@ import {
   offerWithKeystone,
   rollSpecialistType,
 } from "@/sim/runBonuses.js";
-import { type RunCheckpoint, runCheckpointVersion } from "@/sim/runCheckpoint.js";
+import { type ProgressiveCheckpoint, type RunCheckpoint, runCheckpointVersion } from "@/sim/runCheckpoint.js";
 import type { BaseDefenseSnapshot } from "@/sim/SimulationSnapshot.js";
 import { stepSecondsForTimeScale } from "@/sim/stepBudget.js";
 import { BaseDefense, baseSelectionId } from "@/sim/towers/BaseDefense.js";
@@ -249,7 +249,7 @@ export class GameEngine {
   lastStandFiredAt: number | null = null;
   private progressiveBoard: ProgressiveBoard | null = null;
   private progressiveCatalog: BlockTemplate[] | null = null;
-  private progressiveRng: (() => number) | null = null;
+  private progressiveRng: Mulberry32Stream | null = null;
   // Last wave-graph dots generation posted (mirrors lastPostedPathVersion).
   // Reset on (re)init so the first post after a new run includes the array.
   lastPostedWaveGraphGeneration: number = 0;
@@ -437,7 +437,7 @@ export class GameEngine {
         this.progressiveBoard = started.board;
         this.progressiveCatalog = started.catalog;
         // Separate stream from simRng: same seed, so offers do not consume combat rolls.
-        this.progressiveRng = mulberry32(forkRunSeed(mapData.seed, this.runId));
+        this.progressiveRng = new Mulberry32Stream(forkRunSeed(mapData.seed, this.runId));
       }
     }
     this.projectileManager.setRng(this.simRng);
@@ -1681,7 +1681,7 @@ export class GameEngine {
     if (!this.progressiveOffer.includes(templateIndex)) return false;
     const board = this.progressiveBoard;
     const catalog = this.progressiveCatalog;
-    const rng = this.progressiveRng;
+    const rng = this.progressiveRng?.next;
     const config = progressiveConfigFromMap(this.runState.map);
     const grid = this.grid;
     const previousMap = this.runState.map;
@@ -1788,7 +1788,7 @@ export class GameEngine {
       this.progressiveBoard,
       this.progressiveCatalog,
       this.progressiveChoiceCount(),
-      this.progressiveRng,
+      this.progressiveRng.next,
     );
     if (offer.length === 0) return false;
     this.openPlacementHold(offer, mode);
@@ -1817,7 +1817,7 @@ export class GameEngine {
     if (!this.progressivePlacementHold) return false;
     const board = this.progressiveBoard;
     const catalog = this.progressiveCatalog;
-    const rng = this.progressiveRng;
+    const rng = this.progressiveRng?.next;
     if (!board || !catalog || !rng) return false;
     const cost = themeProgressiveRerollGoldPerWave(this.theme?.maps) * this.runState.currentWave;
     if (this.runState.gold < cost) {
@@ -2067,12 +2067,12 @@ export class GameEngine {
     };
   }
 
-  // Null for a progressive board: its layout replays from a stamp log and its own
-  // offer stream, which a checkpoint does not carry yet.
   captureCheckpoint(): RunCheckpoint | null {
     const map = this.runState.map;
     const defense = this.baseDefense;
-    if (!map || !defense || map.style === "progressive" || this.gameEnded) return null;
+    if (!map || !defense || this.gameEnded) return null;
+    const progressiveConfig = progressiveConfigFromMap(map);
+    if (map.style === "progressive" && (!progressiveConfig || !this.progressiveRng)) return null;
     return structuredClone({
       version: runCheckpointVersion,
       themeId: this.themeId,
@@ -2104,6 +2104,15 @@ export class GameEngine {
       bossesReachedBaseThisRun: this.runState.bossesReachedBaseThisRun,
       bossesSpawned: this.runState.bossesSpawned,
       totalGoldEarned: this.totalGoldEarned,
+      ...(progressiveConfig && this.progressiveRng
+        ? {
+            progressive: {
+              config: progressiveConfig,
+              stamps: this.progressivePlacements,
+              offerRngState: this.progressiveRng.state,
+            },
+          }
+        : {}),
     });
   }
 
@@ -2115,6 +2124,8 @@ export class GameEngine {
     const defense = this.baseDefense;
     const towerManager = this.towerManager;
     if (!grid || !defense || !towerManager || !this.waveManager) return false;
+    // The layout goes first: saved tower and site tiles are in the stamped board's coordinates.
+    if (checkpoint.progressive && !this.restoreProgressiveLayout(checkpoint.progressive)) return false;
     let refundedGold = 0;
     const maxBaseLevel = maxLevelForBase(this.persistState);
     for (const cost of checkpoint.baseLevelCosts) {
@@ -2160,6 +2171,53 @@ export class GameEngine {
     this.runState.baseHealth = Math.min(this.runState.maxBaseHealth, checkpoint.baseHealth);
     this.nextWavePreview = null;
     this.refreshNextWavePreview();
+    // The save is taken on the clear, before that clear's hold draws its offer, so
+    // the hold opens again here and draws the same blocks from the restored stream.
+    if (this.isProgressiveHoldWave(checkpoint.wave)) this.armPlacementHold("countdown");
+    return true;
+  }
+
+  // Rebuilds the stamped board onto the freshly loaded seeded start, which has no
+  // towers or enemies yet, so only the grid, spawns, and walk mesh need the swap.
+  private restoreProgressiveLayout(saved: ProgressiveCheckpoint): boolean {
+    const config = progressiveConfigFromMap(this.runState.map);
+    const grid = this.grid;
+    const previousMap = this.runState.map;
+    if (!config || !grid || !previousMap || !this.waveManager || !this.enemyManager || !this.progressiveRng) {
+      return false;
+    }
+    const savedConfig = saved.config;
+    const sameBoard =
+      savedConfig.regionId === config.regionId &&
+      savedConfig.level === config.level &&
+      savedConfig.entryCount === config.entryCount &&
+      savedConfig.seed === config.seed;
+    if (!sameBoard) return false;
+    const replayed = replayProgressiveBoard(config, saved.stamps);
+    const nextMap = boardToGeneratedMap(config, replayed.board, replayed.catalog);
+    const capturedLayout = grid.captureLayout();
+    grid.replaceFromMap(nextMap);
+    const keeper = new NavMeshBuilder(grid);
+    if (!keeper.isSuccess() || !keeper.getNavMesh()) {
+      console.error("Navmesh build failed on resume:", keeper.getError() ?? "unknown navmesh error");
+      keeper.destroy();
+      grid.restoreLayout(capturedLayout);
+      return false;
+    }
+    this.progressiveBoard = replayed.board;
+    this.progressiveCatalog = replayed.catalog;
+    this.progressivePlacements = saved.stamps.map((stamp) => ({ ...stamp }));
+    this.progressiveRng.state = saved.offerRngState;
+    this.runState.map = nextMap;
+    this.enemyManager.reindexSpawns(previousMap.spawns, nextMap.spawns);
+    this.waveManager.map = nextMap;
+    this.waveManager.resizeSpawnStatesById(previousMap.spawns, nextMap.spawns);
+    invalidateNearestWalkableCache(grid);
+    this.installWalkMesh(keeper);
+    this.layoutGeneration += 1;
+    this.gridLayoutCache = null;
+    this.gridHeightsCache = null;
+    this.gridLayoutEnabled = true;
     return true;
   }
 

@@ -1,4 +1,5 @@
 import type { GemBreakdown } from "./GameRunState.js";
+import type { ProgressiveConfig, ProgressiveStamp } from "./grid/ProgressiveMap.js";
 import type { MapBuildingSite, MapCacheSite, SupplyDropSite } from "./mapSites.js";
 import type { RunBonuses } from "./runBonuses.js";
 
@@ -27,6 +28,15 @@ export interface SitesCheckpoint {
   nextSiteId: number;
 }
 
+// A progressive board is the seeded start plus its stamp log, so the log rebuilds
+// the layout. The offer stream state lets the next hold draw the same blocks the
+// player would have seen without the reload.
+export interface ProgressiveCheckpoint {
+  config: ProgressiveConfig;
+  stamps: ProgressiveStamp[];
+  offerRngState: number;
+}
+
 export interface RunCheckpoint {
   version: number;
   themeId: string;
@@ -49,6 +59,7 @@ export interface RunCheckpoint {
   bossesReachedBaseThisRun: number;
   bossesSpawned: number;
   totalGoldEarned: number;
+  progressive?: ProgressiveCheckpoint;
 }
 
 export function isRunCheckpoint(value: unknown): value is RunCheckpoint {

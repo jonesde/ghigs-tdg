@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { applyCommand } from "@/sim/applyCommand.js";
 import { GameEngine } from "@/sim/GameEngine.js";
 import { GameState } from "@/sim/GameRunState.js";
+import { legalSites, progressiveConfigFromMap, replayProgressiveBoard } from "@/sim/grid/ProgressiveMap.js";
 import { createDefaultPersistState } from "@/sim/PersistState.js";
 import type { RunCheckpoint } from "@/sim/runCheckpoint.js";
 import { stepSecondsForTimeScale } from "@/sim/stepBudget.js";
@@ -40,6 +41,34 @@ function firstBuildableTiles(engine: GameEngine, count: number): { x: number; y:
     }
   }
   return tiles;
+}
+
+const progressiveMapIndex = 36;
+
+// Ends the wave in flight the way a full kill does: nothing queued, nothing alive.
+function clearWave(engine: GameEngine): void {
+  engine.waveManager!.queue.length = 0;
+  engine.enemyManager!.clear();
+  engine.update(stepSeconds);
+}
+
+function startWaves(engine: GameEngine, throughWave: number): void {
+  const waveManager = engine.waveManager!;
+  while (waveManager.currentWave < throughWave) waveManager.startNextWave();
+}
+
+function placeFirstOffer(engine: GameEngine): void {
+  const replayed = replayProgressiveBoard(progressiveConfigFromMap(engine.runState.map)!, engine.progressivePlacements);
+  const templateIndex = engine.progressiveOffer[0]!;
+  const site = legalSites(replayed.board, replayed.catalog, templateIndex)[0]!;
+  expect(engine.placeProgressiveBlock(templateIndex, site.rotation, site.blockX, site.blockY)).toBe(true);
+}
+
+function resumedProgressiveEngine(checkpoint: RunCheckpoint): GameEngine {
+  const resumed = new GameEngine(persistWithUnlocks(), createTestThemeBundle(), new CheckpointHost(), 0);
+  resumed.loadMap(progressiveMapIndex);
+  expect(resumed.restoreCheckpoint(JSON.parse(JSON.stringify(checkpoint)))).toBe(true);
+  return resumed;
 }
 
 describe("run checkpoints", () => {
@@ -98,5 +127,57 @@ describe("run checkpoints", () => {
     expect(restored.level).toBe(2);
     const refunded = tower.levelCosts[2]! + tower.levelCosts[3]!;
     expect(resumed.runState.gold).toBe(checkpoint.gold + refunded);
+  });
+
+  it("reopens a progressive hold with the same offer when saved on the hold wave's clear", () => {
+    const host = new CheckpointHost();
+    const engine = new GameEngine(persistWithUnlocks(), createTestThemeBundle(), host, 0);
+    engine.loadMap(progressiveMapIndex);
+    engine.runState.state = GameState.PLAYING;
+    startWaves(engine, 3);
+    clearWave(engine);
+    expect(engine.progressivePlacementHold).toBe(true);
+    const checkpoint = host.checkpoints[host.checkpoints.length - 1]!;
+    expect(checkpoint.progressive?.stamps).toEqual([]);
+
+    const resumed = resumedProgressiveEngine(checkpoint);
+    expect(resumed.progressivePlacementHold).toBe(true);
+    expect(resumed.progressiveResumeMode).toBe("countdown");
+    expect(resumed.progressiveOffer).toEqual(engine.progressiveOffer);
+  });
+
+  it("rebuilds a grown progressive board and keeps towers and the offer stream on it", () => {
+    const host = new CheckpointHost();
+    const engine = new GameEngine(persistWithUnlocks(), createTestThemeBundle(), host, 0);
+    engine.loadMap(progressiveMapIndex);
+    engine.runState.state = GameState.PLAYING;
+    startWaves(engine, 3);
+    clearWave(engine);
+    placeFirstOffer(engine);
+    engine.togglePause();
+    engine.runState.gold = 1000;
+    const [tile] = firstBuildableTiles(engine, 1);
+    buildAt(engine, "basic", tile!.x, tile!.y, 1);
+    startWaves(engine, 4);
+    clearWave(engine);
+    const checkpoint = host.checkpoints[host.checkpoints.length - 1]!;
+    expect(checkpoint.wave).toBe(4);
+    expect(checkpoint.progressive!.stamps.length).toBeGreaterThan(0);
+
+    const resumed = resumedProgressiveEngine(checkpoint);
+    expect(resumed.progressivePlacementHold).toBe(false);
+    expect(resumed.progressivePlacements).toEqual(engine.progressivePlacements);
+    expect(resumed.grid!.width).toBe(engine.grid!.width);
+    expect(resumed.grid!.height).toBe(engine.grid!.height);
+    expect(resumed.layoutGeneration).toBeGreaterThan(0);
+    expect(resumed.towerManager!.towerAt(tile!.x, tile!.y)?.type).toBe("basic");
+
+    for (const run of [engine, resumed]) {
+      run.runState.gold = 100_000;
+      run.debug("setWave", 6);
+    }
+    expect(resumed.progressiveOffer).toEqual(engine.progressiveOffer);
+    expect(resumed.rerollProgressiveOffer()).toBe(engine.rerollProgressiveOffer());
+    expect(resumed.progressiveOffer).toEqual(engine.progressiveOffer);
   });
 });

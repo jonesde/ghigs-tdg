@@ -882,14 +882,21 @@ export function getMap(index: number, maps: MapsContent = getGameContent().maps)
   return map;
 }
 
-export function mulberry32(seed: number) {
-  return () => {
-    seed |= 0;
-    seed = (seed + 0x6d2b79f5) | 0;
-    let hash = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+// mulberry32 with its 32-bit state readable and writable, for a stream a run
+// checkpoint has to carry and resume mid-sequence.
+export class Mulberry32Stream {
+  constructor(public state: number) {}
+
+  readonly next = (): number => {
+    this.state = ((this.state | 0) + 0x6d2b79f5) | 0;
+    let hash = Math.imul(this.state ^ (this.state >>> 15), 1 | this.state);
     hash = (hash + Math.imul(hash ^ (hash >>> 7), 61 | hash)) ^ hash;
     return ((hash ^ (hash >>> 14)) >>> 0) / 4294967296;
   };
+}
+
+export function mulberry32(seed: number): () => number {
+  return new Mulberry32Stream(seed).next;
 }
 
 // Derives a per-run sim seed from the map seed and the engine runId, so two

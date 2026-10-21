@@ -1,7 +1,7 @@
 import type { Router } from "vue-router";
-import { customRandomMapIndex } from "@/sim/GameRunState.js";
+import { customProgressiveMapIndex, customRandomMapIndex } from "@/sim/GameRunState.js";
 import { generateRandomMap } from "@/sim/grid/Map.js";
-import { resolveGeneratedMap } from "@/sim/grid/ProgressiveMap.js";
+import { generateProgressiveMap, resolveGeneratedMap } from "@/sim/grid/ProgressiveMap.js";
 import type { RunCheckpoint } from "@/sim/runCheckpoint.js";
 import { useGameStore } from "@/stores/game.js";
 import { useMapThemeStore } from "@/stores/mapTheme.js";
@@ -45,6 +45,10 @@ export async function resumeCheckpointRun(checkpoint: RunCheckpoint, router: Rou
     );
     gameStore.initMap(customRandomMapIndex, mapData, null);
     gameStore.randomMapParams = params as unknown as Record<string, unknown>;
+  } else if (checkpoint.mapIndex === customProgressiveMapIndex) {
+    // The seeded start: the worker replays the saved stamps and ships the grown layout back.
+    if (!checkpoint.progressive) return false;
+    gameStore.initMap(customProgressiveMapIndex, generateProgressiveMap(checkpoint.progressive.config), null);
   } else if (checkpoint.mapIndex >= 0) {
     gameStore.initMap(checkpoint.mapIndex, resolveGeneratedMap(checkpoint.mapIndex, themeStore.resolvedMaps), null);
   } else {

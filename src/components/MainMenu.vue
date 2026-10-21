@@ -94,13 +94,16 @@ const checkpointLabel = computed(() => {
   const saved = checkpoint.value;
   if (!saved) return "";
   const catalog = themeStore.resolvedMaps ?? getGameContent().maps;
-  const level = saved.mapIndex >= 0 ? catalog.levels[saved.mapIndex] : undefined;
+  const level = saved.progressive?.config ?? (saved.mapIndex >= 0 ? catalog.levels[saved.mapIndex] : undefined);
   const theme = themeStore.availableThemes.find((entry) => entry.id === saved.themeId);
   const regionName =
     level && themeStore.activeTheme?.id === saved.themeId
       ? themeStore.activeTheme.regions.find((region) => region.id === level.regionId)?.name
       : undefined;
-  const mapName = level ? `${regionName ?? `Region ${level.regionId + 1}`} Map ${level.level}` : "Generated Map";
+  const boardName = saved.progressive ? "Progressive" : "Map";
+  const mapName = level
+    ? `${regionName ?? `Region ${level.regionId + 1}`} ${boardName} ${level.level}`
+    : "Generated Map";
   return `${mapName} · Wave ${saved.wave + 1}${theme ? ` · ${theme.label}` : ""}`;
 });
 
