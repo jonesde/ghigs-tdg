@@ -4,7 +4,21 @@ Everything a developer (human or LLM) needs to orient to, navigate, and modify t
 
 ## Rendering Architecture
 
-The entire rendered area of the game uses a single `<svg>` root element where every map tile, tower, enemy, projectile, and visual effect is an SVG element. Sprite definitions are generated from `<symbol>` templates in `<defs>` and instantiated via `<use>` elements with imperatively-set `href` attributes. A single `requestAnimationFrame` loop on the main thread drives imperative DOM writes by reading the latest `SimulationSnapshot` produced by the simulation, which runs in a Web Worker. This eliminates the previous hybrid Canvas + DOM overlay architecture. See the new "Simulation Spine (Worker / Snapshot / Command)" design decision below.
+The play area is three stacked layers that share one view rect (the camera):
+
+1. **Ground SVG** (`.ground-svg`): static map art and low-count sites — tiles, contours, vignette, the base,
+   spawns, buildings/caches/drops, the progressive block ghost. Built once per map from `<symbol>`s.
+2. **WebGL world** (`src/render/pixi/`, a PixiJS 8 canvas): everything that moves — enemies, towers and
+   sentries, projectiles, particles, chain lightning, stun marks, health/shield bars, boss labels, death pops,
+   the Last Stand shockwave. Positions are interpolated between worker snapshots.
+3. **Overlay SVG** (`.overlay-svg`): pointer input plus selection and previews — build tile, range circles,
+   upgrade button, base selection, wave medals, pending-queue counts, the base bar.
+
+A single `requestAnimationFrame` loop in `SvgGameRoot.vue` reads the latest `SimulationSnapshot` (produced by
+the simulation in a Web Worker), hands it to `PixiWorldRenderer.render`, syncs the SVG overlay managers, and
+acks the snapshot. When WebGL is unavailable, or after `?renderer=svg` on any URL (kept for the browser session,
+`src/render/rendererChoice.ts`), the SVG entity managers in `src/render/svg/` draw the moving world inside the
+overlay SVG instead. See "Layered Renderer" and "Simulation Worker, Snapshots, and Commands" below.
 
 ## Directory Structure
 
@@ -38,7 +52,7 @@ src/
 ├── components/
 │   ├── GameScreen.vue           # Root game layout: SvgGameRoot + HUD + shop + tower/base panels + wave countdown + debug + wave graph + overlays
 │   ├── BasePanel.vue            # Base detail panel: health, both sentry gun stat blocks, upgrade/downgrade, targeting
-│   ├── SvgGameRoot.vue          # Single SVG root: creates the simulation Web Worker, owns SnapshotStore (render loop reads snapshots) and WorkerCommandDispatcher, imperative DOM rendering, SpawnManager
+│   ├── SvgGameRoot.vue          # Game root: ground SVG + PixiJS world + overlay SVG; creates the simulation Web Worker, owns SnapshotStore (render loop reads snapshots) and WorkerCommandDispatcher, imperative DOM rendering, SpawnManager
 │   ├── TextGameRoot.vue         # Second passive renderer: monospaced <pre> static base grid + canvas overlay; own rAF loop reads getLatestSnapshot() (no worker, no ack, no input)
 │   ├── MinimapPanel.vue         # Movable hovering panel (copy of TowerPanel drag pattern) hosting TextGameRoot; toggled by uiStore.showMinimap
 │   ├── GameHud.vue              # Top HUD bar: lives, gold, gems, wave, speed/sound/pause/menu buttons
@@ -140,6 +154,15 @@ src/
 │   │       ├── default-menu.json        # Main-menu sidecar: only the default theme's menuBackground
 │   │       ├── the-aftermath-menu.json  # Main-menu sidecar: only the Aftermath theme's menuBackground
 │   │       └── chrithmath-menu.json     # Main-menu sidecar: only the Chrithmath theme's menuBackground
+│   ├── rendererChoice.ts        # ?renderer=svg|webgl captured at app start into sessionStorage
+│   ├── pixi/                    # WebGL world (PixiJS 8): everything that moves
+│   │   ├── PixiWorldRenderer.ts # Application + layer order, view-rect mapping (viewBox meet), snapshot ingest, base-hit shake, Last Stand ring
+│   │   ├── interpolation.ts     # SnapshotClock (measured snapshot interval) + MotionTrack (previous → latest position/angle)
+│   │   ├── themeTextures.ts     # Rasterizes theme SVG frames to textures (currentColor and CSS vars resolved first)
+│   │   ├── glowTextures.ts      # Procedural glow/dot/shadow textures; color parsing and mixing
+│   │   ├── EnemySpriteLayer.ts  # Enemy sprites, flyer lift + shadow, slow tint, Mend overlay, health/shield bars, boss labels, death pops
+│   │   ├── TowerSpriteLayer.ts  # Tower and sentry sprites, fire frames, muzzle flashes, level pips, damage bars
+│   │   └── CombatEffectsLayer.ts # Projectile glows and trails, particles, chain lightning, stun marks
 │   └── svg/
 │       ├── EnemyManager.ts      # Enemy rendering pool: <use> elements, hit flash, slow filters
 │       ├── TowerManager.ts      # Tower rendering pool: <use> elements, barrel rotation, level pips
@@ -176,14 +199,46 @@ src/
 │       ├── systemPrompt.ts          # System prompt template for enemy commander behavior
 │       └── brain.ts                 # LLM-based CommanderBrain that uses apiClient to communicate with external model
 └── sound/
-    └── SoundManager.ts          # Lightweight WebAudio synth for game sounds
+    └── SoundManager.ts          # WebAudio synth: compressor master bus, per-sound repeat throttle, voice cap, pitch variation, multi-note phrases
 ```
+
+Other additions from the overhaul: `src/sim/enemies/damage.ts` (DamageModifiers), `src/sim/enemies/enemyCaps.ts`,
+`src/sim/runCheckpoint.ts` + `src/stores/runCheckpointStorage.ts` + `src/composables/resumeRun.ts` (save/resume),
+`src/components/NextWaveStrip.vue` (HUD preview, Last Stand, call-early), `src/content/gridConstants.ts` and
+`src/content/themeIds.ts` (constants the worker needs without importing `@/render`), and `tests/balance/`
+(headless balance harness, `npm run balance` / `npm run balance:sweep`).
 
 ## Key Design Decisions
 
-### Single SVG Root with Imperative DOM Rendering
+### Layered Renderer
 
-The game uses a single `<svg>` root element managed by `SvgGameRoot.vue`, replacing the previous two-layer Canvas + DOM overlay architecture. All visual content — grid tiles, towers, enemies, projectiles, particles, and effects — is rendered as SVG elements.
+`SvgGameRoot.vue` stacks a ground SVG, a PixiJS canvas, and an overlay SVG (see "Rendering Architecture"). The
+split follows cost and interaction: static art stays SVG (cheap after one raster, themable, crisp at any zoom),
+the high-count moving world is batched WebGL, and the overlay SVG keeps the existing CTM-based input and the
+vector UI marks unchanged.
+
+- **One camera.** `assignDisplayedRect` writes the same `viewBox` to both SVGs and calls
+  `PixiWorldRenderer.setViewRect`, which reproduces `preserveAspectRatio="xMidYMid meet"` (uniform scale
+  `min(viewportW / rect.width, viewportH / rect.height)`, centered). Mouse → world still inverts the overlay
+  SVG's CTM, so no click code knows about WebGL.
+- **Interpolation.** `SnapshotClock.observe(frameId)` measures the interval between snapshot arrivals (smoothed)
+  and `blend(now)` runs 0 → 1 across it. Each entity's `MotionTrack` holds its previous and latest snapshot
+  position and angle, so the world draws one snapshot interval behind and motion is continuous whatever the
+  worker's step cadence. A paused run posts no snapshots, so blend settles at 1.
+- **Textures.** Theme frames are SVG fragments (enemies in a 2-unit box, towers in a 32-unit box). At run start
+  they are wrapped in a standalone `<svg>`, `currentColor` and `var(--x)` are resolved to literals (an `<img>`
+  sees neither), decoded via `Image.decode()`, and turned into 128 px textures. A type with no frames draws a
+  tinted soft dot.
+- **Restraint.** No red hit flash; bars only when damaged or shielded; additive glows are small; the base-hit
+  shake moves only the WebGL layer, by at most 2.5 px, so aiming is unaffected.
+- **Fallback.** If `Application.init` fails (no WebGL) the run uses the SVG entity managers; the render loop
+  branches on `worldRenderer.ready`. The loop starts only after the WebGL init settles, so a run never switches
+  renderers mid-way.
+
+### SVG Entity Managers (fallback path)
+
+The SVG entity managers are the fallback path. All visual content — grid tiles, towers, enemies, projectiles,
+particles, and effects — can be rendered as SVG elements.
 
 - **Vue (Declarative):** Manages structural changes (map loading, building/selling towers, opening shops). Mounts the root SVG and static layers via `v-html` for the grid.
 - **GameEngine (Logic, in Web Worker):** Orchestrates all game logic (enemy movement, tower targeting, projectile updates, wave management). Constructor takes plain `PersistState` + `ThemeBundle` + `HostBindings` + `mapIndex` (plus optional `randomMapParams` and `particleSpawner`) — no Pinia, no canvas reference. `loadMap(mapIndex)` loads catalog maps; `loadRandomMap(...)` and `loadProgressiveMap(config)` load custom runs (`customRandomMapIndex` / `customProgressiveMapIndex`). `GameRunState` is created internally in `_initMap`, not passed in. `handleClick()` accepts world coordinates; `setHover` was removed (hover is main-thread-only UI state). The engine runs inside the Web Worker (`src/sim/WorkerEntry.ts`), not on the main thread.
@@ -228,9 +283,9 @@ The SVG structure is:
 
 `ConfirmDialog.vue` is mounted globally in `App.vue` and uses `<Teleport to="body">` to render above all layers. Driven by `uiStore.confirmDialog` state.
 
-### Simulation Spine (Worker / Snapshot / Command)
+### Simulation Worker, Snapshots, and Commands
 
-The simulation runs in a Web Worker; the main thread renders and produces intent. They communicate only through a **snapshot + command stream** (the "spine"), as detailed in `plans/ArchitecturePlan.md` §3.
+The simulation runs in a Web Worker; the main thread renders and produces intent. They communicate only through a **snapshot + command stream**, as detailed in `plans/ArchitecturePlan.md` §3.
 
 - **Worker owns the engine.** `src/sim/WorkerEntry.ts` constructs `GameEngine` (with plain `GameRunState` + `PersistState` + `HostBindings` + `ThemeBundle`, not Pinia), runs a `setTimeout` fixed-timestep loop, drains a command queue at the start of each tick, and posts a `SimulationSnapshot` every tick. `requestAnimationFrame` is unavailable in a worker, so a `setTimeout`-driven loop is used instead.
 - **Commands in (`src/sim/Command.ts`).** All intent is a typed `Command`: `input:*` (e.g. `input:click`), `action:*` (pause, cycle speed, upgrade, sell, select tower/build type, targeting, …), `lifecycle:*` (`init`/`dispose`), and future `llm:*`. The main thread dispatches via `commandBus.dispatchCommand` → `WorkerCommandDispatcher`, which forwards through `postMessage`. Hover and camera are main-thread-only and never become commands.
@@ -425,14 +480,14 @@ cache supplied by the relay, not the whole thing.
 
 ### Physics + Navmesh (Rapier2d + Recast/DetourCrowd)
 
-Full-physics motion: DetourCrowd owns path follow + local avoidance; Rapier owns hard collision, impulses/forces, projectile bodies, and contact events. See `plans/FullPhysics.md`.
+Full-physics motion: DetourCrowd owns path follow + local avoidance; Rapier owns hard collision, impulses/forces, aura sensors, and enemy↔base/tower contact events. Projectiles are not Rapier bodies: `ProjectileManager.postPhysics` sweeps each shot's step segment against enemies in plain JS. See `plans/FullPhysics.md`.
 
 **Tick order:** `preStep` → `crowd.update` → `forceFieldSystem.apply` → `projectile.prePhysics` → `physics.step(EventQueue)` → contact drain → `postStep` → `projectile.postPhysics`.
 
 **Rapier (`PhysicsWorld`):**
 - Static: base cuboid, tower cuboids (tagged), corridor walls with convex-corner chamfers.
 - Dynamic enemy circles (mass by type, CCD for fast runners); enemy–enemy collisions off (Crowd avoidance).
-- Traveling projectiles as kinematic velocity bodies; beams stay query/`castShape`.
+- Projectiles are swept in JS (`castShapePierce` over enemy circles), not simulated bodies.
 - Impulse knockback + ballistic window; `ForceFieldSystem` continuous push/pull seam (no push towers yet).
 - Contact events for enemy↔base / enemy↔tower / projectile↔enemy.
 
@@ -616,6 +671,142 @@ only removes its popstate listener and the router guard disposes the worker with
 ### Router Navigation Guards
 
 `router.beforeEach` disposes the game engine and saves progress when leaving `/game`. Auto-redirects to `/game-over` or `/victory` when the game state transitions.
+
+### Damage Model: Shields, Armor, Execute
+
+`Enemy.takeDamage(amount, modifiers)` takes `DamageModifiers` (`src/sim/enemies/damage.ts`):
+
+1. **Shield.** It absorbs first unless `shieldPiercing`. `shieldBreaker` multiplies damage *to the shield*, and
+   the remainder passes through at face value.
+2. **Armor.** Flat armor comes off every hit, scaled by `enemies.levelArmorMult`. It is floored at
+   `armorMinDamageFraction` of the hit, and `armorPierce` (0–1) ignores that fraction of it.
+3. **Resist and marks.** Percentage `resist` (boss only) and mark-target multipliers apply last.
+
+A projectile carries the three fields itself and is passed as the modifiers, so the hot path allocates nothing.
+Shatterpoint writes a reused scratch record. There are three shared constants:
+
+| Constant | Used by | Effect |
+|---|---|---|
+| `plainHit` | Default for most hits | Takes shield, then armor |
+| `armorIgnoringHit` | Electric fence, thorn reflect, Last Stand | Small frequent packets that flat armor would erase; still hits the shield |
+| `trueDamage` | Burn, executes | Past shield and armor; still resisted |
+
+Two more rules:
+
+- **Execute.** Marksman (variant tiers) and True Shot (an addon that adds to the threshold) execute a non-boss left
+  at or below `executeThreshold` of max HP after the hit. This replaced the flat instant-kill rolls, which ignored
+  every HP curve.
+- **Leaks.** Enemy damage to the *base* is `attackDamage × difficulty` (`baseAttackDamage`). It does not scale
+  with level, wave, or region, so base health counts leaks. Damage to towers keeps the full scaling.
+
+### Economy, Curve, and Regions
+
+The numbers and the reasons for them live in `plans/BalanceNotes.md`. The mechanisms:
+
+- **Wave clear gold.** `economy.waveClearGold` is paid on a full clear, not on expiry.
+- **Build surcharge.** Each owned non-wall tower adds `buildCostEscalation.goldPerTower` to the next build.
+  - The price comes from one shared function, `towerEconomy.buildCost(type, sellActive, surcharge)`.
+  - `meta.buildSurcharge` ships it to `gameStore.buildSurcharge`, so the shop and preview quote what the
+    worker charges.
+- **Late HP.** `lateHpMult = 1 + lateWaveHpGrowth × max(0, wave − lateWaveStartWave)`.
+- **Region ramp.** A later region's HP factor ramps in over `regionRampWaves`.
+- **Region bounty.** Bounty grows by `effectiveRegion ^ regionBountyExponent`.
+- **Composition.** Wave composition draws from a per-wave stream, `waveCompositionSeed(mapSeed, wave)`, so a
+  wave's contents never depend on what was generated before it. Spawn-mouth picks use a second stream.
+
+### Next-Wave Preview and Calling Early
+
+**Preview.**
+
+- `WaveManager.upcomingWave()` generates the next wave once and keeps it until it starts; `startNextWave`
+  consumes it.
+- `GameEngine.refreshNextWavePreview` builds `{ wave, composition, bossAbilities }` when the next wave number
+  changes, and ships it as `meta.nextWavePreview`.
+- `NextWaveStrip.vue` shows counts and trait glyphs derived from the enemy pack: ⛨ armored, ◈ shielded,
+  ✈ flying, ✚ heals, ⁂ spawns, » fast.
+
+**Calling early.**
+
+- `earlyCallGold()` is null during holds, the picker, the victory wave, or while the wave is still emitting.
+  Between waves it is 0 (a countdown skip).
+- Otherwise it pays `waveClearGold × earlyCallClearGoldMult × fraction of the wave timer left`.
+- `action:callNextWave` (key `g` or the HUD button) pays that and runs `WaveManager.advanceWithoutClear`, the same
+  path as timer expiry.
+
+### Last Stand
+
+`action:lastStand` (key `q`, or the HUD ⚡ button) runs `GameEngine.triggerLastStand`:
+
+- every enemy within the base's reach takes a level-scaled share of its max HP (`armorIgnoringHit`);
+- bosses take `bossFactor` of that share;
+- every hit enemy is stunned and knocked back.
+
+Tuning is in `towers.json` under `baseDefense.lastStand`. The snapshot carries `lastStandCooldown` and
+`lastStandFiredAt`; the store mirrors whole seconds, and the WebGL layer draws the ring when `lastStandFiredAt`
+changes.
+
+### Keystone Run Cards
+
+There are five keystones: `shatterpoint`, `staticChill`, `spotters`, `ramparts`, `bountyHunter`. They live in
+`runBonuses.ts` and are stored as `RunBonuses.keystones` flags.
+
+- **Where they appear.** They are not in the ordinary pool. `offerWithKeystone` (seeded by map seed and package
+  id) replaces the last card of a boss drop on its first open, from `keystoneFirstWave` onward, at
+  `keystoneOfferChance`.
+- **How effects read the flags.**
+  - `refreshAllTowerBonuses` hands the live record to `ProjectileManager.setKeystones`, which covers
+    Shatterpoint, Static Chill, and Spotters.
+  - It also sets `Tower.keystoneRamparts`, which is part of the stats cache key.
+  - `onEnemyKill` reads `bountyHunter`.
+
+### Run Checkpoints (Save and Resume)
+
+**Capture.**
+
+- `GameEngine.onWaveCleared` calls `host.saveCheckpoint(captureCheckpoint())`.
+- The checkpoint is a `RunCheckpoint` (`src/sim/runCheckpoint.ts`): towers with their paid level costs, base
+  level costs, gold, health, run bonuses, sites (with `nextSiteId`), and milestone and boss counters.
+- `endGame` sends `null`.
+- The worker posts `{ type: "checkpoint" }`, and the main thread keeps one checkpoint in `localStorage`
+  (`ghigs_checkpoint_1`, via `runCheckpointStorage.ts`).
+- Progressive boards return null for now: their layout replays from a stamp log and offer stream the checkpoint
+  does not carry.
+
+**Resume.**
+
+- Continue on the main menu runs `resumeCheckpointRun`. It sets the world and difficulty, generates the map, and
+  parks the checkpoint in `gameStore.pendingCheckpoint`.
+- `SvgGameRoot` adds it to the worker `init` message, and the worker calls `restoreCheckpoint` after loading the
+  map.
+- Purchases replay at their paid price. A level the current unlocks no longer allow comes back as gold.
+
+### Headless Balance Harness
+
+`tests/balance/harness.ts` runs a real `GameEngine` through `applyCommand` at the 8× step and records metrics per
+wave: gold earned and spent by category, enemy HP spawned, paper DPS for towers and base, base damage taken.
+
+The bots are in `tests/balance/greedyBot.ts`:
+
+- **`greedy`** buys the best expected damage per gold, armor-aware against the coming boss, weighted by corridor
+  coverage, with a base-level floor.
+- **`greedyNoBase`** is the same without base purchases.
+- **`only-<type>`** builds a single tower type.
+
+The fixed-priority strategies are in `strategyBot.ts`.
+
+- **`npm run balance`** runs one matrix chosen with `BALANCE_BOTS`, `BALANCE_MAPS`, `BALANCE_PROFILES`
+  (`fresh` | `mid` | `full` unlocks), `BALANCE_MAX_WAVE`, and `BALANCE_DIFFICULTY_TICK`.
+- **`npm run balance:sweep "<profiles>" "<maps>"`** runs one process per shard in parallel.
+- **Output.** Results go to `tmp/balance/`.
+- **Determinism.** `tests/unit/sim/balance-determinism.test.ts`, in the default suite, replays one run twice
+  and requires identical metrics.
+
+### Sim Boundary
+
+`scripts/check-sim-boundary.sh` rejects value imports into `src/sim` from `@/stores`, `@/components`,
+`@/router`, `@/sound`, and `@/render`. Type-only imports are erased at build and stay allowed. Constants the worker
+needs (`GRID_TILE_SIZE`, `DEFAULT_THEME_ID`) live in `src/content`, which keeps the theme loader, and every theme
+JSON chunk, out of the worker bundle.
 
 ## Source & Configuration Files
 
@@ -820,7 +1011,7 @@ Multipliers compound multiplicatively, like every other effect in the game. The 
 | `src/render/text/types.ts` | `TextRenderScale` (separate x/y world→canvas scales) and `TextThemeAccess` interfaces |
 | `src/components/TextGameRoot.vue` | Second passive renderer: renders a `<pre>` static base grid + a `<canvas>` overlay, driven by its own rAF loop reading `getLatestSnapshot()`; no worker, no `snapshotAck`, no input |
 | `src/components/MinimapPanel.vue` | Movable hovering panel (drag from `usePanelDrag`, uses `gameStore.minimapPanelPos`) hosting `TextGameRoot`; toggled by `uiStore.showMinimap` |
-| `src/components/SvgGameRoot.vue` | Single SVG root: creates the simulation Web Worker, owns `SnapshotStore` (render loop reads snapshots) and `WorkerCommandDispatcher` (click/key intents → commands); rAF render loop does imperative DOM writes; the SVG viewBox is the camera (wheel zoom, right-drag / Alt+left-drag / inert-point left-drag pan); CTM-based mouse→world coordinate conversion; passes theme bundle to worker at `lifecycle:init` and to `useSvgStaticContent`; initializes SpawnManager; owns map-site hover (`siteHoverAt` on the pointer, `.site-hover` tooltip div, suppressed while the picker or a pan is active; in build mode the tooltip also follows the highlighted build tile via `siteHoverAtTile` for all three site kinds, anchored at the tile center, re-resolved on tile, build-selection, and site-list changes). On each new snapshot it hands `snapshot.meta.simSeconds` and `snapshot.enemies` to `EffectManager.syncVisualEffectsFromSnapshot` so delayed lightning/stun effects are aged and stun marks tracked live |
+| `src/components/SvgGameRoot.vue` | Game root with three stacked layers (ground SVG, PixiJS world canvas from `PixiWorldRenderer`, overlay SVG that takes input; the SVG entity managers draw the world only on the fallback path): creates the simulation Web Worker, owns `SnapshotStore` (render loop reads snapshots) and `WorkerCommandDispatcher` (click/key intents → commands); rAF render loop does imperative DOM writes; the SVG viewBox is the camera (wheel zoom, right-drag / Alt+left-drag / inert-point left-drag pan); CTM-based mouse→world coordinate conversion; passes theme bundle to worker at `lifecycle:init` and to `useSvgStaticContent`; initializes SpawnManager; owns map-site hover (`siteHoverAt` on the pointer, `.site-hover` tooltip div, suppressed while the picker or a pan is active; in build mode the tooltip also follows the highlighted build tile via `siteHoverAtTile` for all three site kinds, anchored at the tile center, re-resolved on tile, build-selection, and site-list changes). On each new snapshot it hands `snapshot.meta.simSeconds` and `snapshot.enemies` to `EffectManager.syncVisualEffectsFromSnapshot` so delayed lightning/stun effects are aged and stun marks tracked live |
 
 ### Audio
 
