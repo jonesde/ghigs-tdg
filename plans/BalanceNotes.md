@@ -1,9 +1,9 @@
 # Balance Notes
 
-Readings from the headless harness (`npm run balance`, `npm run balance:sweep`). The harness drives a real
-`GameEngine` through `applyCommand`, so a bot can only do what a player can do. Its bots are a floor on player
-skill. They place on the best-coverage terrain tile and buy the best expected-damage-per-gold option. They do not
-maze, aim railguns, or plan around buildings.
+Readings from the headless balance runner (`tests/balance/balanceRunner.ts`, `npm run balance`,
+`npm run balance:sweep`). It drives a real `GameEngine` through `applyCommand`, so a bot can only do what a player
+can do. Its bots are a floor on player skill. They place on the best-coverage terrain tile and buy the best
+expected-damage-per-gold option. They do not maze, aim railguns, or plan around buildings.
 
 ## Targets (region 0, difficulty 0, greedy bot)
 

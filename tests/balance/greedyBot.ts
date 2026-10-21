@@ -7,7 +7,7 @@ import type { GameEngine } from "@/sim/GameEngine.js";
 import type { Tower } from "@/sim/towers/Tower.js";
 import { applyUpgradeCostReduction, buildCost } from "@/sim/towers/towerEconomy.js";
 import { enemyLevelForWave } from "@/sim/waves/waveComposition.js";
-import { type BalanceBot, type BotContext, baseSelectionId } from "./harness";
+import { type BalanceBot, type BotContext, baseSelectionId } from "./balanceRunner";
 
 // A stand-in for a competent player: every decision buys the single option with the
 // most expected damage per gold, where expected damage is paper DPS times the number

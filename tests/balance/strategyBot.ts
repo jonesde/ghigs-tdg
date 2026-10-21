@@ -3,7 +3,7 @@ import { getGameContent } from "@/content/gameContent.js";
 import type { TowerId } from "@/content/towerIds.js";
 import type { GameEngine } from "@/sim/GameEngine.js";
 import { applyUpgradeCostReduction, buildCost as towerBuildCost } from "@/sim/towers/towerEconomy.js";
-import { type BalanceBot, type BotContext, baseSelectionId, type SpendCategory } from "./harness";
+import { type BalanceBot, type BotContext, baseSelectionId, type SpendCategory } from "./balanceRunner";
 
 export interface StrategyConfig {
   name: string;

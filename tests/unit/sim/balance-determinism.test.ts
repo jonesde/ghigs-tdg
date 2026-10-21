@@ -1,7 +1,7 @@
 /** @vitest-environment node */
 import { describe, expect, it } from "vitest";
+import { runBalance } from "../../balance/balanceRunner";
 import { createGreedyBot } from "../../balance/greedyBot";
-import { runBalance } from "../../balance/harness";
 
 function greedyRun() {
   const bot = createGreedyBot({

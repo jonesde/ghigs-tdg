@@ -11,7 +11,7 @@ Try it here on GitHub Pages, built with GitHub actions: <https://jonesde.github.
 
 **AI Usage**
 
-This application is primarily AI generated with lazy human auditing (no full human audit; human audit as needed). Initial one-shot was done by GLM 5.2, a no-build HTML/CSS/JS app with all canvas rendering. Most work since then was done by local models (Qwen 3.6 27B, Ornith 1.0 35B, and others noted in commit messages), including the refactorings to use VueJS and compiled TypeScript. The `overhaul` branch (combat model, economy and curve retune with a headless balance harness, WebGL renderer, save/resume, keystones, Last Stand) was done by Claude Opus 5.5. See the old_plans directory for some of the more significant changes along the way.
+This application is primarily AI generated with lazy human auditing (no full human audit; human audit as needed). Initial one-shot was done by GLM 5.2, a no-build HTML/CSS/JS app with all canvas rendering. Most work since then was done by local models (Qwen 3.6 27B, Ornith 1.0 35B, and others noted in commit messages), including the refactorings to use VueJS and compiled TypeScript. The `overhaul` branch (combat model, economy and curve retune with a headless balance runner, WebGL renderer, save/resume, keystones, Last Stand) was done by Claude Opus 5.5. See the old_plans directory for some of the more significant changes along the way.
 
 ## Overview
 
@@ -146,7 +146,7 @@ npx vitest run
 
 Runs all tests with Vitest (jsdom environment).
 
-### Balance Harness
+### Balance Runs
 
 ```bash
 # Headless runs of real games with scripted/greedy bots; results in tmp/balance/

@@ -2,8 +2,8 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { it } from "vitest";
+import { type BalanceRunResult, runBalance, type UnlockProfile } from "./balanceRunner";
 import { greedyBots } from "./greedyBot";
-import { type BalanceRunResult, runBalance, type UnlockProfile } from "./harness";
 import { standardBots } from "./strategyBot";
 
 // Matrix selection comes from the environment so one config serves quick checks
