@@ -417,6 +417,11 @@ export interface TowerStatsSnapshot {
   splash: number;
   chain: number;
   groundOnly: boolean;
+  // Combat-model fields the panel explains; optional so hand-built test snapshots can omit them.
+  armorPierce?: number;
+  shieldBreaker?: number;
+  shieldPiercing?: boolean;
+  executeThreshold?: number;
 }
 
 export interface TowerSnapshot {

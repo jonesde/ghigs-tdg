@@ -77,6 +77,7 @@ interface EnemyHelpRow {
   moveSpeed: number;
   size: number;
   shield: number;
+  armor: number;
   bounty: number;
   notes: string;
 }
@@ -100,12 +101,14 @@ const enemyRows = computed<EnemyHelpRow[]>(() => {
       moveSpeed: meta.speed,
       size: meta.radius,
       shield: waveStats.shield,
+      armor: waveStats.armor,
       bounty: waveStats.bounty,
       notes: enemyNotes(type, meta),
     };
   });
 });
 
+const armorFloorPercent = Math.round(getGameContent().enemies.armorMinDamageFraction * 100);
 const contextLevel = computed(() => enemyLevelForWave(wave.value, mapLevel.value));
 const contextUnitCount = computed(() => waveUnitCount(wave.value));
 const contextBossCount = computed(() => waveBossCount(wave.value, bossCadence.value));
@@ -163,6 +166,7 @@ const damageFormula = `Damage = base × (${formatEnemyLevelMult(getGameContent()
             <th>Move</th>
             <th>Size</th>
             <th>Shield</th>
+            <th>Armor</th>
             <th>Bounty</th>
             <th class="abilities-col">Notes</th>
           </tr>
@@ -183,6 +187,7 @@ const damageFormula = `Damage = base × (${formatEnemyLevelMult(getGameContent()
             <td class="num">{{ formatStat(row.moveSpeed) }}</td>
             <td class="num">{{ formatStat(row.size, 2) }}</td>
             <td class="num">{{ row.shield > 0 ? Math.round(row.shield) : "—" }}</td>
+            <td class="num">{{ row.armor > 0 ? formatStat(row.armor) : "—" }}</td>
             <td class="num">{{ row.bounty }}</td>
             <td class="abilities-col">{{ row.notes }}</td>
           </tr>
@@ -191,7 +196,7 @@ const damageFormula = `Damage = base × (${formatEnemyLevelMult(getGameContent()
     </div>
 
     <p class="help-footnote">
-      {{ hpFormula }}. {{ damageFormula }}. Shield is flat and grows only with enemy level. Move is tiles per
+      {{ hpFormula }}. {{ damageFormula }}. Shield scales with health and absorbs damage first. Armor comes off every hit (down to {{ armorFloorPercent }}% of the hit) and grows with enemy level. Move is tiles per
       second, size is body diameter in tiles, and bounty is the gold dropped. Enemies attack towers and the base
       only while blocked, so Atk/s is their siege rate.
     </p>

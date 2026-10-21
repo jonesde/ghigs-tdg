@@ -191,6 +191,10 @@ function handleFixedAim(dir: string | null) {
     <div class="stat-row"><span>Fire Rate</span><span>{{ tower.stats.fireRate < 1 ? (1 / tower.stats.fireRate).toFixed(2) + ' s/shot' : tower.stats.fireRate.toFixed(2) + '/s' }}</span></div>
     <div v-if="tower.stats.splash" class="stat-row"><span>Splash</span><span>{{ tower.stats.splash.toFixed(1) }}</span></div>
     <div v-if="tower.stats.chain" class="stat-row"><span>Chain</span><span>{{ tower.stats.chain }}</span></div>
+    <div v-if="tower.stats.armorPierce" class="stat-row"><span>Armor Pierce</span><span>{{ Math.round(tower.stats.armorPierce * 100) }}%</span></div>
+    <div v-if="(tower.stats.shieldBreaker ?? 1) > 1" class="stat-row"><span>Vs Shields</span><span>×{{ tower.stats.shieldBreaker }}</span></div>
+    <div v-if="tower.stats.shieldPiercing" class="stat-row"><span>Shields</span><span>Ignored</span></div>
+    <div v-if="tower.stats.executeThreshold" class="stat-row"><span>Executes</span><span>&lt; {{ Math.round(tower.stats.executeThreshold * 100) }}% hp</span></div>
     <div class="stat-row"><span>Total Damage</span><span>{{ damageStats?.total?.toLocaleString() ?? 0 }}</span></div>
     <div class="stat-row"><span>Wave Damage</span><span>{{ damageStats?.wave?.toLocaleString() ?? 0 }}</span></div>
     <div class="stat-row"><span>Previous Wave</span><span>{{ damageStats?.previousWave?.toLocaleString() ?? 0 }}</span></div>

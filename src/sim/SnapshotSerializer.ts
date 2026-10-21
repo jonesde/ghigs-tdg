@@ -421,6 +421,10 @@ function snapshotTower(t: Tower, persistState: PersistState, isSelected: boolean
       splash: t.stats.splash,
       chain: t.stats.chain,
       groundOnly: t.stats.groundOnly,
+      armorPierce: t.stats.armorPierce,
+      shieldBreaker: t.stats.shieldBreaker,
+      shieldPiercing: t.stats.shieldPiercing,
+      executeThreshold: t.stats.executeThreshold,
     },
   };
 }
