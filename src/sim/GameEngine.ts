@@ -344,6 +344,11 @@ export class GameEngine {
     // includes the authoritative paths (the main thread needs them to draw the
     // initial highlights, and to notice reroutes on the first build/sell).
     this.lastPostedPathVersion = -1;
+    // The new grid counts pathVersion from 0 again, so an earlier map's value could match it
+    // and skip the first collider and navmesh rebuild. Tower ids restart too, so an unused
+    // sell confirm would authorize selling a different tower.
+    this.lastPathVersion = -1;
+    this.sellConfirmGrants.clear();
     this.lastPostedWaveGraphGeneration = 0;
     this.gridLayoutEnabled = true;
     this.runId += 1;
