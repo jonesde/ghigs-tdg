@@ -50,6 +50,7 @@ describe("normalizeEndpointUrl", () => {
     }
     for (const localHost of [
       "127.0.0.1:11434",
+      "0.0.0.0:11434",
       "192.168.1.20:8080",
       "10.0.0.5",
       "172.16.0.9:1234",
@@ -103,6 +104,14 @@ describe("buildChatCompletionsUrl", () => {
 });
 
 describe("createApiClient.complete", () => {
+  it.each(["", " ", "/"])("sends nothing for the empty endpoint %j", async (endpointUrl) => {
+    const fetchFn = vi.fn();
+    const client = createApiClient(fetchFn as unknown as typeof fetch);
+    const result = await client.complete("system", [], makeConfig({ endpointUrl, token: "secret" }));
+    expect(result).toEqual({ error: expect.stringContaining("no endpoint") });
+    expect(fetchFn).not.toHaveBeenCalled();
+    expect(client.getBackoffMs()).toBeGreaterThan(0);
+  });
   afterEach(() => vi.useRealTimers());
 
   it("returns content + prompt tokens on success", async () => {

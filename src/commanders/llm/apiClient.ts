@@ -27,6 +27,7 @@ const privateHostPatterns = [
   /\.local$/,
   /^[^.:]+$/,
   /^(127|10)(\.\d+){3}$/,
+  /^0\.0\.0\.0$/,
   /^(192\.168|169\.254|172\.(1[6-9]|2\d|3[01]))(\.\d+){2}$/,
   /^\[::1\]$/,
   /^\[f[cd]/,
@@ -48,6 +49,7 @@ function withDefaultScheme(address: string): string {
 
 export function normalizeEndpointUrl(raw: string): string {
   const typed = raw.trim().replace(/\/+$/, "");
+  if (!typed) return "";
   const stripped = withDefaultScheme(typed);
   if (/\/(chat\/completions|v1)$/i.test(stripped)) return stripped;
   if (stripped !== typed) return `${stripped}/v1`;
@@ -128,6 +130,11 @@ export function createApiClient(fetchFn: typeof fetch = globalThis.fetch): ApiCl
       lastAttemptTimeMs = Date.now();
 
       const baseUrl = normalizeEndpointUrl(config.endpointUrl);
+      if (!baseUrl) {
+        // A commander repaired from a damaged save can lack one. The key must not go anywhere else.
+        escalateBackoff();
+        return { error: "no endpoint address is set for this commander" };
+      }
       const url = buildChatCompletionsUrl(baseUrl);
       const reasoningEnabled = config.reasoningEnabled === true;
       const fallbackTemperature = reasoningEnabled

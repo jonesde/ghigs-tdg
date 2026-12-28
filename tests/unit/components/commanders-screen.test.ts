@@ -325,7 +325,11 @@ describe("CommandersScreen", () => {
       .findAll("button")
       .find((button) => button.text().includes("New LLM Commander"))!
       .trigger("click");
-    const testButton = [...document.body.querySelectorAll("button")].find((button) => button.textContent === "Test");
+    const dialog = [...document.body.querySelectorAll(".form-dialog")].at(-1)!;
+    const endpointInput = dialog.querySelectorAll("input.form-input")[1] as HTMLInputElement;
+    endpointInput.value = "localhost:1234";
+    endpointInput.dispatchEvent(new Event("input", { bubbles: true }));
+    const testButton = [...dialog.querySelectorAll("button")].find((button) => button.textContent === "Test");
     testButton?.click();
     await vi.waitUntil(() => document.body.textContent?.includes("Endpoint accepted a request."));
     expect(persistStore.llmCommanders).toHaveLength(0);
