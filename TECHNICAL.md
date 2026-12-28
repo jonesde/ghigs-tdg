@@ -174,7 +174,8 @@ tests/
   unit/, integration/       Vitest suites (unit/sim for engine-level tests)
   helpers/                  MockHostBindings, test theme bundle, mock grid and managers
   balance/                  headless balance runner and bots (opt-in, not in npm test)
-plans/                      ArchitecturePlan.md, BalanceNotes.md, SnapshotDelta.md; old_plans/ is history
+plans/                      UpgradesDec.md (open recommendations), ArchitecturePlan.md, BalanceNotes.md, SnapshotDelta.md;
+                            old_plans/ is history
 ```
 
 ## Simulation
@@ -355,7 +356,8 @@ checkpoint field goes in both. A checkpoint that does not validate, whose map no
 board is not the one the map has now, is dropped with a notice; one whose world fails to load is kept.
 
 A run starts only in its own world: `loadSelectedWorld` (`composables/selectedWorld.ts`) goes before any code that
-generates a map to play, and tells the player when the world's theme does not load.
+generates a map to play, and tells the player when the world's theme does not load. `replayRun.ts` and `resumeRun.ts`
+load the world of their run instead, and compare it with `activeTheme`.
 
 Continue on the main menu (`composables/resumeRun.ts`) restores the world and difficulty, starts the map as a fresh
 run would, and passes the checkpoint in the worker `init` message. `restoreCheckpoint` replays the progressive
