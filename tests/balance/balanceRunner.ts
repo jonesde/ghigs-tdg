@@ -70,6 +70,8 @@ export interface BalanceRunOptions {
   maxWave?: number;
   decisionIntervalSeconds?: number;
   timeScale?: number;
+  // 0 plays the map's own waves. Any other number draws other waves of the same size and level.
+  waveSeedOffset?: number;
   // A campaign passes its own persist state so gems and unlocks carry between runs;
   // the unlock profile is then ignored.
   persist?: PersistState;
@@ -136,6 +138,11 @@ export function runBalance(options: BalanceRunOptions): BalanceRunResult {
   persist.difficulty.multiplierTick = options.difficultyTick ?? 0;
   const engine = new GameEngine(persist, createTestThemeBundle(), new MockHostBindings(), options.mapIndex);
   engine.loadMap(options.mapIndex);
+  if (options.waveSeedOffset) {
+    engine.waveManager.compositionSeed += options.waveSeedOffset;
+    // Loading the map drew wave 1 for the preview already.
+    engine.waveManager.upcoming = null;
+  }
 
   const maxWave = options.maxWave ?? getGameContent().economy.victoryWave;
   const stepSeconds = stepSecondsForTimeScale(options.timeScale ?? 8);

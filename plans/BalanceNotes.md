@@ -6,7 +6,8 @@ best-coverage terrain tile and buy the best expected-damage-per-gold option. The
 around buildings, and the greedy bot underrates snipers against armored bosses.
 
 - `npm run balance` runs one matrix (`BALANCE_BOTS`, `BALANCE_MAPS`, `BALANCE_PROFILES`, `BALANCE_VARIANTS`,
-  `BALANCE_LOCK_ADDONS`, `BALANCE_MAX_WAVE`, `BALANCE_DIFFICULTY_TICK`).
+  `BALANCE_LOCK_ADDONS`, `BALANCE_MAX_WAVE`, `BALANCE_DIFFICULTY_TICK`). `BALANCE_SEEDS=8` plays each cell with eight
+  sets of waves (the first is the map's own) and adds a row with the mean, median, lowest, and highest wave reached.
 - `npm run balance:sweep "<profiles>" "<maps>"` shards the matrix across processes.
 - `npm run balance:campaign` plays the first region as a new player meets it: map 1 with nothing unlocked, each map
   once in order (replayed until it reaches the wave-15 milestone, up to four tries), and the gems from each run spent

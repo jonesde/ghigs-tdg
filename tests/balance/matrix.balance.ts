@@ -15,6 +15,28 @@ function listFromEnv(name: string, fallback: string): string[] {
     .filter((entry) => entry.length > 0);
 }
 
+function median(sorted: number[]): number {
+  const middle = sorted.length >> 1;
+  return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
+}
+
+function cellRow(results: BalanceRunResult[]): string {
+  const waves = results.map((result) => result.finalWave).sort((left, right) => left - right);
+  const mean = waves.reduce((sum, wave) => sum + wave, 0) / waves.length;
+  const { bot, mapIndex, profile } = results[0];
+  return [
+    bot.padEnd(18),
+    `map ${String(mapIndex).padStart(2)}`,
+    profile.padEnd(5),
+    `seeds ${results.length}`,
+    `mean ${mean.toFixed(1)}`,
+    `median ${median(waves)}`,
+    `min ${waves[0]}`,
+    `max ${waves[waves.length - 1]}`,
+    `wins ${results.filter((result) => result.victory).length}`,
+  ].join("  ");
+}
+
 function summaryRow(result: BalanceRunResult): string {
   const lastWave = result.waves[result.waves.length - 1];
   const totals = result.waves.reduce(
@@ -49,6 +71,8 @@ it("runs the balance matrix", () => {
   const profiles = listFromEnv("BALANCE_PROFILES", "mid") as UnlockProfile[];
   const maxWave = Number(process.env.BALANCE_MAX_WAVE ?? 100);
   const difficultyTick = Number(process.env.BALANCE_DIFFICULTY_TICK ?? 0);
+  // BALANCE_SEEDS=8 plays each cell with 8 different sets of waves; the first is the map's own.
+  const seedCount = Math.max(1, Number(process.env.BALANCE_SEEDS ?? 1));
   // BALANCE_VARIANTS=basic:A,ice:A overrides the specialization the greedy bots take.
   const variants = { ...defaultVariants };
   for (const entry of listFromEnv("BALANCE_VARIANTS", "")) {
@@ -63,16 +87,21 @@ it("runs the balance matrix", () => {
   for (const profile of profiles) {
     for (const mapIndex of mapIndexes) {
       for (const botName of botNames) {
-        const bot = [...standardBots(), ...greedyBots(variants)].find((candidate) => candidate.name === botName);
-        if (!bot) throw new Error(`unknown bot ${botName}`);
-        const result = runBalance({ bot, mapIndex, profile, maxWave, difficultyTick });
-        writeFileSync(
-          resolve(outputDir, `${botName}${variantTag}-map${mapIndex}-${profile}-d${difficultyTick}.json`),
-          JSON.stringify(result, null, 1),
-        );
-        const row = summaryRow(result);
-        rows.push(row);
-        console.log(row);
+        const results: BalanceRunResult[] = [];
+        for (let waveSeedOffset = 0; waveSeedOffset < seedCount; waveSeedOffset++) {
+          const bot = [...standardBots(), ...greedyBots(variants)].find((candidate) => candidate.name === botName);
+          if (!bot) throw new Error(`unknown bot ${botName}`);
+          const result = runBalance({ bot, mapIndex, profile, maxWave, difficultyTick, waveSeedOffset });
+          results.push(result);
+          const seedTag = waveSeedOffset > 0 ? `-s${waveSeedOffset}` : "";
+          writeFileSync(
+            resolve(outputDir, `${botName}${variantTag}-map${mapIndex}-${profile}-d${difficultyTick}${seedTag}.json`),
+            JSON.stringify(result, null, 1),
+          );
+          rows.push(summaryRow(result));
+        }
+        if (seedCount > 1) rows.push(cellRow(results));
+        console.log(rows.slice(seedCount > 1 ? -seedCount - 1 : -1).join("\n"));
       }
     }
   }

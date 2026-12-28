@@ -157,6 +157,8 @@ Runs all tests with Vitest (jsdom environment).
 # Headless runs of real games with scripted/greedy bots; results in tmp/balance/
 npm run balance
 BALANCE_BOTS=greedy,only-sniper BALANCE_MAPS=0,12 BALANCE_PROFILES=mid,full npm run balance
+# Each cell with 8 different sets of waves, plus the mean, median, lowest, and highest wave reached
+BALANCE_SEEDS=8 BALANCE_BOTS=greedy BALANCE_MAPS=0 BALANCE_PROFILES=fresh npm run balance
 # Parallel sweep, one process per (unlock profile, map) shard
 npm run balance:sweep "fresh mid late full" "0 11"
 # The first region in order, spending each run's gems before the next map
