@@ -62,7 +62,9 @@ describe("Integration: real commander worker round-trip (stubby)", () => {
     mockHost = new MockHostBindings();
     engine = new GameEngine(persistState, createTestThemeBundle(), mockHost, 0);
     engine.loadMap(0);
-    engine.waveManager?.startNextWave();
+    engine.waveManager!.startNextWave();
+    // The engine reports the wave start; a direct startNextWave would leave the snapshot on wave 0.
+    engine.onWaveStart(engine.waveManager!.currentWave);
   }
 
   function postObservation(): Command[] {
