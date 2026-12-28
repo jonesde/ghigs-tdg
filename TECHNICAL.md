@@ -226,8 +226,9 @@ spawn weighting, and UI.
 - The late HP factor is `1 + lateWaveHpGrowth·p + lateWaveHpGrowthQuadratic·p²`, `p = wave − lateWaveStartWave`.
 - `gameplayEnemyCap` (100 live) and `maxPendingPerSpawn` (`enemyCaps.ts`) bound the field; overflow waits in a
   per-spawn pending queue.
-- Stun and slow are budgeted per enemy: credited stun is capped per one-second window (bosses reduced first), and the
-  slow stack product is floored at `minSlowFactor`.
+- Stun and slow are budgeted per enemy: the stun time that hits add is capped per one-second window (bosses reduced
+  first; a stun that ends no later than the running one costs nothing), and the slow stack product is floored at
+  `minSlowFactor`.
 - A wave ends by full clear (`onWaveCleared`: clear gold, checkpoint, medals, maybe a placement hold) or by its timer
   (`onWaveExpired`: straight into the next wave). Both pay milestone and best-wave progress. The victory wave
   cannot expire until it has emitted every enemy, since no later wave would carry its queue.

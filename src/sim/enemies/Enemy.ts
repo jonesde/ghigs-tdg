@@ -548,13 +548,15 @@ export class Enemy {
       this.stunWindowStart = this._gameSeconds;
       this.stunWindowApplied = 0;
     }
-    const credited = Math.min(
-      duration,
-      Math.max(0, getGameContent().enemies.stunCapPerSecond - this.stunWindowApplied),
+    // Only the time past the stun already running counts against the cap, so towers that
+    // stun the same enemy together do not use up each other's share.
+    const addedSeconds = Math.min(
+      duration - this.stunTimer,
+      getGameContent().enemies.stunCapPerSecond - this.stunWindowApplied,
     );
-    if (credited <= 0) return;
-    this.stunWindowApplied += credited;
-    this.stunTimer = Math.max(this.stunTimer, credited);
+    if (addedSeconds <= 0) return;
+    this.stunWindowApplied += addedSeconds;
+    this.stunTimer += addedSeconds;
   }
 
   applyBurn(dps: number, duration: number, sourceTowerId?: string) {

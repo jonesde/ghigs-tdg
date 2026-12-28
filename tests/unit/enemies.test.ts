@@ -25,7 +25,7 @@ import { orderedPath } from "../helpers/navmesh-test-utils.js";
 const enemyTypes = getGameContent().enemies.types;
 const waveHpMult = getGameContent().enemies.waveHpMult;
 const waveDamageMult = getGameContent().enemies.waveDamageMult;
-const stunCapPerSecond = getGameContent().enemies.stunCapPerSecond;
+const { stunCapPerSecond, stunWindowSeconds } = getGameContent().enemies;
 const enemyWoundDamageReductionPct = getGameContent().economy.enemyWoundDamageReductionPct;
 const difficultyMultTick = getGameContent().economy.difficultyMultTick;
 
@@ -471,8 +471,49 @@ describe("Enemy", () => {
     it("discards stun past the cap inside one window", () => {
       const enemy = new Enemy("minion", 1, 0, grid, 1, 0);
       enemy.applyStun(0.5);
+      enemy.stunTimer = 0;
       enemy.applyStun(0.5);
-      expect(enemy.stunTimer).toBe(0.5);
+      expect(enemy.stunTimer).toBeCloseTo(stunCapPerSecond - 0.5, 8);
+      enemy.stunTimer = 0;
+      enemy.applyStun(0.5);
+      expect(enemy.stunTimer).toBe(0);
+    });
+
+    it("charges stuns that land together only for the time they add", () => {
+      const enemy = new Enemy("minion", 1, 0, grid, 1, 0);
+      for (let towerCount = 0; towerCount < 4; towerCount++) enemy.applyStun(0.2);
+      expect(enemy.stunTimer).toBeCloseTo(0.2, 8);
+      enemy.applyStun(0.4);
+      expect(enemy.stunTimer).toBeCloseTo(0.4, 8);
+      enemy.stunTimer = 0;
+      enemy.applyStun(1);
+      expect(enemy.stunTimer).toBeCloseTo(stunCapPerSecond - 0.4, 8);
+    });
+
+    it("never stuns longer than the cap out of each window, however many towers fire", () => {
+      const enemy = new Enemy("minion", 1, 0, grid, 1, 0);
+      const stepSeconds = 0.05;
+      const windowCount = 10;
+      let stunnedSeconds = 0;
+      for (let step = 0; step < (windowCount * stunWindowSeconds) / stepSeconds; step++) {
+        for (let towerCount = 0; towerCount < 3; towerCount++) enemy.applyStun(0.15);
+        if (enemy.stunTimer > 0) stunnedSeconds += Math.min(stepSeconds, enemy.stunTimer);
+        enemy.stunTimer = Math.max(0, enemy.stunTimer - stepSeconds);
+        enemy._gameSeconds += stepSeconds;
+      }
+      expect(stunnedSeconds / windowCount).toBeLessThanOrEqual(stunCapPerSecond + 1e-6);
+      expect(stunnedSeconds / windowCount).toBeGreaterThan(stunCapPerSecond * 0.8);
+    });
+
+    it("shortens a boss stun before charging it", () => {
+      const boss = new Enemy("boss", 1, 0, grid, 1, 0);
+      const { bossStunReduction } = getGameContent().enemies;
+      boss.applyStun(1);
+      boss.applyStun(1);
+      expect(boss.stunTimer).toBeCloseTo(bossStunReduction, 8);
+      boss.stunTimer = 0;
+      boss.applyStun(10);
+      expect(boss.stunTimer).toBeCloseTo(stunCapPerSecond - bossStunReduction, 8);
     });
 
     it("opens a fresh budget once the window elapses", () => {
