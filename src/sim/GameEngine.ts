@@ -108,6 +108,7 @@ import {
   describeBonus,
   freshRunBonuses,
   offerWithKeystone,
+  replaceOwnedKeystone,
   rollSpecialistType,
 } from "@/sim/runBonuses.js";
 import { type ProgressiveCheckpoint, type RunCheckpoint, runCheckpointVersion } from "@/sim/runCheckpoint.js";
@@ -2457,6 +2458,7 @@ export class GameEngine {
         );
       }
     }
+    site.offer = replaceOwnedKeystone(site.offer, this.runState.runBonuses.keystones, map.seed, id);
     const curated = curateBonusOffer(site.offer, { canApplySlow: this.canApplySlow() }, map.seed, id);
     if (curated !== site.offer) site.offer = curated;
     const wasPlaying = this.runState.state === GameState.PLAYING;

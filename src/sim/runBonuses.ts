@@ -47,6 +47,7 @@ const keystoneCards: Record<KeystoneId, { name: string; detail: string }> = {
 const keystoneFirstWave = 15;
 const keystoneOfferChance = 0.5;
 const keystoneRollTag = 0x4b57;
+const keystoneReplacementRollTag = 0x7e91;
 
 // The four cards that buff one tower type instead of every tower. The type is drawn
 // when the picker opens, weighted by how many towers of each type are built.
@@ -446,6 +447,12 @@ function keystoneSeed(mapSeed: number, packageId: number): number {
   return mixed >>> 0;
 }
 
+function keystoneReplacementSeed(mapSeed: number, packageId: number): number {
+  let mixed = Math.imul(mapSeed ^ keystoneReplacementRollTag, 0x9e3779b1);
+  mixed ^= Math.imul(packageId + 1, 0x85ebca6b);
+  return mixed >>> 0;
+}
+
 // On a boss drop's first open from keystoneFirstWave on, half the time the last card
 // becomes a keystone the run does not hold yet. Seeded by map and package, so a
 // dismiss and reopen shows the same cards.
@@ -463,4 +470,26 @@ export function offerWithKeystone(
   const keystone = available[Math.floor(rng() * available.length)];
   if (!keystone) return offer;
   return [offer[0], offer[1], keystone];
+}
+
+// A drop opened and dismissed keeps its keystone card, and the run can take the same
+// keystone from another drop before coming back. Holding it twice does nothing, so the
+// card becomes a keystone the run lacks, or an ordinary card once it holds them all.
+export function replaceOwnedKeystone(
+  offer: BonusOffer,
+  owned: RunBonuses["keystones"],
+  mapSeed: number,
+  packageId: number,
+): BonusOffer {
+  const isOwned = (bonusId: BonusId): boolean => isKeystoneId(bonusId) && owned[bonusId] === true;
+  if (!offer.some(isOwned)) return offer;
+  const rng = mulberry32(keystoneReplacementSeed(mapSeed, packageId));
+  const lacking: BonusId[] = keystoneIds.filter((keystone) => !owned[keystone]);
+  const ordinary = bonusIds.filter(
+    (bonusId) => !offer.includes(bonusId) && !isTypedBonusId(bonusId) && !isKeystoneId(bonusId),
+  );
+  const pool = lacking.length > 0 ? lacking : ordinary;
+  const replacement = pool[Math.floor(rng() * pool.length)]!;
+  const replaced = offer.map((bonusId) => (isOwned(bonusId) ? replacement : bonusId));
+  return [replaced[0]!, replaced[1]!, replaced[2]!];
 }

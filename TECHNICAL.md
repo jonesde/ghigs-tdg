@@ -114,7 +114,7 @@ enforces it. Each kind of draw has its own stream so adding draws in one place d
 | Wave composition | `waveCompositionSeed(mapSeed, wave)`, fresh per wave | Enemy types and counts; a wave never depends on earlier waves |
 | Spawn picks | `mapSeed ^ 0x5bd1e995` | Which spawn mouth emits each enemy |
 | Boss abilities | `rollBossAbilities(mapSeed, wave, …)` | One ability per boss, without replacement in a wave |
-| Bonus offers | `mapSeed + packageId` (three keyed streams) | Card offer, specialist type, Heavy Frost curation, keystone slot |
+| Bonus offers | `mapSeed + packageId` (one keyed stream per draw) | Card offer, specialist type, Heavy Frost curation, keystone slot, replacement of an owned keystone |
 | Progressive offers | `Mulberry32Stream(forkRunSeed(mapSeed, runId))` | Block offers, rerolls, hole fills; its state is saved in checkpoints |
 
 Do not call `Math.random()` or `Date.now()` in `src/sim`.

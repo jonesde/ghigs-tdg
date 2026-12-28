@@ -1,7 +1,15 @@
 /** @vitest-environment node */
 import { describe, expect, it, vi } from "vitest";
 import { ProjectileManager } from "@/sim/ProjectileManager.js";
-import { type BonusOffer, isKeystoneId, offerWithKeystone, rollBonusOfferFor } from "@/sim/runBonuses.js";
+import {
+  type BonusOffer,
+  isKeystoneId,
+  type KeystoneId,
+  offerWithKeystone,
+  replaceOwnedKeystone,
+  rollBonusOfferFor,
+} from "@/sim/runBonuses.js";
+import { freshEngine } from "../../helpers/simFixtures";
 
 const baseOffer: BonusOffer = ["sharpened", "quickHands", "bounty"];
 
@@ -24,6 +32,63 @@ describe("keystone offers", () => {
     }
     expect(withKeystone).toBeGreaterThan(25);
     expect(withKeystone).toBeLessThan(75);
+  });
+});
+
+describe("a dismissed drop whose keystone the run took elsewhere", () => {
+  const everyKeystone: Record<KeystoneId, true> = {
+    shatterpoint: true,
+    staticChill: true,
+    spotters: true,
+    ramparts: true,
+    bountyHunter: true,
+  };
+
+  it("offers a keystone the run lacks when it is reopened, and the same one every time", () => {
+    const engine = freshEngine();
+    const path = engine.grid!.spawns[0]!;
+    engine.runState.currentWave = 20;
+    for (let id = 100; id < 140; id++) {
+      engine.supplyDrops.push({ id, tileX: path.x, tileY: path.y, offer: ["smallPurse", "bounty", "armor"] });
+    }
+    const spawnWorld = engine.grid!.tileToWorld(path.x, path.y);
+    const dropsByKeystone = new Map<string, number[]>();
+    const drops = [...engine.supplyDrops];
+    // One drop on the board at a time, so the click opens the one under test.
+    const openDrop = (id: number): BonusOffer => {
+      engine.sites.supplyDrops = drops.filter((drop) => drop.id === id);
+      engine.handleClick(spawnWorld.x, spawnWorld.y);
+      return engine.runState.bonusPicker!.offer;
+    };
+    for (const drop of drops) {
+      const lastCard = openDrop(drop.id)[2];
+      engine.dismissBonus();
+      if (isKeystoneId(lastCard)) {
+        dropsByKeystone.set(lastCard, [...(dropsByKeystone.get(lastCard) ?? []), drop.id]);
+      }
+    }
+    const [keystone, [takenId, reopenedId]] = [...dropsByKeystone].find(([, ids]) => ids.length >= 2)!;
+    openDrop(takenId!);
+    expect(engine.pickBonus(2)).toBe(true);
+    expect(engine.runState.runBonuses.keystones).toEqual({ [keystone]: true });
+
+    const reopened = [...openDrop(reopenedId!)];
+    expect(reopened[2]).not.toBe(keystone);
+    expect(isKeystoneId(reopened[2]!)).toBe(true);
+    expect(reopened.slice(0, 2)).toEqual(["smallPurse", "bounty"]);
+    engine.dismissBonus();
+    expect(openDrop(reopenedId!)).toEqual(reopened);
+  });
+
+  it("falls back to an ordinary card once the run holds every keystone", () => {
+    const offer: BonusOffer = ["sharpenedType", "bounty", "spotters"];
+    for (let packageId = 0; packageId < 50; packageId++) {
+      const replaced = replaceOwnedKeystone(offer, everyKeystone, 99, packageId);
+      expect(replaced.some((bonusId) => isKeystoneId(bonusId))).toBe(false);
+      expect(new Set(replaced).size).toBe(3);
+      expect(replaceOwnedKeystone(offer, everyKeystone, 99, packageId)).toEqual(replaced);
+    }
+    expect(replaceOwnedKeystone(offer, { ramparts: true }, 99, 1)).toBe(offer);
   });
 });
 
