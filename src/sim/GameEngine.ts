@@ -123,7 +123,7 @@ import {
 import type { BaseDefenseSnapshot } from "@/sim/SimulationSnapshot.js";
 import { stepSecondsForTimeScale } from "@/sim/stepBudget.js";
 import { BaseDefense, baseSelectionId } from "@/sim/towers/BaseDefense.js";
-import { activeSellMode, maxLevelForBase } from "@/sim/towers/SkillTree.js";
+import { activeSellMode, maxLevelForBase, type SellOptionMode } from "@/sim/towers/SkillTree.js";
 import type { Tower } from "@/sim/towers/Tower.js";
 import { TowerManager } from "@/sim/towers/TowerManager.js";
 import { WaveGraphTracker } from "@/sim/WaveGraphTracker.js";
@@ -180,6 +180,9 @@ export class GameEngine {
   // a slider moved while the run is paused counts only for what it ends on.
   lowestDifficultyTick: number | null = null;
   private firstTimeMilestonesPaid = new Set<number>();
+  // The sell mode of the checkpoint this run goes on from. It holds even when the purchase was
+  // refunded on the menu in between.
+  private restoredSellMode: SellOptionMode | null = null;
   totalHealingReceived: number;
   maxBaseHealth: number;
   simSeconds: number;
@@ -384,6 +387,7 @@ export class GameEngine {
     this.shouldEndGame = false;
     this.replayedGems = 0;
     this.lowestDifficultyTick = null;
+    this.restoredSellMode = null;
     this.firstTimeMilestonesPaid = new Set();
 
     this.runState = {
@@ -617,6 +621,16 @@ export class GameEngine {
     const currentTick = getDifficultyTick(this.persistState);
     const paidTick = Math.min(currentTick, this.lowestDifficultyTick ?? currentTick);
     return 1 + difficultyMultGemBase * (difficultyMultiplierAtTick(paidTick) - 1);
+  }
+
+  // The one Sell Flexibility mode this run can have, bought or not at the moment.
+  get runSellMode(): SellOptionMode | null {
+    return this.restoredSellMode ?? activeSellMode(this.persistState);
+  }
+
+  // Towers built at the discount never cash out, also while the purchase is refunded.
+  get cashOutMode(): string | null {
+    return this.runSellMode === "discount" ? "discount" : this.persistState.generalAddons.sellActive;
   }
 
   // Enemies on the board keep the stats and leak damage they spawned with.
@@ -1320,7 +1334,7 @@ export class GameEngine {
     const check = defense.canUpgrade(maxLevel);
     const upgradeCost = check.ok ? this.reducedUpgradeCost(check.cost) : 0;
     const paid = defense.lastPaidCost();
-    const downgradeRefund = defense.level > 1 ? cashOutAmount(paid, this.persistState.generalAddons?.sellActive) : 0;
+    const downgradeRefund = defense.level > 1 ? cashOutAmount(paid, this.cashOutMode) : 0;
     const shortGun = defense.shortGun();
     const longGun = defense.longGun();
     return {
@@ -1353,7 +1367,7 @@ export class GameEngine {
     const defense = this.baseDefense;
     if (!defense || defense.level <= 1) return;
     const paid = defense.downgrade();
-    const refund = cashOutAmount(paid, this.persistState.generalAddons?.sellActive);
+    const refund = cashOutAmount(paid, this.cashOutMode);
     if (refund > 0) setGold(this.runState, this.runState.gold + refund);
   }
 
@@ -1422,8 +1436,9 @@ export class GameEngine {
     if (unlocked) this.persistState.unlocked = unlocked;
     if (generalAddons) {
       // The sell mode a run has is the one it ends with, or towers built at the discount
-      // could be sold for all that was paid. Only the first purchase gets through.
-      const sellActive = activeSellMode(this.persistState) ?? generalAddons.sellActive;
+      // could be sold for all that was paid. A purchase gets through, but only of that mode.
+      const bought = activeSellMode(this.persistState) ?? generalAddons.sellActive;
+      const sellActive = bought && (this.runSellMode ?? bought);
       this.persistState.generalAddons = { ...generalAddons, sellActive };
     }
     // Anti-Arms changes what every live enemy deals, so a mid-run purchase has to
@@ -1543,7 +1558,7 @@ export class GameEngine {
     const tower = this.getSelectedTower();
     if (!tower || tower.isGhost) return;
 
-    if (this.persistState.generalAddons.sellActive === "discount") {
+    if (this.cashOutMode === "discount") {
       return;
     }
 
@@ -1555,7 +1570,7 @@ export class GameEngine {
     }
 
     const towerId = tower.id;
-    const isRefund = this.persistState.generalAddons.sellActive === "refund";
+    const isRefund = this.cashOutMode === "refund";
     // Single credit formula shared with executeSellById: the dialog amount, the
     // worker-side recompute, and the credited amount all come from here.
     const creditAmount = this.sellCreditFor(tower);
@@ -1571,7 +1586,7 @@ export class GameEngine {
 
   // Confirm dialog, worker recompute, and credited gold all come from here.
   private sellCreditFor(tower: Tower): number {
-    return cashOutAmount(tower.totalInvested, this.persistState.generalAddons?.sellActive);
+    return cashOutAmount(tower.totalInvested, this.cashOutMode);
   }
 
   executeSellById(towerId: string, precomputedCreditAmount?: number): boolean {
@@ -1579,7 +1594,7 @@ export class GameEngine {
     if (!tower) return false;
     if (tower.isGhost) return false;
 
-    if (this.persistState.generalAddons?.sellActive === "discount") return false;
+    if (this.cashOutMode === "discount") return false;
 
     // Contract: every executeSell must follow a user-granted confirm for the same
     // tower (recorded by sellSelected). The main thread is not trusted to withhold
@@ -1639,7 +1654,7 @@ export class GameEngine {
     if (this.runState.selectedTowerId === baseSelectionId) return;
     const tower = this.getSelectedTower();
     if (!tower || tower.isGhost) return;
-    if (this.persistState.generalAddons.sellActive === "discount") return;
+    if (this.cashOutMode === "discount") return;
 
     if (!tower.canCancel()) return;
 
@@ -1674,7 +1689,7 @@ export class GameEngine {
     if (tower.isGhost) return;
 
     const delta = this.towerManager!.downgradeTower(tower);
-    const refund = cashOutAmount(delta, this.persistState.generalAddons?.sellActive);
+    const refund = cashOutAmount(delta, this.cashOutMode);
     if (refund > 0) setGold(this.runState, this.runState.gold + refund);
   }
 
@@ -2179,7 +2194,7 @@ export class GameEngine {
     if (!map || !defense || this.gameEnded) return null;
     const progressiveConfig = progressiveConfigFromMap(map);
     if (map.style === "progressive" && (!progressiveConfig || !this.progressiveRng)) return null;
-    const sellMode = activeSellMode(this.persistState);
+    const sellMode = this.runSellMode;
     return structuredClone({
       version: runCheckpointVersion,
       themeId: this.themeId,
@@ -2269,6 +2284,10 @@ export class GameEngine {
       tower._gameSeconds = getGameContent().towers.tuning.cancelBuildWindowMs / 1000 + 1;
     }
     this.lowestDifficultyTick = checkpoint.lowestDifficultyTick ?? checkpoint.difficultyTick;
+    this.restoredSellMode = checkpoint.sellMode ?? null;
+    if (this.restoredSellMode && activeSellMode(this.persistState)) {
+      this.persistState.generalAddons.sellActive = this.restoredSellMode;
+    }
     this.runState.runBonuses = structuredClone(checkpoint.runBonuses);
     this.sites.restoreState(checkpoint.sites, grid);
     this.runState.milestoneRewardsClaimed = { ...checkpoint.milestoneRewardsClaimed };

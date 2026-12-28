@@ -1,10 +1,10 @@
 import { getGameContent } from "@/content/gameContent.js";
 
-// Gold returned for a spent amount. sellActive is generalAddons.sellActive.
+// Gold returned for a spent amount. cashOutMode is GameEngine.cashOutMode.
 // The snapshot and the worker payout both call this.
-export function cashOutAmount(paid: number, sellActive: string | null | undefined): number {
-  if (sellActive === "refund") return paid;
-  if (sellActive === "discount") return 0;
+export function cashOutAmount(paid: number, cashOutMode: string | null): number {
+  if (cashOutMode === "refund") return paid;
+  if (cashOutMode === "discount") return 0;
   return Math.round(paid * getGameContent().towers.tuning.sellValueRatio);
 }
 

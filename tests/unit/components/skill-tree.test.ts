@@ -238,11 +238,10 @@ describe("SkillTree", () => {
 
   describe("Sell Flexibility: one purchase, two mutually exclusive modes", () => {
     function mountWithGems(gems: number) {
-      // biome-ignore lint/correctness/noUnusedVariables: unused gameStore from mount helper
       const { pinia, gameStore, persistStore, uiStore, router } = mountSkillTree();
       persistStore.gems = gems;
       const wrapper = mount(SkillTree, { global: { plugins: [router, pinia] } });
-      return { wrapper, persistStore, uiStore };
+      return { wrapper, gameStore, persistStore, uiStore };
     }
 
     function sellModeButtons(wrapper: ReturnType<typeof mount>) {
@@ -353,7 +352,22 @@ describe("SkillTree", () => {
 
       await sellModeButtons(wrapper)[0].trigger("click");
       expect(persistStore.generalAddons.sellActive).toBe("discount");
-      expect(uiStore.notification?.message).toBe("The sell mode can change between runs");
+      expect(uiStore.notification?.message).toBe("This run keeps its sell mode. A new run can change it.");
+    });
+
+    it("sells a resumed run whose purchase was refunded only the mode it was played with", async () => {
+      const { wrapper, gameStore, persistStore, uiStore } = mountWithGems(sellOptionGemCost);
+      uiStore.showSkillTree = true;
+      gameStore.runSellMode = "discount";
+      await wrapper.vm.$nextTick();
+      expect(sellModeButtons(wrapper).map((button) => button.classes().includes("unavailable"))).toEqual([true, false]);
+      await sellModeButtons(wrapper)[0].trigger("click");
+      expect(persistStore.generalAddons.sellActive).toBeNull();
+      expect(persistStore.gems).toBe(sellOptionGemCost);
+      expect(uiStore.notification?.message).toContain("keeps its sell mode");
+      await sellModeButtons(wrapper)[1].trigger("click");
+      expect(persistStore.generalAddons.sellActive).toBe("discount");
+      expect(persistStore.gems).toBe(0);
     });
 
     it("charges exactly one purchase across repeated switching", async () => {

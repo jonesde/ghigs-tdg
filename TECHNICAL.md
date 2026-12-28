@@ -133,10 +133,10 @@ params, and an optional run checkpoint). Each run has a new worker, so `runId` a
 cannot tell two runs apart; `resetSnapshotMirror()` clears the main-thread copies when the worker is created and on
 unmount, and `forgetRelayRun()` does the same for the commander relay. `uiStore.initForRun` runs there too, before the
 worker loads; it keeps the commander selection, which can be made before the run. Disposal has one owner per leave:
-the router guard in `router/index.ts` posts `dispose` (with `keepRun` for Save and Quit), waits for `disposed` (with a timeout), terminates, and clears
-`gameStore.worker`. `SvgGameRoot.onUnmounted` repeats that only while `gameStore.worker` still names its worker.
-`GameScreen` never disposes. `dispose` ends a run still going, with its history entry and end-of-run gems, unless it
-carries `keepRun`.
+the router guard in `router/index.ts` posts `dispose` (with `keepRun` for Save and Quit), waits for `disposed` (with
+a timeout), terminates, and clears `gameStore.worker`. `SvgGameRoot.onUnmounted` repeats that only while
+`gameStore.worker` still names its worker. `GameScreen` never disposes. `dispose` ends a run still going, with its
+history entry and end-of-run gems, unless it carries `keepRun`.
 
 ## Source Layout
 
@@ -261,8 +261,10 @@ Damage to the base is the enemy's `baseAttackDamage` (attack × difficulty only)
 - Paid prices are recorded per level (`Tower.levelCosts`), which is what sell value, downgrade, and checkpoints
   replay. `towerEconomy.ts` is the one place for build cost (with the per-tower surcharge), sell refund, and upgrade
   discount, so the UI quotes exactly what the worker charges. The Sell Flexibility mode (`generalAddons.sellActive`)
-  cannot change while a run is played: `syncPersist` accepts only a first purchase, and the checkpoint keeps the mode
-  for Continue. A purchase refunded between Save and Quit and Continue frees the choice again.
+  cannot change within a run: `syncPersist` accepts a purchase only of the mode the run has, and the checkpoint keeps
+  that mode for Continue. It holds even when the purchase is refunded on the menu in between (`runSellMode`): builds
+  then cost the full price, a discount run still sells for nothing (`cashOutMode`), and only the same mode can be
+  bought.
 - `BaseDefense` is not a `Tower`: a health pool plus four corner turrets and, from level 4, four edge turrets, each
   targeting on its own. It takes only the whole-board building bonus.
 - Last Stand (`triggerLastStand`, key `q`): a cooldown shockwave around the base that deals a share of each enemy's

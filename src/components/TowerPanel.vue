@@ -108,7 +108,10 @@ const canAffordUpgrade = computed(() => {
 });
 
 const sellDisabled = computed(
-  () => (persistStore.generalAddons && persistStore.generalAddons.sellActive === "discount") || !!tower.value?.isGhost,
+  () =>
+    persistStore.generalAddons?.sellActive === "discount" ||
+    gameStore.runSellMode === "discount" ||
+    !!tower.value?.isGhost,
 );
 
 const downgradeRefund = computed(() => tower.value?.downgradeRefund ?? 0);

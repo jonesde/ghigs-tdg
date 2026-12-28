@@ -263,6 +263,14 @@ describe("TowerPanel", () => {
     expect(button.text()).toBe("Cancelling disabled (discount mode)");
   });
 
+  it("offers no sale in a discount run whose purchase was refunded", () => {
+    const { pinia, gameStore } = mountTowerPanel(makeMockTower({ level: 2 }));
+    gameStore.runSellMode = "discount";
+    const wrapper = mount(TowerPanel, { global: { plugins: [pinia] } });
+    expect(wrapper.find(".sell-btn").attributes("disabled")).toBeDefined();
+    expect(wrapper.find(".sell-btn").text()).toBe("Selling disabled (discount mode)");
+  });
+
   it("offers no level 0 and no sale of a ghost", () => {
     const { pinia } = mountTowerPanel(makeMockTower({ level: 1, isGhost: true, placedAt: 0 }));
     const wrapper = mount(TowerPanel, { global: { plugins: [pinia] } });

@@ -71,8 +71,8 @@ export interface RunCheckpoint {
   progressive?: ProgressiveCheckpoint;
   // Kept current by every persist flush after the checkpoint was stored. Absent on older checkpoints.
   banked?: BankedRunRewards;
-  // The Sell Flexibility mode the run was played with. Absent when it was not bought, and on
-  // older checkpoints.
+  // The Sell Flexibility mode the run was played with, which binds it even when the purchase is
+  // refunded later. Absent when it was not bought, and on older checkpoints.
   sellMode?: SellOptionMode;
   // What the run's gems pay at. An older checkpoint was played at difficultyTick throughout.
   lowestDifficultyTick?: number;

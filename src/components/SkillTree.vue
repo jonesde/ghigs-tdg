@@ -4,6 +4,7 @@ import { getGameContent } from "@/content/gameContent.js";
 import { type TowerId, TowerIds } from "@/content/towerIds.js";
 import { dispatchCommand } from "@/sim/commandBus.js";
 import {
+  activeSellMode,
   baseLevelNodes,
   canRefund,
   canRefundBase,
@@ -30,6 +31,7 @@ import {
   tryUnlockGeneral,
 } from "@/sim/towers/SkillTree.js";
 import { targetsLabel, towerGroundOnly } from "@/sim/towers/towerTargeting.js";
+import { useGameStore } from "@/stores/game.js";
 import { useMapThemeStore } from "@/stores/mapTheme.js";
 import { usePersistStore } from "@/stores/persist.js";
 import { useUiStore } from "@/stores/ui.js";
@@ -50,6 +52,7 @@ function saveAndSyncPersist(gemsBefore: number): void {
 }
 
 const router = useRouter();
+const gameStore = useGameStore();
 const persistStore = usePersistStore();
 const themeStore = useMapThemeStore();
 const uiStore = useUiStore();
@@ -114,10 +117,12 @@ function blockedDuringRun(reason: string, element: EventTarget | null): boolean 
 }
 
 // Building at the discount and then switching to full refunds would sell every tower for
-// all that was paid. A first purchase is no switch, so it stays open during a run.
+// all that was paid. A first purchase is no switch, so it stays open during a run. A resumed
+// run whose purchase was refunded has a mode without owning it, and can buy only that one.
 function sellModeLocked(index: number): boolean {
-  if (!uiStore.showSkillTree || !isSellOptionPurchased(persistStore.$state)) return false;
-  return getGeneralAddonValue(persistStore.$state, "sellOption") !== sellOptionMode(index);
+  if (!uiStore.showSkillTree) return false;
+  const runMode = gameStore.runSellMode ?? activeSellMode(persistStore.$state);
+  return runMode !== null && runMode !== sellOptionMode(index);
 }
 
 function goBack() {
@@ -164,7 +169,8 @@ function handleSellOptionClick(index: number, element: EventTarget | null) {
     return;
   }
 
-  if (sellModeLocked(index) && blockedDuringRun("The sell mode can change between runs", element)) return;
+  if (sellModeLocked(index) && blockedDuringRun("This run keeps its sell mode. A new run can change it.", element))
+    return;
 
   if (!isGeneralAvailable(persistStore.$state, "sellOption", index)) {
     flashElement(element);

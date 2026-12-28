@@ -129,7 +129,7 @@ export function buildSnapshot(
       receipt ?? { commandId: lastAppliedCommandId, applied: 0, skipped: 0, failedCommandId: lastFailedCommandId ?? 0 },
     ),
     enemies: enemies.map((enemy) => snapshotEnemy(enemy, engine)),
-    towers: towers.map((tower) => snapshotTower(tower, persistState, tower.id === selectedTowerId)),
+    towers: towers.map((tower) => snapshotTower(tower, persistState, engine.cashOutMode, tower.id === selectedTowerId)),
     projectiles: engine.projectileManager?.getRenderData() ?? [],
     // Particles are a render-only main-thread effect (see Optimize.md Finding 7):
     // the worker no longer simulates them. It only buffers sparse spawn requests
@@ -221,6 +221,7 @@ function buildMeta(engine: GameEngine, receipt: SnapshotCommandReceipt): Snapsho
     earlyCallGold: engine.earlyCallGold(),
     lastStandCooldown: engine.lastStandCooldown(),
     lowestDifficultyTick: engine.lowestDifficultyTick,
+    runSellMode: engine.runSellMode,
     lastStandFiredAt: engine.lastStandFiredAt,
     bombardShots: snapshotBombards(engine),
   };
@@ -364,7 +365,12 @@ function payableUpgradeCheck(tower: Tower, persistState: PersistState): TowerUpg
   return { ...check, cost: applyUpgradeCostReduction(check.cost, persistState.generalAddons.upgradeCostReduction) };
 }
 
-function snapshotTower(t: Tower, persistState: PersistState, isSelected: boolean): TowerSnapshot {
+function snapshotTower(
+  t: Tower,
+  persistState: PersistState,
+  cashOutMode: string | null,
+  isSelected: boolean,
+): TowerSnapshot {
   // Cheap per-tower path: only the visual/structural fields the render managers
   // and selection logic read every frame. The derived UI-decision fields
   // (sellCredit, canUpgrade, levelCosts, milestoneBonus, upgradeCostAt5, stats)
@@ -402,8 +408,8 @@ function snapshotTower(t: Tower, persistState: PersistState, isSelected: boolean
   return {
     ...base,
     ...(bonusLine.length > 0 ? { bonusLine } : {}),
-    sellCredit: t.isGhost ? 0 : cashOutAmount(t.totalInvested, persistState.generalAddons.sellActive),
-    downgradeRefund: cashOutAmount(nextDowngradePaid(t), persistState.generalAddons.sellActive),
+    sellCredit: t.isGhost ? 0 : cashOutAmount(t.totalInvested, cashOutMode),
+    downgradeRefund: cashOutAmount(nextDowngradePaid(t), cashOutMode),
     canUpgrade: payableUpgradeCheck(t, persistState),
     levelCosts: [...t.levelCosts],
     milestoneBonus: t.currentMilestoneBonus(),

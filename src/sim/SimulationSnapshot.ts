@@ -7,6 +7,7 @@ import type { NextWavePreview } from "./GameEngine.js";
 import type { GameRunState } from "./GameRunState.js";
 import type { ActiveBuildingBonus, BuildingKind } from "./mapSites.js";
 import type { BonusOffer, BonusPickerState, RunBonuses } from "./runBonuses.js";
+import type { SellOptionMode } from "./towers/SkillTree.js";
 
 // Bump on incompatible schema changes. Builders stamp it; SnapshotStore.apply
 // rejects (warn once, keep previous) any snapshot stamped with another version.
@@ -274,6 +275,8 @@ export interface SnapshotMeta {
   lastStandCooldown?: number;
   // The lowest difficulty an enemy of this run spawned at; null before the first one.
   lowestDifficultyTick?: number | null;
+  // The one Sell Flexibility mode this run can have; null until it is bought.
+  runSellMode?: SellOptionMode | null;
   // Sim time Last Stand last fired, for the shockwave ring.
   lastStandFiredAt?: number | null;
   bombardShots?: BombardShotSnapshot[];
@@ -464,7 +467,7 @@ export interface TowerSnapshot {
   canUpgrade?: TowerUpgradeCheck;
   upgradeCostAt5?: number; // cost to specialize to level 5
   levelCosts?: number[];
-  // Gold the worker credits for a sell or the next downgrade, after sellActive.
+  // Gold the worker credits for a sell or the next downgrade, after the run's sell mode.
   sellCredit?: number;
   downgradeRefund?: number;
   milestoneBonus?: { damagePct: number; speedPct: number; tiers: number; threshold: number };

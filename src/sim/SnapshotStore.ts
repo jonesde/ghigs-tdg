@@ -484,6 +484,8 @@ export class SnapshotStore {
     if (gs.lastStandCooldown !== lastStandCooldown) gs.lastStandCooldown = lastStandCooldown;
     const lowestDifficultyTick = meta.lowestDifficultyTick ?? null;
     if (gs.lowestDifficultyTick !== lowestDifficultyTick) gs.lowestDifficultyTick = lowestDifficultyTick;
+    const runSellMode = meta.runSellMode ?? null;
+    if (gs.runSellMode !== runSellMode) gs.runSellMode = runSellMode;
     const names = meta.nextBossAbilityNames ?? [];
     const nameSignature = `${meta.runId ?? 0}|${names.join("|")}`;
     if (nameSignature !== this.bossNameSignature) {
