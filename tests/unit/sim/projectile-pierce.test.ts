@@ -51,6 +51,16 @@ describe("a homing shot that pierces", () => {
     expect(projectileManager.getRenderData()).toHaveLength(0);
   });
 
+  it("hits each enemy after the first for half the damage of the one before", () => {
+    const { tower, placeAt, fireAt } = firingRange("sniper", 5, []);
+    tower.stats.critChance = 0;
+    const enemies = [placeAt(60, 0), placeAt(100, 0), placeAt(140, 0)];
+    fireAt(enemies[0]!, 1);
+    const [first, second, third] = enemies.map((enemy) => enemy.maxHp - enemy.hp);
+    expect(second! / first!).toBeCloseTo(0.5, 2);
+    expect(third! / first!).toBeCloseTo(0.25, 2);
+  });
+
   it.each(layouts)("strikes three enemies %s from an auto-aim railgun", (_layout, offsets) => {
     const { placeAt, fireAt, projectileManager } = firingRange("railgun", 5, []);
     const enemies = offsets.map(([offsetX, offsetY]) => placeAt(offsetX, offsetY));

@@ -104,7 +104,7 @@
     },
     "sniper": {
       "A": { "name": "Marksman", "statOps": [{ "op": "setTier", "field": "executeThreshold", "tiers": [0.2, 0.25, 0.3] }] },
-      "B": { "name": "Piercer", "statOps": [{ "op": "set", "field": "pierce", "value": 3 }] }
+      "B": { "name": "Piercer", "statOps": [{ "op": "set", "field": "pierce", "value": 3 }, { "op": "set", "field": "pierceFalloff", "value": 0.5 }] }
     },
     "cannon": {
       "A": {

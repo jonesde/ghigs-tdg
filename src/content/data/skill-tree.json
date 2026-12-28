@@ -12,7 +12,7 @@
     },
     "sniper": {
       "A": { "name": "Marksman", "desc": "Executes non-boss enemies a shot leaves below 20/25/30% health." },
-      "B": { "name": "Piercer", "desc": "Each bullet hits up to 3 enemies, flying on from one to the next." }
+      "B": { "name": "Piercer", "desc": "Each bullet flies on through up to 3 enemies, hitting each for half the damage of the one before." }
     },
     "cannon": {
       "A": { "name": "Fragmentation", "desc": "Splash 25/50/80% wider; shrapnel ignores 60% of enemy armor." },
