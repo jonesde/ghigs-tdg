@@ -39,14 +39,16 @@ export function drainCommandQueue(
   let tickCommandCount = 0;
   while (queue.length > 0) {
     const command = queue.shift()!;
-    const rejection = validateCommand(command, engine.grid ?? null);
-    if (rejection !== null) {
-      trackFailed(receipt, command);
-      engine.host.notifyUi({ type: "showNotification", message: `Command rejected: ${rejection}` });
-      reportError(`Command ${command.type} rejected: ${rejection}`);
-      continue;
-    }
+    // Validation runs inside the try as well: a command missing a whole field throws there,
+    // and an error leaving this function would stop the worker's loop.
     try {
+      const rejection = validateCommand(command, engine.grid ?? null);
+      if (rejection !== null) {
+        trackFailed(receipt, command);
+        engine.host.notifyUi({ type: "showNotification", message: `Command rejected: ${rejection}` });
+        reportError(`Command ${command.type} rejected: ${rejection}`);
+        continue;
+      }
       const stats = applyCommandWithStats(engine, command);
       trackApplied(receipt, command);
       if (stats.mutated) stateMutated = true;

@@ -19,7 +19,7 @@ import {
   MockHostBindings,
 } from "../../helpers/mock-stores.js";
 
-const testGrid: CommandGridInfo = { width: 20, height: 15, tileSize: 36 };
+const testGrid: CommandGridInfo = { width: 20, height: 15 };
 
 describe("validateCommand (pure)", () => {
   it("rejects an unknown towerType for selectBuildType", () => {
@@ -43,17 +43,15 @@ describe("validateCommand (pure)", () => {
     }
   });
 
-  it("rejects NaN and out-of-bounds clicks", () => {
-    expect(validateCommand({ commandId: 1, type: "input:click", worldX: Number.NaN, worldY: 10 }, testGrid)).toMatch(
-      /finite/,
-    );
-    expect(
-      validateCommand(
-        { commandId: 1, type: "input:click", worldX: testGrid.width * testGrid.tileSize + 5, worldY: 10 },
-        testGrid,
-      ),
-    ).toMatch(/bounds/);
-    expect(validateCommand({ commandId: 1, type: "input:click", worldX: -5, worldY: 10 }, testGrid)).toMatch(/bounds/);
+  it("rejects a NaN or absurdly distant click", () => {
+    const click = (worldX: number) =>
+      validateCommand({ commandId: 1, type: "input:click", worldX, worldY: 10 }, testGrid);
+    expect(click(Number.NaN)).toMatch(/finite/);
+    expect(click(1e9)).toMatch(/sane world range/);
+  });
+
+  it("accepts a click beside the board, which ends build mode", () => {
+    expect(validateCommand({ commandId: 1, type: "input:click", worldX: -5, worldY: 10 }, testGrid)).toBeNull();
   });
 
   it("accepts an in-bounds click", () => {
@@ -180,14 +178,27 @@ describe("command intake through applyCommand", () => {
     expect(mockHost.uiEvents.some((event) => event.type === "showNotification")).toBe(true);
   });
 
-  it("rejects NaN and out-of-bounds clicks without mutating state", () => {
+  it("rejects a NaN or absurdly distant click without mutating state", () => {
     const goldBefore = engine.runState.gold;
     expect(applyCommand(engine, { commandId: 12, type: "input:click", worldX: Number.NaN, worldY: 10 })).toBe(false);
-    const grid = engine.grid!;
-    const outsideX = grid.width * grid.tileSize + 50;
-    expect(applyCommand(engine, { commandId: 13, type: "input:click", worldX: outsideX, worldY: 10 })).toBe(false);
+    expect(applyCommand(engine, { commandId: 13, type: "input:click", worldX: 1e9, worldY: 10 })).toBe(false);
     expect(engine.runState.gold).toBe(goldBefore);
     expect(engine.runState.selectedTowerType).toBeNull();
+  });
+
+  it("ends build mode on a click beside the board, without an error", () => {
+    const grid = engine.grid!;
+    const besideBoard = [
+      { worldX: -50, worldY: 40 },
+      { worldX: grid.width * grid.tileSize + 50, worldY: 10 },
+    ];
+    for (const click of besideBoard) {
+      applyCommand(engine, { commandId: 14, type: "action:selectBuildType", towerType: "basic" });
+      expect(engine.runState.selectedTowerType).toBe("basic");
+      applyCommand(engine, { commandId: 15, type: "input:click", ...click });
+      expect(engine.runState.selectedTowerType).toBeNull();
+    }
+    expect(mockHost.uiEvents).toEqual([]);
   });
 
   it("charges action:unlockCache exactly once for the open cache", () => {
@@ -342,6 +353,18 @@ describe("command intake through applyCommand", () => {
     expect(engine.runState.timeScale).toBe(scaleBefore);
     expect(applyCommand(engine, { commandId: 33, type: "action:debug", kind: "addGold", amount: -100 })).toBe(false);
     expect(engine.runState.gold).toBe(goldBefore);
+  });
+
+  it("reports a command that lacks a whole field and carries on with the queue", () => {
+    const receipt = createCommandQueueReceipt();
+    const reported: string[] = [];
+    const malformed = { commandId: 60, type: "llm:siegeTower", enemyIds: [1] } as unknown as Command;
+    const next: Command = { commandId: 61, type: "action:selectBuildType", towerType: "basic" };
+    drainCommandQueue(engine, [malformed, next], receipt, (message) => reported.push(message));
+    expect(reported).toHaveLength(1);
+    expect(reported[0]).toContain("llm:siegeTower");
+    expect(receipt).toMatchObject({ lastFailedCommandId: 60, lastAppliedCommandId: 61 });
+    expect(engine.runState.selectedTowerType).toBe("basic");
   });
 
   it("failed commands do not advance lastAppliedCommandId", () => {

@@ -1300,7 +1300,10 @@ onMounted(async () => {
   const themeBundle = JSON.parse(JSON.stringify(buildThemeBundle())) as unknown as ThemeBundle;
   // A Continue from the menus parks the checkpoint here; it is consumed by this run only.
   const resumeCheckpoint = gameStore.takePendingCheckpoint();
-  const persistState = JSON.parse(JSON.stringify(persistStore.$state)) as unknown as PersistState;
+  // The simulation has no use for the commander configs, which hold API keys. Its flushes
+  // name the fields they replace, so leaving them out here does not clear them in the store.
+  const { llmCommanders: _withheld, ...simulationState } = persistStore.$state;
+  const persistState = JSON.parse(JSON.stringify(simulationState)) as PersistState;
 
   const staticContent = staticDefsContent.value;
   const mapContent = mapDefsContent.value;

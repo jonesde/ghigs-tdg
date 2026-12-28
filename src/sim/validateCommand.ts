@@ -5,9 +5,6 @@ import { isValidTimeScale } from "./GameRunState.js";
 export interface CommandGridInfo {
   width: number;
   height: number;
-  tileSize: number;
-  worldOriginX?: number;
-  worldOriginY?: number;
 }
 
 export interface CommandTile {
@@ -20,7 +17,6 @@ const maxWaypointCount = 256;
 const worldSaneExtent = 100000;
 const tileSaneExtent = 4096;
 const maxModeTextLength = 64;
-const fallbackTileSize = 36;
 
 export const towerTargetingModes: ReadonlySet<string> = new Set(["first", "last", "closest", "strong", "furthest"]);
 const fixedAimDirections: ReadonlySet<string> = new Set(["N", "E", "S", "W"]);
@@ -69,17 +65,9 @@ function enemyIdsReason(enemyIds: number[], label: string): string | null {
   return null;
 }
 
-function clickReason(worldX: number, worldY: number, grid: CommandGridInfo | null): string | null {
+// A click beside the board is valid: it ends build mode.
+function clickReason(worldX: number, worldY: number): string | null {
   if (!Number.isFinite(worldX) || !Number.isFinite(worldY)) return "input:click worldX/worldY must be finite";
-  if (grid) {
-    const tileSize = grid.tileSize > 0 ? grid.tileSize : fallbackTileSize;
-    const tileX = Math.floor((worldX - (grid.worldOriginX ?? 0)) / tileSize);
-    const tileY = Math.floor((worldY - (grid.worldOriginY ?? 0)) / tileSize);
-    if (tileX < 0 || tileY < 0 || tileX >= grid.width || tileY >= grid.height) {
-      return "input:click outside grid bounds";
-    }
-    return null;
-  }
   if (Math.abs(worldX) > worldSaneExtent || Math.abs(worldY) > worldSaneExtent) {
     return "input:click outside sane world range";
   }
@@ -132,7 +120,7 @@ export function validateCommand(command: Command, grid?: CommandGridInfo | null)
   const gridInfo = grid ?? null;
   switch (command.type) {
     case "input:click":
-      return clickReason(command.worldX, command.worldY, gridInfo);
+      return clickReason(command.worldX, command.worldY);
     case "action:togglePause":
     case "action:callNextWave":
     case "action:lastStand":

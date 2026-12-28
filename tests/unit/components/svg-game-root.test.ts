@@ -11,6 +11,7 @@ import { buildSnapshot } from "@/sim/SnapshotSerializer.js";
 import { getLatestSnapshot } from "@/sim/SnapshotStore.js";
 import { useGameStore } from "@/stores/game.js";
 import { useMapThemeStore } from "@/stores/mapTheme.js";
+import { type PersistStore, usePersistStore } from "@/stores/persist.js";
 import { useUiStore } from "@/stores/ui.js";
 import { createTestEngine } from "../../helpers/engine-snapshot.js";
 import {
@@ -53,9 +54,10 @@ describe("SvgGameRoot", () => {
   let engine: GameEngine;
   let gameStore: ReturnType<typeof useGameStore>;
 
-  async function mountRun(mapIndex = 0) {
+  async function mountRun(prepareSave: (persistStore: PersistStore) => void = () => {}, mapIndex = 0) {
     const pinia = createPinia();
     setActivePinia(pinia);
+    prepareSave(usePersistStore());
     gameStore = useGameStore();
     const themeStore = useMapThemeStore();
     themeStore.defaultTheme = mockDefaultTheme;
@@ -143,6 +145,23 @@ describe("SvgGameRoot", () => {
     expect(getLatestSnapshot()).toBeNull();
   });
 
+  it("keeps commander configs, with their keys, out of the simulation worker", async () => {
+    const wrapper = await mountRun((persistStore) => {
+      persistStore.llmCommanders = [{ id: "one", token: "not-a-real-key" } as never];
+      persistStore.gems = 12;
+    });
+    const init = currentWorker().posted.find((message) => message.type === "init") as { persistState?: object };
+    expect(init.persistState).toMatchObject({ gems: 12, unlocked: expect.any(Object) });
+    expect(JSON.stringify(init)).not.toContain("not-a-real-key");
+
+    const slice = { gems: 20, themeProgress: {}, activeWaves: {}, runHistory: [], bankedRewards: null };
+    const flush = { type: "schedulePersistSave", state: slice };
+    currentWorker().target.dispatchEvent(new MessageEvent("message", { data: flush }));
+    expect(usePersistStore().gems).toBe(20);
+    expect(usePersistStore().llmCommanders).toHaveLength(1);
+    wrapper.unmount();
+  });
+
   it("stops watching the viewport on unmount", async () => {
     const wrapper = await mountRun();
     wrapper.unmount();
@@ -178,7 +197,7 @@ describe("SvgGameRoot", () => {
   });
 
   it("leaves the grid a layout change installed in place", async () => {
-    const wrapper = await mountRun(progressiveMapIndex);
+    const wrapper = await mountRun(undefined, progressiveMapIndex);
     expect(progressiveConfigFromMap(gameStore.map)).not.toBeNull();
     const base = gameStore.grid!.getBase();
     const tower = { tileX: base.x, tileY: base.y - 2 };
