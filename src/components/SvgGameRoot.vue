@@ -1345,11 +1345,7 @@ onMounted(async () => {
 
   // The main thread builds its own static Grid from the same map data so that
   // click-coordinate conversion and path highlights work without the engine.
-  if (gameStore.map) {
-    const { Grid } = await import("@/sim/grid/Grid.js");
-    const grid = new Grid(gameStore.map);
-    gameStore.grid = grid;
-  }
+  if (gameStore.map) gameStore.grid = new Grid(gameStore.map);
 
   worker.postMessage({
     type: "init",
@@ -1401,11 +1397,8 @@ async function startWorldRenderer(host: HTMLElement, themeBundle: ThemeBundle): 
 
 watch(
   () => gameStore.map,
-  async (map) => {
+  (map) => {
     if (!map || !spawnLayer.value || disposed || !spawnManager) return;
-    const { Grid } = await import("@/sim/grid/Grid.js");
-    gameStore.grid = new Grid(map);
-    gameStore.syncSiteReservations();
     spawnManager.init(
       spawnLayer.value,
       map.spawns,

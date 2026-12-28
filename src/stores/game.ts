@@ -554,12 +554,21 @@ export const useGameStore = defineStore("game", {
       this.progressiveSelectedSite = firstSite ? { blockX: firstSite.blockX, blockY: firstSite.blockY } : null;
     },
 
-    applyProgressiveLayout(layoutGeneration: number, stamps: ProgressiveStamp[]) {
+    // Growth shifts tile indexes and the worker posts no per-tower message for it, so
+    // the new grid takes its towers from the snapshot that carried the layout. A ghost
+    // still owns its tile here, as it does between a build and its sale.
+    applyProgressiveLayout(
+      layoutGeneration: number,
+      stamps: ProgressiveStamp[],
+      towers: readonly { tileX: number; tileY: number }[],
+    ) {
       const config = progressiveConfigFromMap(this.map);
       if (!config) return;
       const map = generateProgressiveMap(config, stamps);
       this.map = map;
-      this.grid = new Grid(map);
+      const grid = new Grid(map);
+      for (const tower of towers) grid.registerTower(tower.tileX, tower.tileY);
+      this.grid = grid;
       this.syncSiteReservations();
       this.progressivePlacements = stamps.map((stamp) => ({ ...stamp }));
       this.layoutGeneration = layoutGeneration;

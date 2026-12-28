@@ -342,7 +342,7 @@ export class SnapshotStore {
       snapshot.progressivePlacements &&
       meta.layoutGeneration !== gs.layoutGeneration
     ) {
-      gs.applyProgressiveLayout(meta.layoutGeneration, snapshot.progressivePlacements);
+      gs.applyProgressiveLayout(meta.layoutGeneration, snapshot.progressivePlacements, snapshot.towers);
     }
     this.mirrorRunRewards(gs, meta);
     // hoverTile is host-authoritative (updated directly on gameStore by Input.ts /
