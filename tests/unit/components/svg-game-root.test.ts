@@ -1,0 +1,149 @@
+import { mount } from "@vue/test-utils";
+import { createPinia, setActivePinia } from "pinia";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { nextTick } from "vue";
+import SvgGameRoot from "@/components/SvgGameRoot.vue";
+import type { GameEngine } from "@/sim/GameEngine.js";
+import { progressiveConfigFromMap } from "@/sim/grid/ProgressiveMap.js";
+import type { SimulationSnapshot } from "@/sim/SimulationSnapshot.js";
+import { buildSnapshot } from "@/sim/SnapshotSerializer.js";
+import { getLatestSnapshot } from "@/sim/SnapshotStore.js";
+import { useGameStore } from "@/stores/game.js";
+import { useMapThemeStore } from "@/stores/mapTheme.js";
+import { createTestEngine } from "../../helpers/engine-snapshot.js";
+import { mockDefaultTheme } from "../../helpers/mock-stores.js";
+
+interface StubWorker {
+  posted: { type: string; frameId?: number }[];
+  target: EventTarget;
+}
+
+const workers = vi.hoisted(() => [] as StubWorker[]);
+
+vi.mock("@/sim/WorkerEntry.ts?worker", () => ({
+  default: class {
+    posted: { type: string }[] = [];
+    target = new EventTarget();
+    constructor() {
+      workers.push(this);
+    }
+    postMessage(message: { type: string }): void {
+      this.posted.push(message);
+    }
+    addEventListener(type: string, listener: EventListener): void {
+      this.target.addEventListener(type, listener);
+    }
+    removeEventListener(type: string, listener: EventListener): void {
+      this.target.removeEventListener(type, listener);
+    }
+    terminate(): void {}
+  },
+}));
+
+const progressiveMapIndex = 36;
+
+describe("SvgGameRoot", () => {
+  let engine: GameEngine;
+  let gameStore: ReturnType<typeof useGameStore>;
+
+  async function mountRun(mapIndex = 0) {
+    const pinia = createPinia();
+    setActivePinia(pinia);
+    gameStore = useGameStore();
+    const themeStore = useMapThemeStore();
+    themeStore.defaultTheme = mockDefaultTheme;
+    themeStore.activeTheme = mockDefaultTheme;
+    engine = createTestEngine(mapIndex);
+    gameStore.initMap(mapIndex, engine.runState.map!, null);
+    const wrapper = mount(SvgGameRoot, { global: { plugins: [pinia] } });
+    await settle();
+    return wrapper;
+  }
+
+  // Lets the async part of onMounted, watches, and any late dynamic import finish.
+  async function settle(): Promise<void> {
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    await nextTick();
+  }
+
+  const currentWorker = (): StubWorker => workers[workers.length - 1]!;
+
+  function deliver(snapshot: SimulationSnapshot): void {
+    currentWorker().target.dispatchEvent(new MessageEvent("message", { data: { type: "snapshot", snapshot } }));
+  }
+
+  const ackedFrames = () =>
+    currentWorker()
+      .posted.filter((message) => message.type === "snapshotAck")
+      .map((message) => message.frameId);
+
+  beforeEach(() => {
+    workers.length = 0;
+    sessionStorage.setItem("ghigs.renderer", "svg");
+  });
+
+  afterEach(() => {
+    sessionStorage.clear();
+    vi.restoreAllMocks();
+  });
+
+  it("keeps drawing and acking after a frame throws, logs the error once, and stops on unmount", async () => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    const wrapper = await mountRun();
+    const broken = { ...buildSnapshot(engine, 0), spawnStates: null as never };
+    deliver(broken);
+    globalThis.flushRaf();
+    globalThis.flushRaf();
+    expect(ackedFrames()).toEqual([broken.frameId, broken.frameId]);
+    expect(logged).toHaveBeenCalledTimes(1);
+
+    const next = buildSnapshot(engine, 0);
+    deliver(next);
+    globalThis.flushRaf();
+    expect(ackedFrames()).toEqual([broken.frameId, broken.frameId, next.frameId]);
+
+    wrapper.unmount();
+    globalThis.flushRaf();
+    globalThis.flushRaf();
+    expect(ackedFrames()).toHaveLength(3);
+  });
+
+  it("clears the snapshot mirror for the next run on unmount, and keeps it clear", async () => {
+    const wrapper = await mountRun();
+    const snapshot = buildSnapshot(engine, 0);
+    deliver(snapshot);
+    expect(getLatestSnapshot()).toBe(snapshot);
+
+    wrapper.unmount();
+    expect(getLatestSnapshot()).toBeNull();
+    deliver(buildSnapshot(engine, 0));
+    expect(getLatestSnapshot()).toBeNull();
+  });
+
+  it("stops watching the viewport on unmount", async () => {
+    const wrapper = await mountRun();
+    wrapper.unmount();
+    const readWidth = vi.fn(() => 640);
+    gameStore.viewport = {
+      get width() {
+        return readWidth();
+      },
+      height: 480,
+    };
+    await settle();
+    expect(readWidth).not.toHaveBeenCalled();
+  });
+
+  it("leaves the grid a layout change installed in place", async () => {
+    const wrapper = await mountRun(progressiveMapIndex);
+    expect(progressiveConfigFromMap(gameStore.map)).not.toBeNull();
+    const base = gameStore.grid!.getBase();
+    const tower = { tileX: base.x, tileY: base.y - 2 };
+    gameStore.applyProgressiveLayout(1, [], [tower]);
+    expect(gameStore.grid!.canBuild(tower.tileX, tower.tileY)).toBe(false);
+    const installed = gameStore.grid;
+    await settle();
+    expect(gameStore.grid).toBe(installed);
+    wrapper.unmount();
+  });
+});

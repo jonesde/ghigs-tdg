@@ -58,7 +58,9 @@ effect buffers, and a `meta` block of scalars. Rules that are easy to break:
   versions. Bump it when a field changes meaning, so an HMR pairing of old worker and new renderer cannot misdraw.
 - **Generation-gated fields.** Large, rarely changing fields ship only when their generation counter moves:
   `progressivePlacements` (`layoutGeneration`), `waveGraphDots`, `paths` (grid `pathVersion`), and `gridLayout`
-  (sent until the commander caches it). The engine records the last posted generation.
+  (sent until the commander caches it). The engine records the last posted generation. `navMeshCorridor` and
+  `navField` follow `pathVersion` too; `SnapshotStore` writes the last ones, and the accumulated dots, back onto
+  later snapshots, so a `getLatestSnapshot()` reader sees them whenever it starts.
 - **Effects are peeked, then consumed.** Particle, lightning, and stun buffers are read during the build and cleared
   only after a successful `postMessage`, so a dropped snapshot re-ships them. Each effect carries the `simSeconds` it
   resolved at, and the renderer ages it on arrival: an effect that spent its visible life waiting is dropped.
@@ -122,7 +124,9 @@ Do not call `Math.random()` or `Date.now()` in `src/sim`.
 ### Worker lifecycle
 
 `SvgGameRoot.vue` creates the sim worker and posts `init` (persist state, theme bundle, map index or custom map
-params, and an optional run checkpoint). Disposal has one owner per leave: the router guard in `router/index.ts`
+params, and an optional run checkpoint). Each run has a new worker, so `runId` and `workerGeneration` start over and
+cannot tell two runs apart; `resetSnapshotMirror()` clears the main-thread copies when the worker is created and on
+unmount. Disposal has one owner per leave: the router guard in `router/index.ts`
 posts `lifecycle:dispose`, waits for `disposed` (with a timeout), terminates, and clears `gameStore.worker`.
 `SvgGameRoot.onUnmounted` repeats that only while `gameStore.worker` still names its worker. `GameScreen` never
 disposes.
@@ -341,7 +345,8 @@ The play area is three stacked layers sharing one view rectangle:
    boss labels, death pops, the Last Stand ring.
 3. **Overlay SVG** (`.overlay-svg`): pointer input, selection, range circles, build preview, upgrade button, medals.
 
-One `requestAnimationFrame` loop in `SvgGameRoot.vue` applies the latest snapshot, renders, and acks.
+One `requestAnimationFrame` loop in `SvgGameRoot.vue` (`render/renderLoop.ts`) applies the latest snapshot, renders,
+and acks. A frame that throws is logged once and still acks, so the run goes on.
 
 - **Camera.** `gameStore.camera` (main thread only) produces a view frame via `render/svg/cameraFrame.ts`. Both SVGs
   take it as `viewBox`; `PixiWorldRenderer.setViewRect` reproduces `xMidYMid meet`. Mouse to world inverts the
@@ -349,6 +354,8 @@ One `requestAnimationFrame` loop in `SvgGameRoot.vue` applies the latest snapsho
   when a progressive board grows.
 - **Interpolation.** `SnapshotClock` measures the snapshot interval and `MotionTrack` keeps each entity's previous and
   latest position and angle, so the world draws one interval behind and moves smoothly whatever the worker cadence.
+- **Effect aging.** `snapshotAnimDt` is the simulated time between two rendered snapshots. Effects are drawn first and
+  aged after, because one 8× step is longer than a muzzle flash.
 - **Textures.** `themeTextures.ts` rasterizes theme SVG frames to 128 px textures after resolving `currentColor` and
   CSS variables (an `<img>` sees neither). A type without frames draws a tinted dot.
 - **Visual restraint** (the owner's direction): no red hit flash, bars only when damaged or shielded, small additive

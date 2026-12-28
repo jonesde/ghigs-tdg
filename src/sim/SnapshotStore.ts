@@ -21,13 +21,29 @@ let latestSnapshot: SimulationSnapshot | null = null;
 // dot count so the accumulation never exceeds what can be displayed.
 let latestWaveGraphDots: WaveGraphDot[] = [];
 let latestWaveGraphGeneration = 0;
-// The monotonic GameEngine.runId that bumps on every reload. Used to detect a
-// new run so stale dots from a previous run don't leak into the new one even
-// when the generation-based reset (below) doesn't catch it cleanly.
+// The monotonic GameEngine.runId that bumps on every reload inside one worker. A new
+// worker starts again at 1, so resetSnapshotMirror covers the change of run.
 let lastWaveGraphRunId: number | null = null;
+
+// The nav geometry ships on the one snapshot after a pathVersion change. A minimap
+// opened later, or a reader slower than the snapshot rate, needs the last one sent.
+let latestNavMeshCorridor: SimulationSnapshot["navMeshCorridor"] = null;
+let latestNavField: SimulationSnapshot["navField"] = null;
 
 export function getLatestSnapshot(): SimulationSnapshot | null {
   return latestSnapshot;
+}
+
+// Every run has its own worker, and runId, workerGeneration, and the dot generation all
+// start over with it, so no snapshot field tells two runs apart. The owner of the
+// worker (SvgGameRoot) calls this when it creates one and when it unmounts.
+export function resetSnapshotMirror(): void {
+  latestSnapshot = null;
+  latestWaveGraphDots = [];
+  latestWaveGraphGeneration = 0;
+  lastWaveGraphRunId = null;
+  latestNavMeshCorridor = null;
+  latestNavField = null;
 }
 
 // Maximum accumulated dots: enough to fill a wide screen at the dot spacing.
@@ -212,6 +228,10 @@ export class SnapshotStore {
       latestWaveGraphGeneration = incomingGeneration;
     }
     snapshot.waveGraphDots = latestWaveGraphDots;
+    if (snapshot.navMeshCorridor) latestNavMeshCorridor = snapshot.navMeshCorridor;
+    else snapshot.navMeshCorridor = latestNavMeshCorridor;
+    if (snapshot.navField) latestNavField = snapshot.navField;
+    else snapshot.navField = latestNavField;
     latestSnapshot = snapshot;
     this.mirrorToGameStore(snapshot);
   }

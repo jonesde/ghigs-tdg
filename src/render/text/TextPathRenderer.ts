@@ -63,10 +63,10 @@ function buildBoundarySegments(corridor: CorridorGeometry): number[] {
 // Draws the worker-authoritative walkable navmesh corridor as a faint outline on
 // the minimap canvas overlay. The worker ships `snapshot.navMeshCorridor` (a
 // walkable triangle mesh in game (x,y) vertex pairs + indices) only on a
-// pathVersion change and `null` between those posts, so we cache the last
-// non-null copy and keep drawing it across omitted frames. The boundary segment
-// list is derived once per corridor object identity — every non-null arrival is a
-// fresh structured clone, so identity change == new geometry — and world
+// pathVersion change. SnapshotStore writes the last one back onto later snapshots, so
+// a minimap opened mid-run has it on its first frame. The boundary segment list is
+// derived once per corridor object identity — every shipped corridor is a fresh
+// structured clone, so identity change == new geometry — and world
 // coordinates are converted with the current scale each frame (progressive origin
 // shifts move `originX/Y` without changing the corridor).
 export class TextPathRenderer {

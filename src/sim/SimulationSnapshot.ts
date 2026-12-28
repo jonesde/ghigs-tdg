@@ -73,10 +73,11 @@ export interface SimulationSnapshot {
   particleSpawns: ParticleSpawnRequest[] | undefined;
   spawnStates: SpawnStateSnapshot[]; // for spawn-queue overlay renderer
   // Navmesh walkable-corridor triangle mesh (game (x,y) vertex pairs + triangle
-  // `indices`) for the minimap corridor highlight. Refreshed on pathVersion change.
+  // `indices`) for the minimap corridor highlight. Shipped on pathVersion change;
+  // SnapshotStore writes the last one back onto later snapshots.
   navMeshCorridor: { positions: number[]; indices: number[] } | null;
   // Tower-aware nav field for commanders (distance-to-base, spawn reachability).
-  // Shipped on pathVersion change; relay caches like gridLayout.
+  // Shipped on pathVersion change and kept by SnapshotStore like navMeshCorridor.
   navField: NavFieldSnapshotData | null;
   // Per-interval wave-graph dots (damage/gold/gems/peak enemy HP). The full
   // array is shipped ONLY when `waveGraphDotsGeneration` changed since the last

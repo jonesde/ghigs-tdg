@@ -13,13 +13,14 @@
  * are set as input fixtures.
  */
 
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { computed, nextTick, watch } from "vue";
+import { TextPathRenderer } from "@/render/text/TextPathRenderer.js";
 import { GameState } from "@/sim/GameRunState.js";
-import type { TowerSnapshot } from "@/sim/SimulationSnapshot.js";
+import type { TowerSnapshot, WaveGraphDot } from "@/sim/SimulationSnapshot.js";
 import { snapshotSchemaVersion } from "@/sim/SimulationSnapshot.js";
 import { buildSnapshot } from "@/sim/SnapshotSerializer.js";
-import { SnapshotStore } from "@/sim/SnapshotStore.js";
+import { getLatestSnapshot, resetSnapshotMirror, SnapshotStore } from "@/sim/SnapshotStore.js";
 import { buildTestTower, createTestEngine, selectTestTower } from "../helpers/engine-snapshot";
 import { createTestGameStore } from "../helpers/mock-stores";
 
@@ -250,5 +251,74 @@ describe("SnapshotStore selectedTower mirroring", () => {
     engine.handleClick(world.x, world.y);
     store.apply(buildSnapshot(engine, nextCommandId++));
     expect(gameStore.bonusPickerSelectedOption).toBe(0);
+  });
+});
+
+describe("SnapshotStore run mirror", () => {
+  const waveDot = (damage: number): WaveGraphDot => ({
+    damage,
+    peakEnemyHp: 1,
+    gold: 1,
+    gems: 0,
+    baseHealth: 20,
+    baseHealthColor: "#0f0",
+    waveStart: false,
+  });
+
+  beforeEach(() => resetSnapshotMirror());
+
+  it("keeps the nav geometry on snapshots that omit it, so a minimap opened mid-run draws the corridor", () => {
+    const store = new SnapshotStore(createTestGameStore() as never);
+    const engine = createTestEngine();
+    const first = buildSnapshot(engine, 1);
+    const { navMeshCorridor, navField } = first;
+    expect(navMeshCorridor).not.toBeNull();
+    expect(navField).not.toBeNull();
+    store.apply(first);
+
+    const second = buildSnapshot(engine, 2);
+    expect(second.navMeshCorridor).toBeNull();
+    expect(second.navField).toBeNull();
+    store.apply(second);
+    expect(getLatestSnapshot()!.navMeshCorridor).toBe(navMeshCorridor);
+    expect(getLatestSnapshot()!.navField).toBe(navField);
+
+    const stroke = vi.fn();
+    const context = { beginPath() {}, moveTo() {}, lineTo() {}, stroke } as unknown as CanvasRenderingContext2D;
+    new TextPathRenderer().render(context, getLatestSnapshot()!, { scaleX: 1, scaleY: 1 });
+    expect(stroke).toHaveBeenCalledTimes(1);
+  });
+
+  it("replaces the kept nav geometry when a tower changes the paths", () => {
+    const store = new SnapshotStore(createTestGameStore() as never);
+    const engine = createTestEngine();
+    store.apply(buildSnapshot(engine, 1));
+    const firstField = getLatestSnapshot()!.navField;
+    buildTestTower(engine);
+    store.apply(buildSnapshot(engine, 2));
+    expect(getLatestSnapshot()!.navField).not.toBe(firstField);
+    expect(getLatestSnapshot()!.navField!.pathVersion).toBe(engine.grid!.pathVersion);
+  });
+
+  it("starts a second worker's run without the first run's dots, nav geometry, or snapshot", () => {
+    const firstRun = buildSnapshot(createTestEngine(), 1);
+    firstRun.waveGraphDots = [waveDot(10), waveDot(20)];
+    firstRun.waveGraphDotsGeneration = 1;
+    new SnapshotStore(createTestGameStore() as never).apply(firstRun);
+    expect(getLatestSnapshot()!.waveGraphDots).toHaveLength(2);
+
+    resetSnapshotMirror();
+    expect(getLatestSnapshot()).toBeNull();
+
+    // A new worker's engine counts from the same start, so its ids match the old run's.
+    const secondRun = buildSnapshot(createTestEngine(), 1);
+    expect(secondRun.meta.runId).toBe(firstRun.meta.runId);
+    secondRun.navField = null;
+    secondRun.navMeshCorridor = null;
+    secondRun.waveGraphDots = undefined;
+    new SnapshotStore(createTestGameStore() as never).apply(secondRun);
+    expect(getLatestSnapshot()!.waveGraphDots).toEqual([]);
+    expect(getLatestSnapshot()!.navField).toBeNull();
+    expect(getLatestSnapshot()!.navMeshCorridor).toBeNull();
   });
 });

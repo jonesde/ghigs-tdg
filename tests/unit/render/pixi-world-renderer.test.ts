@@ -67,7 +67,11 @@ describe("PixiWorldRenderer base-hit shake", () => {
     vi.spyOn(Math, "random").mockReturnValue(1);
     const { world, draw } = rendererWithStubApplication();
     const before = buildSnapshot(createTestEngine(), 1);
-    const hit = { ...before, frameId: 2, meta: { ...before.meta, baseHealth: before.meta.baseHealth - 5 } };
+    const hit = {
+      ...before,
+      frameId: before.frameId + 1,
+      meta: { ...before.meta, baseHealth: before.meta.baseHealth - 5 },
+    };
     draw(before);
     expect(world.position.x).toBe(0);
 

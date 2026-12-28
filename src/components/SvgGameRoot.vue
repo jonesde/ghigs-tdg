@@ -43,6 +43,7 @@ import { type TowerId, TowerIds } from "@/content/towerIds.js";
 import { perfEnabled } from "@/perfSession.js";
 import { PixiWorldRenderer } from "@/render/pixi/PixiWorldRenderer.js";
 import { svgRendererForced } from "@/render/rendererChoice.js";
+import { RenderLoop } from "@/render/renderLoop.js";
 import { fitFrame, frameFromCenter, TILE_SIZE, wheelZoomFactor } from "@/render/svg/cameraFrame.js";
 import {
   baseSelectionStale,
@@ -107,7 +108,8 @@ import {
   type WorkerPerfSample,
 } from "@/sim/perfTrace.js";
 import type { BonusOffer } from "@/sim/runBonuses.js";
-import { SnapshotStore } from "@/sim/SnapshotStore.js";
+import type { SimulationSnapshot } from "@/sim/SimulationSnapshot.js";
+import { resetSnapshotMirror, SnapshotStore } from "@/sim/SnapshotStore.js";
 import { baseSelectionId } from "@/sim/towers/BaseDefense.js";
 import { buildCost } from "@/sim/towers/towerEconomy.js";
 import { WorkerCommandDispatcher } from "@/sim/WorkerCommandDispatcher.js";
@@ -337,10 +339,10 @@ let perfFrames = 0;
 let lastRafAt = 0;
 let lastLoggedDroppedSimSeconds = 0;
 
-// rAF lifecycle: the render loop must be stopped when the component unmounts
-// (route change) so a late frame never touches managers that have been disposed.
+// Set when the component unmounts (route change), which also stops the render loop, so
+// a late frame or worker message never touches managers that have been disposed.
 let disposed = false;
-let renderFrameHandle: number | null = null;
+const renderLoop = new RenderLoop(renderFrame);
 
 // Monotonic id source for click commands dispatched to the dispatcher. The
 // dispatcher reassigns ids when undefined; click handlers always supply their
@@ -539,6 +541,13 @@ watch(
   }),
   () => {
     publishCameraFrame();
+  },
+);
+
+watch(
+  () => [gameStore.viewport.width, gameStore.viewport.height],
+  () => {
+    cachedInverseCtm = null;
   },
 );
 
@@ -963,7 +972,7 @@ const onClick = (e: MouseEvent): void => {
 const resizeObserver = ref<ResizeObserver | null>(null);
 const soundManager = ref<SoundManager | null>(null);
 
-async function buildDefsImperative(staticContent: string, mapContent: string): Promise<void> {
+function buildDefsImperative(staticContent: string, mapContent: string): void {
   if (!defsLayer.value) return;
   while (defsLayer.value.firstChild) {
     defsLayer.value.removeChild(defsLayer.value.firstChild);
@@ -991,6 +1000,8 @@ function handleWorkerMessage(event: MessageEvent): void {
   const msg = event.data as WorkerToMainMessage;
   switch (msg.type) {
     case "snapshot":
+      // A post already in flight at unmount would refill the mirror just cleared there.
+      if (disposed) break;
       snapshotStore.apply(msg.snapshot);
       // Finding 7: drain sparse particle spawn requests into the main-thread
       // ParticleSystem. Each request bundles up to ~14 particles; the system
@@ -1093,8 +1104,7 @@ function notePerfFrame(frame: RenderPerfSample, snapshot: NonNullable<ReturnType
   perfLogAt = now;
 }
 
-function renderLoop(): void {
-  if (disposed) return;
+function renderFrame(): void {
   const frameStartedAt = spanStart(perfEnabled);
   let frameIntervalMs = 0;
   if (perfEnabled) {
@@ -1103,11 +1113,20 @@ function renderLoop(): void {
     lastRafAt = rafAt;
   }
   const snapshot = snapshotStore.get();
-  if (!snapshot) {
-    renderFrameHandle = requestAnimationFrame(renderLoop);
-    return;
+  if (!snapshot) return;
+  try {
+    drawSnapshot(snapshot, frameStartedAt, frameIntervalMs);
+  } finally {
+    // Backpressure handshake (P2-1): the main thread acks each rendered snapshot
+    // (by frameId) so the worker may build+post the next one. The early return above
+    // (no snapshot available yet) naturally defers acking until the worker's baseline
+    // snapshot arrives. A frame that throws still acks, or the run would freeze on
+    // the snapshot that made it throw.
+    worker?.postMessage({ type: "snapshotAck", frameId: snapshot.frameId });
   }
+}
 
+function drawSnapshot(snapshot: SimulationSnapshot, frameStartedAt: number, frameIntervalMs: number): void {
   const isNewSnapshot = isNewSnapshotRendered(snapshot, lastRenderedFrameId, lastRenderedWorkerGeneration);
   const animDt = snapshotAnimDt(snapshot, lastRenderedFrameId, lastRenderedWorkerGeneration, lastRenderedSimSeconds);
   lastRenderedFrameId = snapshot.frameId;
@@ -1235,12 +1254,6 @@ function renderLoop(): void {
   spawnManager.sync(snapshot.spawnStates);
   const overlayMs = spanEnd(perfEnabled, "render.overlay", overlayStartedAt);
 
-  // Backpressure handshake (P2-1): the main thread acks each rendered snapshot
-  // (by frameId) so the worker may build+post the next one. The early return at the
-  // top of this loop (no snapshot available yet) naturally defers acking until the
-  // worker's baseline snapshot arrives.
-  worker?.postMessage({ type: "snapshotAck", frameId: snapshot.frameId });
-
   const frameMs = spanEnd(perfEnabled, "render.frame", frameStartedAt, { frameAdvanced: isNewSnapshot });
   notePerfFrame(
     {
@@ -1256,8 +1269,6 @@ function renderLoop(): void {
     },
     snapshot,
   );
-
-  renderFrameHandle = requestAnimationFrame(renderLoop);
 }
 
 let host: MainThreadHostBindings;
@@ -1270,6 +1281,7 @@ onMounted(async () => {
   sound.enabled = persistStore.soundEnabled;
   host = new MainThreadHostBindings(sound);
 
+  resetSnapshotMirror();
   worker = new GameWorker();
   gameStore.setWorker(worker);
   worker.addEventListener("message", handleWorkerMessage);
@@ -1288,7 +1300,7 @@ onMounted(async () => {
 
   const staticContent = staticDefsContent.value;
   const mapContent = mapDefsContent.value;
-  await buildDefsImperative(staticContent, mapContent);
+  buildDefsImperative(staticContent, mapContent);
 
   // Texture rasterizing runs while the worker builds the map; the render loop
   // waits for it so a run never switches renderers after its first frame.
@@ -1332,13 +1344,6 @@ onMounted(async () => {
     resizeObserver.value.observe(svgRoot.value);
   }
 
-  watch(
-    () => [gameStore.viewport.width, gameStore.viewport.height],
-    () => {
-      cachedInverseCtm = null;
-    },
-  );
-
   // The viewBox is the camera. worldLayer stays at identity so a transform here
   // is not applied on top of that frame. The grid and the entities share this group.
   worldLayer.value?.setAttribute("transform", "translate(0,0) scale(1)");
@@ -1375,7 +1380,7 @@ onMounted(async () => {
 
   await worldReady;
   if (disposed) return;
-  requestAnimationFrame(renderLoop);
+  renderLoop.start();
 });
 
 async function startWorldRenderer(host: HTMLElement, themeBundle: ThemeBundle): Promise<boolean> {
@@ -1422,10 +1427,7 @@ onUnmounted(() => {
   stopPan();
   cancelViewBoxTween();
   disposed = true;
-  if (renderFrameHandle !== null) {
-    cancelAnimationFrame(renderFrameHandle);
-    renderFrameHandle = null;
-  }
+  renderLoop.stop();
   // Ask the worker to flush any dirty persist state and dispose, then wait for
   // the "disposed" ack before terminating so the final flush is not dropped
   // (fix #3). A short safety timeout prevents a hung worker from blocking unmount.
@@ -1457,6 +1459,8 @@ onUnmounted(() => {
   // Reset the commander selection so the pause-menu dropdown reflects reality on
   // the next /game entry (the worker is stopped as a side effect of this call).
   uiStore.setEnemyCommander("none");
+  // After the commander: stopping it reads the live enemy ids from the last snapshot.
+  resetSnapshotMirror();
   worker = null;
   dispatcher = null;
   soundManager.value?.dispose();
