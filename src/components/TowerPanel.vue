@@ -153,7 +153,7 @@ const blockedReason = computed(() => {
 // Cancel window is sim time: snapshot placedAt is elapsed sim ms since place
 // (Tower._gameSeconds), so pause freezes the window and timeScale scales it.
 const canCancel = computed(() => {
-  if (!tower.value) return false;
+  if (!tower.value || tower.value.isGhost) return false;
   return tower.value.placedAt < getGameContent().towers.tuning.cancelBuildWindowMs && tower.value.level === 1;
 });
 
@@ -247,7 +247,8 @@ function handleFixedAim(dir: string | null) {
     </div>
 
     <button class="action-btn downgrade-btn" :disabled="tower.level <= 1 || tower.isGhost" @click="handleDowngrade">
-      <span class="btn-content">Downgrade (Lv {{ tower.level }} → Lv {{ tower.level - 1 }}) (+{{ downgradeRefund }}g)<kbd v-if="tower.level > 1">S</kbd></span>
+      <span v-if="tower.level > 1" class="btn-content">Downgrade (Lv {{ tower.level }} → Lv {{ tower.level - 1 }}) (+{{ downgradeRefund }}g)<kbd>S</kbd></span>
+      <span v-else class="btn-content">Downgrade</span>
     </button>
 
     <button
@@ -257,9 +258,10 @@ function handleFixedAim(dir: string | null) {
       @click="handleSell"
     >
       <span class="btn-content">
-        <template v-if="canCancel">Cancel Build — {{ tower.totalInvested }}g ({{ cancelRemaining }}s)</template>
+        <template v-if="tower.isGhost">A ghost cannot be sold</template>
+        <template v-else-if="canCancel">Cancel Build — {{ tower.totalInvested }}g ({{ cancelRemaining }}s)</template>
         <template v-else>{{ sellDisabled ? 'Selling disabled (discount mode)' : `Sell (+${sellCredit}g)` }}</template>
-        <kbd v-if="canCancel || tower.level <= 1">S</kbd>
+        <kbd v-if="!sellDisabled && tower.level <= 1">S</kbd>
       </span>
     </button>
   </div>
@@ -316,18 +318,6 @@ function handleFixedAim(dir: string | null) {
 .tower-panel .cancel-btn {
   color: var(--color-success);
   border-color: var(--color-success-border);
-}
-
-kbd {
-  font-family: inherit;
-  font-size: var(--font-xs);
-  background: var(--color-surface);
-  border: 1px solid var(--color-line-strong);
-  padding: 2px 6px;
-  border-radius: 4px;
-  color: var(--color-text);
-  margin-left: 8px;
-  white-space: nowrap;
 }
 
 .fixed-aim-section {

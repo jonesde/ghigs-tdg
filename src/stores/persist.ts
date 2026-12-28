@@ -548,12 +548,6 @@ export const usePersistStore = defineStore("persist", {
       return this.themeProgress[themeId] ?? blankThemeProgress();
     },
 
-    setHighestUnlockedMap(themeId: string, index: number) {
-      const progress = this.ensureThemeProgress(themeId);
-      progress.highestUnlockedMap = Math.max(0, Math.min(index, getGameContent().maps.levels.length - 1));
-      this.save();
-    },
-
     clearActiveWave(themeId: string, mapIndex: number) {
       if (this.activeWaves && mapIndex !== undefined) {
         delete this.activeWaves[`${themeId}:${mapIndex}`];

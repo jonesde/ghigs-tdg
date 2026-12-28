@@ -1,7 +1,7 @@
 // @ts-nocheck
 import { mount } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { RouteRecordRaw } from "vue-router";
 import { createMemoryHistory, createRouter } from "vue-router";
 import EndScreen from "@/components/EndScreen.vue";
@@ -73,7 +73,8 @@ describe("EndScreen", () => {
     const { pinia, gameStore, persistStore, uiStore, router } = mountEndScreen();
     gameStore.endScreenData = { wave: 42, gems: 0, victory: false, gemBreakdown: {} as GemBreakdown };
     const wrapper = mount(EndScreen, { props: { won: false }, global: { plugins: [router, pinia] } });
-    expect(wrapper.text()).toContain("42");
+    const labels = wrapper.findAll(".stat-item").map((item) => item.text());
+    expect(labels).toContain("Wave Reached42");
   });
 
   it("displays gem breakdown", () => {
@@ -164,8 +165,7 @@ describe("EndScreen", () => {
     const wrapper = mount(EndScreen, { props: { won: true }, global: { plugins: [router, pinia] } });
     const replayButton = wrapper.findAll("button").find((button) => button.text() === "Play Again")!;
     await replayButton.trigger("click");
-    await new Promise((resolve) => setTimeout(resolve, 100));
-    expect(gameStore.mapIndex).toBe(customProgressiveMapIndex);
+    await vi.waitUntil(() => gameStore.mapIndex === customProgressiveMapIndex, { timeout: 5000 });
     expect(gameStore.map.style).toBe("progressive");
     expect(gameStore.map.regionId).toBe(1);
     expect(gameStore.map.level).toBe(4);
@@ -182,7 +182,7 @@ describe("EndScreen", () => {
       const { pinia, gameStore, persistStore, router } = mountEndScreen();
       gameStore.mapIndex = 0;
       gameStore.map = { regionId: 0, level: 1 };
-      persistStore.setHighestUnlockedMap(persistStore.lastSelectedThemeId, 1);
+      persistStore.ensureThemeProgress(persistStore.lastSelectedThemeId).highestUnlockedMap = 1;
 
       const wrapper = mount(EndScreen, { props: { won: false }, global: { plugins: [router, pinia] } });
       expect(playNextButton(wrapper).text()).toBe("Play Next: Region 1 Map 2");
@@ -200,7 +200,7 @@ describe("EndScreen", () => {
       const { pinia, gameStore, persistStore, router } = mountEndScreen();
       gameStore.mapIndex = 0;
       gameStore.map = { regionId: 0, level: 1 };
-      persistStore.setHighestUnlockedMap(persistStore.lastSelectedThemeId, 0);
+      persistStore.ensureThemeProgress(persistStore.lastSelectedThemeId).highestUnlockedMap = 0;
 
       const wrapper = mount(EndScreen, { props: { won: false }, global: { plugins: [router, pinia] } });
       expect(playNextButton(wrapper)).toBeUndefined();
@@ -210,7 +210,7 @@ describe("EndScreen", () => {
       const { pinia, gameStore, persistStore, router } = mountEndScreen();
       gameStore.mapIndex = 35;
       gameStore.map = { regionId: 2, level: 12 };
-      persistStore.setHighestUnlockedMap(persistStore.lastSelectedThemeId, 35);
+      persistStore.ensureThemeProgress(persistStore.lastSelectedThemeId).highestUnlockedMap = 35;
 
       const wrapper = mount(EndScreen, { props: { won: false }, global: { plugins: [router, pinia] } });
       expect(playNextButton(wrapper)).toBeUndefined();
@@ -224,7 +224,7 @@ describe("EndScreen", () => {
       const { pinia, gameStore, persistStore, router } = mountEndScreen();
       gameStore.mapIndex = mapIndex;
       gameStore.map = { regionId: 0, level: 1 };
-      persistStore.setHighestUnlockedMap(persistStore.lastSelectedThemeId, 35);
+      persistStore.ensureThemeProgress(persistStore.lastSelectedThemeId).highestUnlockedMap = 35;
 
       const wrapper = mount(EndScreen, { props: { won: false }, global: { plugins: [router, pinia] } });
       expect(playNextButton(wrapper)).toBeUndefined();
@@ -234,7 +234,7 @@ describe("EndScreen", () => {
       const { pinia, gameStore, persistStore, router } = mountEndScreen();
       gameStore.mapIndex = 0;
       gameStore.map = { regionId: 0, level: 1 };
-      persistStore.setHighestUnlockedMap(persistStore.lastSelectedThemeId, 1);
+      persistStore.ensureThemeProgress(persistStore.lastSelectedThemeId).highestUnlockedMap = 1;
 
       const wrapper = mount(EndScreen, { props: { won: false }, global: { plugins: [router, pinia] } });
       const labels = wrapper.findAll("button").map((button) => button.text());

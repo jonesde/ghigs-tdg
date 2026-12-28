@@ -63,8 +63,7 @@ const totalDamageDealt = computed(() => {
   return Math.round(total);
 });
 
-const startingBaseHealth = computed(() => gameStore.maxBaseHealth);
-const baseHealthLost = computed(() => Math.max(0, startingBaseHealth.value - gameStore.baseHealth));
+const baseHealthMissing = computed(() => Math.max(0, gameStore.maxBaseHealth - gameStore.baseHealth));
 const healingReceived = computed(() => snapshot.value?.meta.totalHealingReceived ?? 0);
 const goldEarned = computed(() => snapshot.value?.meta.totalGoldEarned ?? 0);
 const gemsEarned = computed(() => gameStore.runGemsEarned);
@@ -72,7 +71,7 @@ const deadBosses = computed(() => gameStore.bossesKilledThisRun);
 const basedBosses = computed(() => gameStore.bossesReachedBaseThisRun);
 
 function formatNumber(number: number) {
-  return number.toLocaleString();
+  return Math.round(number).toLocaleString();
 }
 
 function hpPercent(enemy: EnemyStat) {
@@ -150,14 +149,14 @@ function hpPercent(enemy: EnemyStat) {
             </div>
             <div class="stat-card">
               <div class="stat-card-icon">♥</div>
-              <div class="stat-card-value" :class="{ critical: baseHealthLost > startingBaseHealth * 0.5 }">
-                {{ baseHealthLost }}
+              <div class="stat-card-value" :class="{ critical: baseHealthMissing > gameStore.maxBaseHealth * 0.5 }">
+                {{ formatNumber(baseHealthMissing) }}
               </div>
-              <div class="stat-card-label">Health Lost</div>
+              <div class="stat-card-label">Health Missing</div>
             </div>
             <div class="stat-card" v-if="healingReceived > 0">
               <div class="stat-card-icon">💚</div>
-              <div class="stat-card-value">{{ healingReceived }}</div>
+              <div class="stat-card-value">{{ formatNumber(healingReceived) }}</div>
               <div class="stat-card-label">Healing Received</div>
             </div>
             <div class="stat-card" v-if="deadBosses > 0">

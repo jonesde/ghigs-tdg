@@ -1,10 +1,10 @@
 import { mount } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
 import { afterEach, describe, expect, it } from "vitest";
-import { computed, nextTick } from "vue";
+import { nextTick } from "vue";
 import StatsPanel from "@/components/StatsPanel.vue";
 import { buildSnapshot } from "@/sim/SnapshotSerializer.js";
-import { getLatestSnapshot, SnapshotStore } from "@/sim/SnapshotStore.js";
+import { SnapshotStore } from "@/sim/SnapshotStore.js";
 import { useGameStore } from "@/stores/game.js";
 import { useMapThemeStore } from "@/stores/mapTheme.js";
 import { useUiStore } from "@/stores/ui.js";
@@ -66,32 +66,23 @@ describe("StatsPanel snapshot reactivity", () => {
     wrapper.unmount();
   });
 
-  it("verifies the frameId mirror advances so non-reactive readers can react", () => {
+  it("shows whole numbers for fractional health, healing, and gold", async () => {
     const pinia = createPinia();
     setActivePinia(pinia);
-    const gameStore = useGameStore();
-    const store = new SnapshotStore(gameStore as never);
+    const themeStore = useMapThemeStore();
+    themeStore.defaultTheme = mockDefaultTheme;
+    themeStore.activeTheme = mockDefaultTheme;
     const engine = createTestEngine();
-
-    expect(gameStore.frameId).toBe(0);
-    const first = buildSnapshot(engine, nextCommandId++);
-    store.apply(first);
-    expect(gameStore.frameId).toBe(first.frameId);
-
-    // The same pattern StatsPanel uses must re-evaluate on frameId change.
-    let reads = 0;
-    const reactiveSnapshot = computed(() => {
-      void gameStore.frameId;
-      reads++;
-      return getLatestSnapshot();
-    });
-    expect(reactiveSnapshot.value?.frameId).toBe(first.frameId);
-    const before = reads;
-    const second = buildSnapshot(engine, nextCommandId++);
-    store.apply(second);
-    expect(second.frameId).toBeGreaterThan(first.frameId);
-    expect(gameStore.frameId).toBe(second.frameId);
-    expect(reactiveSnapshot.value?.frameId).toBe(second.frameId);
-    expect(reads).toBeGreaterThan(before);
+    engine.runState.baseHealth = engine.runState.maxBaseHealth - 28.666666666666;
+    const snapshot = buildSnapshot(engine, nextCommandId++);
+    snapshot.meta.totalHealingReceived = 12.3456;
+    snapshot.meta.totalGoldEarned = 1234.5678;
+    new SnapshotStore(useGameStore() as never).apply(snapshot);
+    const wrapper = mount(StatsPanel, { global: { plugins: [pinia] }, attachTo: document.body });
+    await nextTick();
+    expect(statCardValue("Health Missing")?.trim()).toBe("29");
+    expect(statCardValue("Healing Received")).toBe("12");
+    expect(statCardValue("Gold Earned")).toBe((1235).toLocaleString());
+    wrapper.unmount();
   });
 });

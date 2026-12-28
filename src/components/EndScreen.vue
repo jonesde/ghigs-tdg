@@ -129,7 +129,7 @@ function formatBreakdown(section: string) {
       <h1 class="end-title" :style="{ color: titleColor }">{{ title }}</h1>
 
       <div class="stat-summary">
-        <div class="stat-item"><span class="stat-label">Waves Cleared</span><span class="stat-value">{{ finalWave }}</span></div>
+        <div class="stat-item"><span class="stat-label">Wave Reached</span><span class="stat-value">{{ finalWave }}</span></div>
         <div class="stat-item"><span class="stat-label">Gems Earned</span><span class="stat-value gem">{{ totalGems }} 💎</span></div>
         <div class="stat-item"><span class="stat-label">Dead Bosses</span><span class="stat-value stat-dead">{{ deadBosses }}</span></div>
         <div class="stat-item"><span class="stat-label">Based Bosses</span><span class="stat-value stat-based">{{ basedBosses }}</span></div>

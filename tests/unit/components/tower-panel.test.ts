@@ -254,6 +254,15 @@ describe("TowerPanel", () => {
     expect(wrapper.text()).toContain("Lv 2");
   });
 
+  it("offers no level 0 and no sale of a ghost", () => {
+    const { pinia } = mountTowerPanel(makeMockTower({ level: 1, isGhost: true, placedAt: 0 }));
+    const wrapper = mount(TowerPanel, { global: { plugins: [pinia] } });
+    expect(wrapper.find(".downgrade-btn").text()).toBe("Downgrade");
+    expect(wrapper.find(".sell-btn").text()).toBe("A ghost cannot be sold");
+    expect(wrapper.find(".sell-btn").attributes("disabled")).toBeDefined();
+    expect(wrapper.find(".cancel-btn").exists()).toBe(false);
+  });
+
   it("disables downgrade button when tower is level 1", () => {
     // biome-ignore lint/correctness/noUnusedVariables: unused stores from mount helper
     const { pinia, gameStore, persistStore, uiStore } = mountTowerPanel(makeMockTower({ level: 1 }));

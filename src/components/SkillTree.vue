@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
 import { useRouter } from "vue-router";
 import { getGameContent } from "@/content/gameContent.js";
 import { type TowerId, TowerIds } from "@/content/towerIds.js";
@@ -616,17 +615,6 @@ function showRefundAllConfirm() {
 
 .category-damage .category-label { color: var(--color-danger); }
 .category-damage .category-divider { background: linear-gradient(to right, color-mix(in srgb, var(--color-danger) 40%, transparent), transparent); }
-
-/* General Add-ons */
-.general-addons {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  align-items: stretch;
-  gap: 16px 24px;
-  margin-bottom: 20px;
-  flex-shrink: 0;
-}
 
 .general-card {
   width: 150px;
