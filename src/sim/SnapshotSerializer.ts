@@ -366,7 +366,7 @@ function payableUpgradeCheck(tower: Tower, persistState: PersistState): TowerUpg
 function snapshotTower(t: Tower, persistState: PersistState, isSelected: boolean): TowerSnapshot {
   // Cheap per-tower path: only the visual/structural fields the render managers
   // and selection logic read every frame. The derived UI-decision fields
-  // (sellValue, canUpgrade, levelCosts, milestoneBonus, upgradeCostAt5, stats)
+  // (sellCredit, canUpgrade, levelCosts, milestoneBonus, upgradeCostAt5, stats)
   // are consumed ONLY by TowerPanel for the *selected* tower, so we compute them
   // once per tick for the single selected tower instead of every tower on the map.
   const base: TowerSnapshot = {
@@ -401,7 +401,6 @@ function snapshotTower(t: Tower, persistState: PersistState, isSelected: boolean
   return {
     ...base,
     ...(bonusLine.length > 0 ? { bonusLine } : {}),
-    sellValue: t.sellValue(),
     sellCredit: t.isGhost ? 0 : cashOutAmount(t.totalInvested, persistState.generalAddons.sellActive),
     downgradeRefund: cashOutAmount(nextDowngradePaid(t), persistState.generalAddons.sellActive),
     canUpgrade: payableUpgradeCheck(t, persistState),

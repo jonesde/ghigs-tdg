@@ -169,7 +169,7 @@ describe("SnapshotSerializer (Phase 5)", () => {
     const t = snap.towers.find((tw) => tw.id === String(tower.id))!;
     expect(t.type).toBe("basic");
     expect(t.color).toBeTruthy();
-    expect(t.sellValue).toBeGreaterThan(0);
+    expect(t.sellCredit).toBeGreaterThan(0);
     expect(t.canUpgrade).toBeTruthy();
     expect(t.stats).toBeTruthy();
     expect((t as Record<string, unknown>).animation).toBeUndefined();
@@ -220,6 +220,10 @@ describe("SnapshotSerializer (Phase 5)", () => {
     );
     expect(defaultTower.downgradeRefund).toBe(Math.round(upgradeCost * getGameContent().towers.tuning.sellValueRatio));
 
+    tower.isGhost = true;
+    expect(selected().sellCredit).toBe(0);
+    tower.isGhost = false;
+
     engine.persistState.generalAddons.sellActive = "refund";
     const refundTower = selected();
     expect(refundTower.sellCredit).toBe(tower.totalInvested);
@@ -238,7 +242,7 @@ describe("SnapshotSerializer (Phase 5)", () => {
     // fields — they are computed only for the selected tower.
     const snap = buildSnapshot(engine, 0);
     const t = snap.towers[0];
-    expect(t.sellValue).toBeUndefined();
+    expect(t.sellCredit).toBeUndefined();
     expect(t.canUpgrade).toBeUndefined();
     expect(t.stats).toBeUndefined();
     expect(t.placedAt).toBe(0);

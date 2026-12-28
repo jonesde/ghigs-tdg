@@ -462,7 +462,6 @@ export interface TowerSnapshot {
   canUpgrade?: TowerUpgradeCheck;
   upgradeCostAt5?: number; // cost to specialize to level 5
   levelCosts?: number[];
-  sellValue?: number;
   // Gold the worker credits for a sell or the next downgrade, after sellActive.
   sellCredit?: number;
   downgradeRefund?: number;

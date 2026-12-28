@@ -46,13 +46,13 @@ const fixedAimDirectionVectors: Record<"N" | "E" | "S" | "W", [number, number]> 
   W: [-1, 0],
 };
 
-// Same ordering as the old distToBase comparison in selectTarget: nav tile
-// distance when both sides have one, squared Euclidean when neither does, raw
-// numbers in the mixed case. True when the candidate strictly outranks the
-// best, preserving the reduce tie-break where equal distances keep the earlier
-// enemy. Module-level (not a method) so Tower stays structurally assignable.
-
 const rampartsReflectPct = 0.5;
+
+// Orders two enemies by distance to the base: nav tile distance when both sides
+// have one, squared Euclidean when neither does, raw numbers in the mixed case.
+// True only when the candidate strictly outranks the best, so equal distances keep
+// the earlier enemy. Module-level (not a method) so Tower stays structurally
+// assignable.
 export function baseDistanceRanksAhead(
   candidateNavDistance: number,
   candidateSquaredDistance: number,
@@ -694,15 +694,6 @@ export class Tower {
     return { ok: true };
   }
 
-  sellValue(): number {
-    if (this.isGhost) return 0;
-    return Math.round(this.totalInvested * getGameContent().towers.tuning.sellValueRatio);
-  }
-
-  canModify(): boolean {
-    return !this.isGhost;
-  }
-
   // Central credit point for damage this tower deals outside the projectile
   // pipeline (electric fence, thorn reflect). Mirrors ProjectileManager.recordDamage:
   // the stats cache key encodes totalDamageDealt, so milestones recompute lazily.
@@ -982,10 +973,10 @@ export class Tower {
       }
       if (targetEnemy) {
         const aimTarget = { x: this.x + ddx * rangePx, y: this.y + ddy * rangePx, id: 0 };
-        fireWhileReady(this, { kind: "enemy", ...aimTarget }, enemyManager, projectileManager, sound);
+        fireWhileReady(this, { kind: "enemy", ...aimTarget }, projectileManager, sound);
       } else {
         const cache = nearestCache(this.x, this.y, rangeSquared, caches, { x: ddx, y: ddy });
-        if (cache) fireWhileReady(this, cacheShotTarget(cache, onCacheHit), enemyManager, projectileManager, sound);
+        if (cache) fireWhileReady(this, cacheShotTarget(cache, onCacheHit), projectileManager, sound);
       }
       return;
     }
@@ -1024,13 +1015,13 @@ export class Tower {
     if (target) {
       this.aimAt(target);
       const shotTarget: FireTarget = { kind: "enemy", x: target.x, y: target.y, id: target.id };
-      fireWhileReady(this, shotTarget, enemyManager, projectileManager, sound);
+      fireWhileReady(this, shotTarget, projectileManager, sound);
       return;
     }
     const cache = nearestCache(this.x, this.y, rangeSquared, caches);
     if (cache) {
       this.aimAt(cache);
-      fireWhileReady(this, cacheShotTarget(cache, onCacheHit), enemyManager, projectileManager, sound);
+      fireWhileReady(this, cacheShotTarget(cache, onCacheHit), projectileManager, sound);
     }
   }
 
@@ -1039,12 +1030,7 @@ export class Tower {
     this.angle = Math.atan2(point.y - this.y, point.x - this.x);
   }
 
-  fire(
-    target: FireTarget,
-    _enemyManager: EnemyManagerRef,
-    projectileManager: ProjectileManagerRef,
-    sound: SoundPlayer,
-  ) {
+  fire(target: FireTarget, projectileManager: ProjectileManagerRef, sound: SoundPlayer) {
     const stats = this.stats;
     if (!(stats.fireRate > 0)) return;
     let fireDamage = stats.damage;
@@ -1205,7 +1191,6 @@ function cacheShotTarget(cache: CacheShotTarget, onCacheHit: (cacheId: number, d
 function fireWhileReady(
   tower: Tower,
   target: FireTarget,
-  enemyManager: EnemyManagerRef,
   projectileManager: ProjectileManagerRef,
   sound: SoundPlayer,
 ): void {
@@ -1213,7 +1198,7 @@ function fireWhileReady(
   let shotsThisStep = 0;
   while (tower.cooldown <= 0 && shotsThisStep < maxShotsPerStep) {
     const cooldownBeforeShot = tower.cooldown;
-    tower.fire(target, enemyManager, projectileManager, sound);
+    tower.fire(target, projectileManager, sound);
     if (tower.cooldown === cooldownBeforeShot) break;
     shotsThisStep++;
   }

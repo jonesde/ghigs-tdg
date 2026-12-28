@@ -15,7 +15,6 @@ const levelDmgMult = getGameContent().towers.tuning.levelDmgMult;
 const levelRateMult = getGameContent().towers.tuning.levelRateMult;
 const levelSplashMult = getGameContent().towers.tuning.levelSplashMult;
 const milestoneMaxTiers = getGameContent().towers.tuning.milestoneMaxTiers;
-const sellValueRatio = getGameContent().towers.tuning.sellValueRatio;
 const terrainDamageBonusMaxMult = getGameContent().towers.tuning.terrainDamageBonusMaxMult;
 const upgradeCostBase = getGameContent().towers.tuning.upgradeCostBase;
 const milestoneBonusPct = getGameContent().economy.milestoneBonusPct;
@@ -859,21 +858,6 @@ describe("Tower", () => {
     });
   });
 
-  describe("sellValue", () => {
-    it("returns totalInvested * sellValueRatio", () => {
-      const tower = new Tower("basic", 0, 0, makeSave(), makeMockGrid());
-      const expectedSellValue = Math.round(towerMeta.basic.cost * sellValueRatio);
-      expect(tower.sellValue()).toBe(expectedSellValue);
-    });
-
-    it("reflects totalInvested after upgrades", () => {
-      const tower = new Tower("basic", 0, 0, makeSave(), makeMockGrid());
-      tower.doUpgrade(makeSave()); // level 2
-      const expectedSellValue = Math.round(tower.totalInvested * sellValueRatio);
-      expect(tower.sellValue()).toBe(expectedSellValue);
-    });
-  });
-
   describe("selectTarget", () => {
     function makeEnemy(params: { x: number; y: number; hp: number; id?: number }) {
       return { x: params.x, y: params.y, hp: params.hp, removed: false, type: "minion", id: params.id ?? 1 };
@@ -1252,13 +1236,12 @@ describe("Tower", () => {
   });
 
   describe("ghost state (Phases 1 & 5)", () => {
-    it("cannot upgrade or sell while ghosted", () => {
+    it("cannot upgrade while ghosted", () => {
       const tower = new Tower("basic", 0, 0, makeSave(), makeMockGrid());
       tower.isGhost = true;
       const upgradeResult = tower.canUpgrade(makeSave());
       expect(upgradeResult.ok).toBe(false);
       expect(upgradeResult.reason).toContain("Ghosted");
-      expect(tower.sellValue()).toBe(0);
     });
 
     it("restore resets health and clears ghost flag", () => {

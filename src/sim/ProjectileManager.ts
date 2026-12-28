@@ -9,12 +9,11 @@ import { damageAgainstFlying } from "@/sim/towers/towerFlyingDamage.js";
 const bounceDamageFalloff = getGameContent().towers.tuning.bounceDamageFalloff;
 const chainRange = getGameContent().towers.tuning.chainRange;
 
-// Numerical slack on the projectile glyph when testing a hit. Not an enemy radius.
-
 const shatterpointArmorPierce = 0.5;
 const spottersMarkTarget = 0.2;
 const staticChillSlow = 0.3;
 const staticChillSeconds = 1;
+// Numerical slack on the projectile glyph when testing a hit. Not an enemy radius.
 export const projectileHitSlop = 1;
 const maxProjectileAge = 12;
 // Half-width floor for path retarget cast, as a fraction of tile size ("roughly on path").
@@ -78,7 +77,6 @@ export interface ProjectileGame {
   shieldBreaker: number;
   markTarget: number;
   antiHeal: boolean;
-  burnCircuit: boolean;
   pierceFalloff: number;
   // An aviary beside the firing tower multiplies damage against flying targets.
   flyingDamageMult: number;
@@ -89,12 +87,11 @@ export interface ProjectileGame {
   // Last homing flight direction (unit); used to retarget along path when target dies.
   lastDirX: number;
   lastDirY: number;
-  // Pre-step position. The body-path hit cast sweeps from here through the post-step point.
 }
 
 // Single source of truth for projectile pierce totals, used by every tower path.
 // Rules:
-// - railgun: 1 base hit + variant tier + forwarded `pierce` (Multi-Pierce addon);
+// - railgun: 2 base hits + one per level above 4 + forwarded `pierce` (Multi-Pierce addon);
 // - sniper variant B from level 5: `pierce ?? 1` (the Piercer statOp sets 3);
 // - every other path: 0, meaning a single hit (hitCircleProjectile treats 0 as
 //   "no pierce"). Keep this helper in sync with Tower.fire forwarding.
@@ -239,7 +236,6 @@ export interface EnemyManager {
   }[];
 }
 
-export type OnStunEffectCallback = (x: number, y: number, duration: number) => void;
 export type OnGoldRewardCallback = (amount: number) => void;
 
 // `simSeconds` is the engine clock at the instant the effect resolved. The render
@@ -313,7 +309,6 @@ export class ProjectileManager {
   private enemyManager: EnemyManager;
   private particles: ParticleSpawner | null;
   private grid: GridRef | null;
-  private onStunEffect: OnStunEffectCallback | null;
   private onGoldReward: OnGoldRewardCallback | null;
   private onCacheHit: ((cacheId: number, damage: number) => void) | null = null;
   private nextProjectileId: number;
@@ -365,7 +360,6 @@ export class ProjectileManager {
     this.enemyManager = enemyManager;
     this.particles = particles;
     this.grid = grid;
-    this.onStunEffect = null;
     this.onGoldReward = null;
     this.nextProjectileId = 1;
     this.towerLookup = towerLookup;
@@ -399,10 +393,6 @@ export class ProjectileManager {
 
   setTowerLookup(callback: ((towerId: string) => DamageCreditTarget | null) | null): void {
     this.towerLookup = callback;
-  }
-
-  setOnStunEffect(callback: OnStunEffectCallback | null): void {
-    this.onStunEffect = callback;
   }
 
   spawn(opts: {
@@ -488,7 +478,6 @@ export class ProjectileManager {
           ? Math.max(opts.markTarget ?? 0, spottersMarkTarget)
           : (opts.markTarget ?? 0),
       antiHeal: opts.antiHeal ?? false,
-      burnCircuit: false,
       pierceFalloff: opts.pierceFalloff ?? 0,
       flyingDamageMult: opts.flyingDamageMult ?? 1,
       fixedAim: opts.targetId === 0,
@@ -909,14 +898,7 @@ export class ProjectileManager {
       enemy.applySlow(projectile.slowFactor, projectile.slowDuration);
     }
 
-    if (projectile.stunDuration > 0) {
-      if (enemy.applyStun) {
-        enemy.applyStun(projectile.stunDuration);
-      }
-      if (this.onStunEffect) {
-        this.onStunEffect(enemy.x, enemy.y, projectile.stunDuration);
-      }
-    }
+    if (projectile.stunDuration > 0) enemy.applyStun?.(projectile.stunDuration);
 
     // Knockback distance is per tower in tiles; each enemy type's knockResist is
     // the only thing that shortens it, so it stays useful at every wave.
@@ -1240,13 +1222,9 @@ export class ProjectileManager {
     excludeIds?: Set<number>,
     groundOnly = false,
   ): LightningTarget | null {
-    // Allocation-free nearest-enemy search via the spatial-hash visitor. The
-    // original built (up to 4) enemy arrays per call; here we scan incrementally
-    // widening sub-ranges and stop at the first sub-range that yields a candidate
-    // (any enemy found in a smaller sub-range is strictly closer than anything in
-    // a larger one, so a later, wider scan cannot beat it). Strict `<` on squared
-    // distance preserves the original first-found-wins tie-break exactly (visitor
-    // iteration order is unchanged from getEnemiesInRange).
+    // Scans widening sub-ranges and stops at the first one that yields a candidate:
+    // an enemy found in a smaller sub-range is closer than anything only a wider one
+    // reaches. An exact distance tie keeps the earlier enemies-list entry.
     this.nearestSearchX = x;
     this.nearestSearchY = y;
     this.nearestSearchExcludeId = excludeId;
@@ -1269,8 +1247,6 @@ export class ProjectileManager {
     return this.nearestSearchBest;
   }
 
-  // Gold Rush pays a share of the bounty for a critical hit that kills, so the bonus
-  // tracks kills (which waves bound) instead of shots (which tower count multiplies).
   // Live keystone record from the run (GameEngine.refreshAllTowerBonuses).
   setKeystones(keystones: RunBonuses["keystones"]): void {
     this.keystones = keystones;
@@ -1286,6 +1262,8 @@ export class ProjectileManager {
     return this.shatterModifiers;
   }
 
+  // Gold Rush pays a share of the bounty for a critical hit that kills, so the bonus
+  // tracks kills (which waves bound) instead of shots (which tower count multiplies).
   private payCritKillBounty(bountyShare: number, enemy: { removed?: boolean; bounty?: number }): void {
     if (bountyShare <= 0 || !enemy.removed || !this.onGoldReward) return;
     const bonus = Math.ceil((enemy.bounty ?? 0) * bountyShare);

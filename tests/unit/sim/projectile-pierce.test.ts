@@ -36,7 +36,7 @@ function firingRange(towerType: string, level: number, addons: number[]) {
     return enemy;
   };
   const fireAt = (enemy: Enemy, seconds: number): void => {
-    tower.fire({ kind: "enemy", x: enemy.x, y: enemy.y, id: enemy.id }, enemyManager, projectileManager, sound);
+    tower.fire({ kind: "enemy", x: enemy.x, y: enemy.y, id: enemy.id }, projectileManager, sound);
     for (let elapsed = 0; elapsed < seconds; elapsed += fixedDeltaSeconds) projectileManager.update(fixedDeltaSeconds);
   };
   return { placeAt, fireAt, projectileManager };

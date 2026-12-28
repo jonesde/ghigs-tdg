@@ -38,7 +38,6 @@ interface MockTower {
   upgradeCostAt5: number;
   levelCosts: number[];
   totalInvested: number;
-  sellValue: number;
   sellCredit: number;
   downgradeRefund: number;
   isGhost: boolean;
@@ -69,7 +68,6 @@ function makeMockTower(overrides: Partial<MockTower> = {}): MockTower {
     upgradeCostAt5: 100,
     levelCosts,
     totalInvested: 20,
-    sellValue: 12,
     sellCredit: 12,
     downgradeRefund: 0,
     isGhost: false,
@@ -227,11 +225,10 @@ describe("TowerPanel", () => {
     expect(upgradeBtn.attributes("disabled")).toBeDefined();
   });
 
-  it("shows the snapshot sell credit rather than the 60% sell value", () => {
-    const { pinia } = mountTowerPanel(makeMockTower({ sellValue: 12, sellCredit: 20, placedAt: 120000, level: 2 }));
+  it("shows the snapshot sell credit", () => {
+    const { pinia } = mountTowerPanel(makeMockTower({ sellCredit: 20, placedAt: 120000, level: 2 }));
     const wrapper = mount(TowerPanel, { global: { plugins: [pinia] } });
     expect(wrapper.text()).toContain("Sell (+20g)");
-    expect(wrapper.text()).not.toContain("Sell (+12g)");
   });
 
   it("shows the snapshot downgrade refund", () => {
@@ -242,9 +239,7 @@ describe("TowerPanel", () => {
 
   it("shows sell button with refund value", () => {
     // biome-ignore lint/correctness/noUnusedVariables: unused stores from mount helper
-    const { pinia, gameStore, persistStore, uiStore } = mountTowerPanel(
-      makeMockTower({ sellValue: 12, placedAt: 120000 }),
-    );
+    const { pinia, gameStore, persistStore, uiStore } = mountTowerPanel(makeMockTower({ placedAt: 120000 }));
     const wrapper = mount(TowerPanel, { global: { plugins: [pinia] } });
     expect(wrapper.text()).toContain("Sell");
     expect(wrapper.text()).toContain("12g");

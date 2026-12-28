@@ -9,6 +9,7 @@ import { GameEngine } from "@/sim/GameEngine.js";
 import { GameState } from "@/sim/GameRunState.js";
 import { cacheOpenGold } from "@/sim/runBonuses.js";
 import type { Tower } from "@/sim/towers/Tower.js";
+import { cashOutAmount } from "@/sim/towers/towerEconomy.js";
 import { type CommandGridInfo, validateCommand } from "@/sim/validateCommand.js";
 import { WorkerCommandDispatcher } from "@/sim/WorkerCommandDispatcher.js";
 import {
@@ -240,7 +241,7 @@ describe("command intake through applyCommand", () => {
   it("rejects a sell with a mismatched credit: no gold, tower kept, failure recorded", () => {
     const tower = buildAgedTower();
     const goldBefore = engine.runState.gold;
-    const expectedCredit = tower.sellValue();
+    const expectedCredit = cashOutAmount(tower.totalInvested, null);
     return grantSellConfirm(tower.id).then(() => {
       const errors: string[] = [];
       const receipt = createCommandQueueReceipt();
@@ -265,7 +266,7 @@ describe("command intake through applyCommand", () => {
   it("consumes the sell grant one-shot: a retry without a fresh confirm is rejected", () => {
     const tower = buildAgedTower();
     const goldBefore = engine.runState.gold;
-    const expectedCredit = tower.sellValue();
+    const expectedCredit = cashOutAmount(tower.totalInvested, null);
     return grantSellConfirm(tower.id).then(() => {
       const receipt = createCommandQueueReceipt();
       const mismatched: Command = {
@@ -292,7 +293,9 @@ describe("command intake through applyCommand", () => {
   it("rejects executeSell with no prior confirm", () => {
     const tower = buildAgedTower();
     const goldBefore = engine.runState.gold;
-    expect(() => engine.executeSellById(tower.id, tower.sellValue())).toThrow(/no confirmed sell request/);
+    expect(() => engine.executeSellById(tower.id, cashOutAmount(tower.totalInvested, null))).toThrow(
+      /no confirmed sell request/,
+    );
     expect(engine.runState.gold).toBe(goldBefore);
     expect(engine.towerManager!.getTowerById(tower.id)).not.toBeNull();
   });
@@ -300,7 +303,7 @@ describe("command intake through applyCommand", () => {
   it("sells with the worker-recomputed credit on the granted path", () => {
     const tower = buildAgedTower();
     const goldBefore = engine.runState.gold;
-    const expectedCredit = tower.sellValue();
+    const expectedCredit = cashOutAmount(tower.totalInvested, null);
     return grantSellConfirm(tower.id).then(() => {
       expect(engine.executeSellById(tower.id, expectedCredit)).toBe(true);
       expect(engine.runState.gold).toBe(goldBefore + expectedCredit);

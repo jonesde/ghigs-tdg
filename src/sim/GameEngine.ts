@@ -2633,7 +2633,7 @@ export class GameEngine {
       const towerId = tower.type as TowerId;
       tower.keystoneRamparts = bonuses.keystones.ramparts === true;
       // The typed record folds into the run factor so every downstream consumer
-      // (_statsKey, max health, the tower bonus line) keeps reading one number.
+      // (_computeCacheKey, max health, the tower bonus line) keeps reading one number.
       // The base defense keeps the untyped health factor: it is not a tower.
       tower.runDamageMult = bonuses.damageMult * (bonuses.typeDamageMult[towerId] ?? 1);
       tower.runFireRateMult = bonuses.fireRateMult * (bonuses.typeFireRateMult[towerId] ?? 1);

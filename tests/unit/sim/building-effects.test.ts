@@ -448,14 +448,14 @@ describe("flying damage", () => {
     const projectileManager = { spawn, fireLightning };
     const sound = { playSound: vi.fn() } as never;
 
-    tower.fire({ kind: "enemy", x: 50, y: 50, id: 1 }, undefined as never, projectileManager as never, sound);
+    tower.fire({ kind: "enemy", x: 50, y: 50, id: 1 }, projectileManager as never, sound);
     expect(spawn).toHaveBeenCalledTimes(1);
     expect(spawn.mock.calls[0]![0].flyingDamageMult).toBeCloseTo(aviaryMult, 10);
 
     const lightningTower = new TowerEntity("lightning", 0, 0, undefined, grid);
     lightningTower.siteFlyingDamageMult = aviaryMult;
     lightningTower.clearStatsCache();
-    lightningTower.fire({ kind: "enemy", x: 50, y: 50, id: 1 }, undefined as never, projectileManager as never, sound);
+    lightningTower.fire({ kind: "enemy", x: 50, y: 50, id: 1 }, projectileManager as never, sound);
     expect(fireLightning).toHaveBeenCalledTimes(1);
     expect(fireLightning.mock.calls[0]![0].flyingDamageMult).toBeCloseTo(aviaryMult, 10);
   });
