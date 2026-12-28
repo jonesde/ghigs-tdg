@@ -52,7 +52,6 @@ class FiringSprite {
   }
 
   draw(frames: TowerFrameSet | undefined, size: number, blend: number, animDt: number, color: number): void {
-    this.animationElapsed += animDt;
     const texture = frames?.frames[fireFrame(frames, this.animationElapsed)];
     if (texture && this.sprite.texture !== texture) this.sprite.texture = texture;
     const x = this.track.x(blend);
@@ -62,7 +61,6 @@ class FiringSprite {
     this.sprite.rotation = angle;
     this.sprite.scale.set(size / this.sprite.texture.width);
 
-    this.flashLife -= animDt;
     if (this.flashLife > 0) {
       const reach = size * 0.5;
       this.flash.visible = true;
@@ -73,6 +71,9 @@ class FiringSprite {
     } else {
       this.flash.visible = false;
     }
+    // Aged after the draw: at 8x one step is longer than the whole flash.
+    this.animationElapsed += animDt;
+    this.flashLife -= animDt;
   }
 
   destroy(): void {

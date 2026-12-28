@@ -315,7 +315,7 @@ let projectileManager!: ProjectileManager;
 let particleManager!: ParticleManager;
 // Finding 7: particles are a render-only main-thread effect. The worker ships
 // sparse spawn requests (particleSpawns); the main thread owns this ParticleSystem,
-// advances it once per posted snapshot (gated on the game clock), and feeds the
+// advances it once per rendered snapshot (gated on the game clock), and feeds the
 // render ParticleManager.
 const mainParticleSystem = new ParticleSystem();
 let effectManager!: EffectManager;
@@ -327,6 +327,7 @@ let mapSiteLayer: MapSiteLayer | null = null;
 // one snapshot across multiple rAF frames (see snapshotAnimDt).
 let lastRenderedFrameId: number | null = null;
 let lastRenderedWorkerGeneration: number | null = null;
+let lastRenderedSimSeconds: number | null = null;
 
 // perfEnabled is the first-load latch (see perfSession.ts). The worker hears it
 // through the init message. Off means the render loop does not call performance.now().
@@ -1108,9 +1109,10 @@ function renderLoop(): void {
   }
 
   const isNewSnapshot = isNewSnapshotRendered(snapshot, lastRenderedFrameId, lastRenderedWorkerGeneration);
-  const animDt = snapshotAnimDt(snapshot, lastRenderedFrameId, lastRenderedWorkerGeneration);
+  const animDt = snapshotAnimDt(snapshot, lastRenderedFrameId, lastRenderedWorkerGeneration, lastRenderedSimSeconds);
   lastRenderedFrameId = snapshot.frameId;
   lastRenderedWorkerGeneration = snapshot.meta.workerGeneration ?? null;
+  lastRenderedSimSeconds = snapshot.meta.simSeconds ?? null;
 
   mapSiteLayer?.sync(snapshot);
   const grid = gameStore.grid;
@@ -1123,9 +1125,11 @@ function renderLoop(): void {
   let particlesMs = 0;
   if (webglWorld) {
     const worldStartedAt = spanStart(perfEnabled);
-    mainParticleSystem.update(animDt);
     worldRenderer!.setViewRect(displayedRect);
     worldRenderer!.render({ snapshot, animDt, particles: mainParticleSystem.getRenderData(), baseCenter });
+    // Aged after the draw: a burst this snapshot delivered would otherwise lose the
+    // whole step before its first frame.
+    mainParticleSystem.update(animDt);
     enemiesMs = spanEnd(perfEnabled, "render.world", worldStartedAt);
   } else {
     const enemiesStartedAt = spanStart(perfEnabled);
@@ -1168,8 +1172,8 @@ function renderLoop(): void {
     // requests, and the main-thread ParticleSystem advances once per posted
     // snapshot on the game clock (frozen while paused, scaled by timeScale).
     const particlesStartedAt = spanStart(perfEnabled);
-    mainParticleSystem.update(animDt);
     particleManager.syncFromGameEngine(mainParticleSystem.getRenderData());
+    mainParticleSystem.update(animDt);
     particlesMs = spanEnd(perfEnabled, "render.particles", particlesStartedAt);
   }
 

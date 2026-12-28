@@ -179,15 +179,15 @@ export class EnemySpriteLayer {
 
   private drawDeathPops(animDt: number): void {
     this.pops.clear();
-    for (const pop of this.deathPops) pop.age += animDt;
-    this.deathPops = this.deathPops.filter((pop) => pop.age < pop.seconds);
     for (const pop of this.deathPops) {
       const progress = pop.age / pop.seconds;
       const radius = pop.radius * (0.35 + 0.65 * Math.sqrt(progress));
       this.pops
         .circle(pop.x, pop.y, radius)
         .stroke({ color: pop.color, width: 2 * (1 - progress) + 0.5, alpha: 0.7 * (1 - progress) });
+      pop.age += animDt;
     }
+    this.deathPops = this.deathPops.filter((pop) => pop.age < pop.seconds);
   }
 
   dispose(): void {

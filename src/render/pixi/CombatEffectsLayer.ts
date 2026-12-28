@@ -139,6 +139,9 @@ export class CombatEffectsLayer {
     }
   }
 
+  // ingest already discounted the time an effect waited in the worker, so each draw
+  // shows an effect first and ages it after. TowerSpriteLayer and EnemySpriteLayer
+  // follow the same order.
   draw(
     blend: number,
     animDt: number,
@@ -205,8 +208,6 @@ export class CombatEffectsLayer {
   }
 
   private drawLightning(animDt: number): void {
-    for (const bolt of this.bolts) bolt.life -= animDt;
-    this.bolts = this.bolts.filter((bolt) => bolt.life > 0);
     for (const bolt of this.bolts) {
       const alpha = Math.max(0, bolt.life / lightningLifeSeconds);
       const deltaX = bolt.endX - bolt.startX;
@@ -223,13 +224,12 @@ export class CombatEffectsLayer {
       points.push(bolt.endX, bolt.endY);
       this.arcs.poly(points, false).stroke({ color: lightningColor, width: 5, alpha: 0.25 * alpha, join: "round" });
       this.arcs.poly(points, false).stroke({ color: 0xdff1ff, width: 1.6, alpha, join: "round" });
+      bolt.life -= animDt;
     }
+    this.bolts = this.bolts.filter((bolt) => bolt.life > 0);
   }
 
   private drawStuns(animDt: number, enemyPosition: (enemyId: number) => { x: number; y: number } | null): void {
-    this.stunClock += animDt;
-    for (const stun of this.stuns) stun.life -= animDt;
-    this.stuns = this.stuns.filter((stun) => stun.life > 0);
     for (const stun of this.stuns) {
       const target = stun.targetId === null ? null : enemyPosition(stun.targetId);
       const centerX = target?.x ?? stun.x;
@@ -244,6 +244,9 @@ export class CombatEffectsLayer {
       }
       this.arcs.poly(points, true).stroke({ color: lightningColor, width: 2.5, alpha: 0.3 * lifeRatio });
       this.arcs.poly(points, true).stroke({ color: 0xffffff, width: 1, alpha: 0.5 * lifeRatio });
+      stun.life -= animDt;
     }
+    this.stuns = this.stuns.filter((stun) => stun.life > 0);
+    this.stunClock += animDt;
   }
 }

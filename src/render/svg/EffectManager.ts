@@ -379,22 +379,11 @@ export class EffectManager {
     }
   }
 
-  // Ages every live effect before drawing, so nothing is skipped by the pool
-  // bound (the collections are capped at the pool size on insert, so both loops
-  // below are bounded). Aging inside the draw loop used to leave every entry past
-  // the last pool slot at a frozen life: it never expired, never left the map, and
-  // permanently held its slot.
+  // Draws, then ages: the insert already discounted the time an effect waited in the
+  // worker, so aging first would take the step twice and hide a new bolt at 8x.
+  // Aging is its own loop over every entry, so none past the last pool slot can
+  // freeze at its current life and hold that slot for the rest of the run.
   private syncLightning(dt: number): void {
-    const expiring = this.expiringLightningKeys;
-    expiring.length = 0;
-    for (const [id, effect] of this.lightningEffects) {
-      effect.life -= dt;
-      if (effect.life <= 0) expiring.push(id);
-    }
-    for (const id of expiring) {
-      this.lightningEffects.delete(id);
-    }
-
     let slotIndex = 0;
     for (const effect of this.lightningEffects.values()) {
       if (slotIndex >= this.lightningPool.length) break;
@@ -420,6 +409,16 @@ export class EffectManager {
 
     for (let i = slotIndex; i < this.lightningPool.length; i++) {
       this.lightningPool[i]!.style.visibility = "hidden";
+    }
+
+    const expiring = this.expiringLightningKeys;
+    expiring.length = 0;
+    for (const [id, effect] of this.lightningEffects) {
+      effect.life -= dt;
+      if (effect.life <= 0) expiring.push(id);
+    }
+    for (const id of expiring) {
+      this.lightningEffects.delete(id);
     }
   }
 
@@ -460,16 +459,6 @@ export class EffectManager {
   }
 
   private syncStun(dt: number): void {
-    const expiring = this.expiringStunKeys;
-    expiring.length = 0;
-    for (const [key, effect] of this.stunEffects) {
-      effect.remainingLife -= dt;
-      if (effect.remainingLife <= 0) expiring.push(key);
-    }
-    for (const key of expiring) {
-      this.stunEffects.delete(key);
-    }
-
     let slotIndex = 0;
     for (const effect of this.stunEffects.values()) {
       if (slotIndex >= this.stunPool.length) break;
@@ -511,6 +500,16 @@ export class EffectManager {
 
     for (let i = slotIndex; i < this.stunPool.length; i++) {
       this.stunPool[i]!.style.visibility = "hidden";
+    }
+
+    const expiring = this.expiringStunKeys;
+    expiring.length = 0;
+    for (const [key, effect] of this.stunEffects) {
+      effect.remainingLife -= dt;
+      if (effect.remainingLife <= 0) expiring.push(key);
+    }
+    for (const key of expiring) {
+      this.stunEffects.delete(key);
     }
   }
 

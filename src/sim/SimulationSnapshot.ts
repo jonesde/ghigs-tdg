@@ -200,7 +200,7 @@ export interface SnapshotMeta {
   bossesKilledThisRun: number;
   bossesReachedBaseThisRun: number;
   // camera is excluded — main-thread-only UI state, read from gameStore.camera directly
-  lastScaledDt: number; // renderer uses this for animation interpolation
+  lastScaledDt: number; // one tick; the renderer ages effects by the simSeconds difference and falls back to this
   simSeconds?: number;
   // Sim seconds discarded by the accumulator cap / tick-error path (see
   // GameEngine.droppedSimSeconds). Optional so hand-built test metas can omit it.

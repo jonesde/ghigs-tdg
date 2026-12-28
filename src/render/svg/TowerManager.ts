@@ -247,8 +247,6 @@ class TowerRenderProxy {
       }
     }
 
-    this.scaledElapsed += dt;
-
     let frameIdx = 0;
     if (this.animConfig) {
       const elapsed = this.scaledElapsed - this.animStartElapsed;
@@ -257,6 +255,7 @@ class TowerRenderProxy {
         this.animConfig = null;
       }
     }
+    this.scaledElapsed += dt;
     const spriteId = `tower-${tower.type}-f${frameIdx}`;
     if (spriteId !== this.lastSpriteId) {
       this.el.setAttribute("href", `#${spriteId}`);
@@ -324,13 +323,13 @@ class SentryRenderProxy {
         this.animStartElapsed = this.scaledElapsed;
       }
     }
-    this.scaledElapsed += dt;
     let frameIndex = 0;
     if (this.animConfig) {
       const elapsed = this.scaledElapsed - this.animStartElapsed;
       frameIndex = computeTowerFrame(this.animConfig, elapsed);
       if (elapsed >= this.animConfig.duration) this.animConfig = null;
     }
+    this.scaledElapsed += dt;
     const spriteId = `tower-${sentry.sprite}-f${frameIndex}`;
     if (spriteId !== this.lastSpriteId) {
       this.el.setAttribute("href", `#${spriteId}`);

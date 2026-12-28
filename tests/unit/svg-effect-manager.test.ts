@@ -305,6 +305,18 @@ describe("EffectManager", () => {
       expect(Number(polylines[0]!.getAttribute("opacity"))).toBeCloseTo(0.5, 2);
     });
 
+    it("draws a new effect at full life even when the step that delivered it is longer, then ages it out", () => {
+      const longStep = 0.5;
+      const bolt = { x1: 0, y1: 0, x2: 10, y2: 10, simSeconds: 10 };
+      syncEffects(10, [bolt], [{ x: 5, y: 5, simSeconds: 10 }], [], longStep);
+      expect(lightningPolylines(layer)[0]!.getAttribute("opacity")).toBe("1.000");
+      expect(visibleCount(stunGroups(layer))).toBe(1);
+
+      manager.syncFromGameEngine(null, null, null, null, false, 0);
+      expect(lightningPolylines(layer)[0]!.style.visibility).toBe("hidden");
+      expect(visibleCount(stunGroups(layer))).toBe(0);
+    });
+
     it("drops a stun mark that spent its whole life in the worker effect buffer", () => {
       syncEffects(12, undefined, [{ x: 5, y: 5, simSeconds: 10.5 }]);
       expect(visibleCount(stunGroups(layer))).toBe(0);
