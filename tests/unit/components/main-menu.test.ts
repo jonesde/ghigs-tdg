@@ -220,7 +220,7 @@ describe("MainMenu", () => {
     // Aftermath background — while the unselected world is never loaded in full.
     // That is what keeps the rail off the theme-size catalog.
     expect(Object.keys(themeStore.loadedThemes)).not.toContain("the-aftermath");
-    expect(themeStore.menuBackgrounds["the-aftermath"]).toContain("#2a1c16");
+    expect(themeStore.menuBackgrounds["the-aftermath"]).toContain('id="a-menu-ground"');
   });
 
   it("highlights the currently selected world card", () => {

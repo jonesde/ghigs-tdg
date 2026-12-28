@@ -182,12 +182,13 @@ function startNode(node: RegionMapNodeView) {
 }
 
 .map-node.locked {
-  opacity: 0.35;
+  opacity: 0.55;
   cursor: not-allowed;
 }
 
+/* Opaque, so the number and the small wave line stay readable on any map art. */
 .map-node-circle {
-  fill: var(--color-accent-soft);
+  fill: color-mix(in srgb, var(--color-accent) 14%, #120e0c);
   stroke: var(--color-accent-strong);
   stroke-width: 5;
 }
@@ -197,11 +198,11 @@ function startNode(node: RegionMapNodeView) {
 }
 
 .map-node:hover:not(.locked) .map-node-circle {
-  fill: var(--color-accent-hover);
+  fill: color-mix(in srgb, var(--color-accent) 28%, #120e0c);
 }
 
 .map-node.selected .map-node-circle {
-  fill: var(--color-accent-hover);
+  fill: color-mix(in srgb, var(--color-accent) 28%, #120e0c);
   stroke-width: 9;
 }
 

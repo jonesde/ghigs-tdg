@@ -447,11 +447,18 @@ describe("Map Theme System", () => {
 
     it("every manifest theme ships a menu background sidecar that paints", async () => {
       const store = createTestMapThemeStore();
+      const knownIds = new Set<string>();
       for (const theme of store.availableThemes) {
         const preview = await store.ensureMenuBackgroundLoaded(theme.id);
         expect(preview, `${theme.id} sidecar`).toBeDefined();
         expect(preview!.startsWith("<svg")).toBe(true);
-        expect(preview!.includes("url(#")).toBe(false);
+        // The menu inlines every world's background at once, so a shared id would paint one
+        // world with the gradients of another.
+        const ownIds = new Set([...preview!.matchAll(/\sid=["']([^"']+)["']/g)].map((match) => match[1]!));
+        for (const id of ownIds) expect(knownIds.has(id), `${theme.id} shares the id ${id}`).toBe(false);
+        for (const id of ownIds) knownIds.add(id);
+        const references = [...preview!.matchAll(/url\(#([^)]+)\)|href=["']#([^"']+)["']/g)];
+        for (const match of references) expect(ownIds).toContain(match[1] ?? match[2]);
       }
     });
 
