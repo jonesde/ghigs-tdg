@@ -6,6 +6,8 @@ import { useGameStore } from "./game";
 export type ChatLogEntry = { from: "player" | "commander"; text: string };
 export type LlmTraceEntry = { responseText: string; commandSummary: string };
 
+const DEFAULT_NOTIFICATION_MS = 3000;
+const WAITING_NOTIFICATION_LIMIT = 3;
 const LLM_TRACE_LIMIT = 50;
 const LLM_TRACE_TEXT_LIMIT = 8000;
 
@@ -57,6 +59,11 @@ interface NotificationState {
   expires: number;
 }
 
+interface WaitingNotification {
+  message: string;
+  duration: number;
+}
+
 interface UiStateShape {
   showPauseMenu: boolean;
   showSkillTree: boolean;
@@ -65,6 +72,7 @@ interface UiStateShape {
   showMinimap: boolean;
   confirmDialog: ConfirmDialogState | null;
   notification: NotificationState | null;
+  waitingNotifications: WaitingNotification[];
   debugPanelVisible: boolean;
   enemyCommander: string | "none";
   chatLog: ChatLogEntry[];
@@ -81,6 +89,7 @@ function defaultUiState(): UiStateShape {
     showMinimap: false,
     confirmDialog: null,
     notification: null,
+    waitingNotifications: [],
     debugPanelVisible: false,
     enemyCommander: "none",
     chatLog: [],
@@ -117,12 +126,22 @@ export const useUiStore = defineStore("ui", {
       };
     },
 
-    showNotification(message: string, duration?: number) {
-      this.notification = { message, expires: Date.now() + (duration || 3000) };
+    // A notice that arrives while another is up waits its turn, so both can be read.
+    // The list is short: a player who triggers many wants the recent ones.
+    showNotification(message: string, duration: number = DEFAULT_NOTIFICATION_MS) {
+      const shown = this.notification;
+      if (!shown || shown.message === message || Date.now() >= shown.expires) {
+        this.notification = { message, expires: Date.now() + duration };
+        return;
+      }
+      if (this.waitingNotifications.some((waiting) => waiting.message === message)) return;
+      this.waitingNotifications.push({ message, duration });
+      if (this.waitingNotifications.length > WAITING_NOTIFICATION_LIMIT) this.waitingNotifications.shift();
     },
 
     hideNotification() {
-      this.notification = null;
+      const next = this.waitingNotifications.shift();
+      this.notification = next ? { message: next.message, expires: Date.now() + next.duration } : null;
     },
 
     // Both clear the dialog first, so a callback can open the next one.
@@ -286,9 +305,11 @@ export const useUiStore = defineStore("ui", {
 
     // The commander can be started before the run, on its own screen, and its worker is
     // already running: losing the selection here would leave it on with nothing to stop it.
+    // Notices stay because one raised on the menu may not have been read yet.
     initForRun(savedState: Partial<UiStateShape> | null) {
-      const { enemyCommander, chatLog, llmTraceLog } = this;
-      this.$state = { ...defaultUiState(), enemyCommander, chatLog, llmTraceLog, ...(savedState || {}) };
+      const { enemyCommander, chatLog, llmTraceLog, notification, waitingNotifications } = this;
+      const kept = { enemyCommander, chatLog, llmTraceLog, notification, waitingNotifications };
+      this.$state = { ...defaultUiState(), ...kept, ...(savedState || {}) };
     },
   },
 });

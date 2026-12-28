@@ -20,7 +20,6 @@ import {
   normalizeTemperature,
 } from "@/commanders/llm/types.js";
 import { postUpdateInstructions } from "@/commanders/relay.js";
-import MenuNotification from "@/components/MenuNotification.vue";
 import { useScrimClose } from "@/composables/scrimClose.js";
 import { usePersistStore } from "@/stores/persist.js";
 import { useUiStore } from "@/stores/ui.js";
@@ -192,7 +191,6 @@ function goBack() {
 
 <template>
   <div class="commanders-screen">
-    <MenuNotification />
     <div class="commanders-content">
       <h1 class="screen-title">Enemy Commanders</h1>
 

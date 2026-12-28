@@ -57,6 +57,27 @@ describe("UiStore", () => {
     });
   });
 
+  describe("notifications", () => {
+    it("restarts the time of a repeated notice instead of queueing it", () => {
+      store.showNotification("Refunds open between runs", 1000);
+      const firstExpiry = store.notification!.expires;
+      store.showNotification("Refunds open between runs", 5000);
+      expect(store.notification!.expires).toBeGreaterThan(firstExpiry);
+      store.hideNotification();
+      expect(store.notification).toBeNull();
+    });
+
+    it("keeps only the latest few waiting", () => {
+      for (const message of ["shown", "one", "two", "three", "four"]) store.showNotification(message);
+      const seen: string[] = [];
+      while (store.notification) {
+        seen.push(store.notification.message);
+        store.hideNotification();
+      }
+      expect(seen).toEqual(["shown", "two", "three", "four"]);
+    });
+  });
+
   describe("showConfirm / hideConfirm / executeConfirm", () => {
     it("showConfirm sets the dialog with defaults", () => {
       store.showConfirm({ title: "Test", message: "Are you sure?" });
@@ -404,6 +425,15 @@ describe("UiStore", () => {
       expect(store.enemyCommander).toBe("stubby");
       expect(store.chatLog).toEqual([{ from: "player", text: "hello" }]);
       expect(store.llmTraceLog).toEqual([{ responseText: "[]", commandSummary: "no commands" }]);
+    });
+
+    it("keeps notices raised on the menu", () => {
+      store.showNotification("Damaged save");
+      store.showNotification("Second notice");
+      store.initForRun(null);
+      expect(store.notification?.message).toBe("Damaged save");
+      store.hideNotification();
+      expect(store.notification?.message).toBe("Second notice");
     });
 
     it("overrides defaults with savedState fields", () => {

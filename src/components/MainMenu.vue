@@ -2,7 +2,6 @@
 import { computed, onMounted, ref } from "vue";
 import { useRouter } from "vue-router";
 import GeneratedMapDialog from "@/components/GeneratedMapDialog.vue";
-import MenuNotification from "@/components/MenuNotification.vue";
 import ProgressiveMapDialog from "@/components/ProgressiveMapDialog.vue";
 import { resumeCheckpointRun } from "@/composables/resumeRun.js";
 import { getGameContent } from "@/content/gameContent.js";
@@ -147,7 +146,6 @@ function openSkillTree() {
 
 <template>
   <div class="main-menu">
-    <MenuNotification />
     <div class="menu-background" v-html="menuBackgroundSvg"></div>
     <div class="menu-scrim" aria-hidden="true"></div>
     <div class="menu-home">

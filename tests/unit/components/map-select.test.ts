@@ -1,7 +1,7 @@
 // @ts-nocheck
-import { mount } from "@vue/test-utils";
+import { enableAutoUnmount, mount } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { RouteRecordRaw } from "vue-router";
 import { createMemoryHistory, createRouter } from "vue-router";
 import { mockDefaultTheme } from "@/../tests/helpers/mock-stores.js";
@@ -50,6 +50,9 @@ function markerByLabel(wrapper: ReturnType<typeof mount>, label: string) {
 async function flushNavigation() {
   await new Promise((resolve) => setTimeout(resolve, 100));
 }
+
+// The map dialogs teleport into body and listen for keys on window.
+enableAutoUnmount(afterEach);
 
 describe("MapSelect", () => {
   beforeEach(() => {

@@ -416,6 +416,9 @@ current save exists.
 a running sim, and the run resumes only when the last one closes. `Space` closes open overlays before it toggles
 the sim.
 
+`uiStore.showNotification` is the one way to show a notice, from any screen. `NotificationToast` in `App.vue` draws it
+above every dialog. A second notice waits for the first to time out; at most three wait, and the oldest is dropped.
+
 ### Keyboard
 
 The mapping was tuned by hand in play and is frozen: change it only on request, and add new keys only in free

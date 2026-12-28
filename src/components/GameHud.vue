@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch } from "vue";
+import { computed, onMounted, onUnmounted, ref } from "vue";
 import { dispatchCommand } from "@/sim/commandBus.js";
 import { getMapDisplayName } from "@/sim/grid/Map.js";
 import { buildingEffectSummaryParts, runBonusSummaryParts } from "@/sim/runBonuses.js";
@@ -25,38 +25,6 @@ const bonusParts = computed(() => [
   ...buildingEffectSummaryParts(gameStore.buildingEffects),
 ]);
 
-// uiStore.showNotification stamps an absolute expiry, so one timer per
-// notification replaces polling the store: on arrival schedule the remaining
-// wait, and clear the toast when it fires.
-let expiryTimer: number | null = null;
-
-function clearExpiryTimer(): void {
-  if (expiryTimer !== null) {
-    clearTimeout(expiryTimer);
-    expiryTimer = null;
-  }
-}
-
-function hideExpiredNotification(): void {
-  clearExpiryTimer();
-  uiStore.hideNotification();
-}
-
-watch(
-  () => uiStore.notification,
-  (notification) => {
-    clearExpiryTimer();
-    if (!notification) return;
-    const remaining = notification.expires - Date.now();
-    if (remaining <= 0) {
-      hideExpiredNotification();
-      return;
-    }
-    expiryTimer = window.setTimeout(hideExpiredNotification, remaining);
-  },
-  { immediate: true },
-);
-
 const barRef = ref<HTMLElement | null>(null);
 let barHeightObserver: ResizeObserver | null = null;
 
@@ -81,7 +49,6 @@ onMounted(() => {
 });
 
 onUnmounted(() => {
-  clearExpiryTimer();
   barHeightObserver?.disconnect();
   barHeightObserver = null;
   document.documentElement.style.removeProperty("--hud-height");
@@ -171,11 +138,6 @@ onUnmounted(() => {
         <button class="hud-btn" id="menuBtn" aria-label="Pause menu" @click="uiStore.openPauseMenu()">☰</button>
       </div>
     </div>
-    <transition name="notification">
-      <div v-if="uiStore.notification" class="notification-toast">
-        <span class="notification-message">{{ uiStore.notification?.message }}</span>
-      </div>
-    </transition>
   </div>
 </template>
 
@@ -201,40 +163,6 @@ onUnmounted(() => {
 
 .hud-container {
   position: relative;
-}
-
-.notification-toast {
-  position: absolute;
-  /* Clears the HUD bar below it. */
-  top: calc(var(--hud-height) + 8px);
-  left: 50%;
-  transform: translateX(-50%);
-  background: var(--color-panel);
-  border: 1px solid var(--color-border);
-  border-radius: 6px;
-  padding: 6px 16px;
-  z-index: 11;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
-  user-select: none;
-}
-
-.notification-message {
-  font-size: var(--font-md);
-  color: var(--color-text);
-  font-weight: 500;
-}
-
-.notification-enter-active {
-  transition: opacity 0.2s ease;
-}
-
-.notification-leave-active {
-  transition: opacity 0.3s ease;
-}
-
-.notification-enter-from,
-.notification-leave-to {
-  opacity: 0;
 }
 
 .hud-left, .hud-center, .hud-right, .hud-center-extra {

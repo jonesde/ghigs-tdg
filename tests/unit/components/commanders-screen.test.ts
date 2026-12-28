@@ -349,7 +349,7 @@ describe("CommandersScreen", () => {
     endpointInput.dispatchEvent(new Event("input", { bubbles: true }));
     const testButton = [...dialog.querySelectorAll("button")].find((button) => button.textContent === "Test");
     testButton?.click();
-    await vi.waitUntil(() => document.body.textContent?.includes("Endpoint accepted a request."));
+    await vi.waitUntil(() => uiStore.notification?.message === "Endpoint accepted a request.");
     expect(persistStore.llmCommanders).toHaveLength(0);
     const parsed = JSON.parse(requestBody) as { messages?: Array<{ role?: string; content?: string }> };
     const messages = parsed.messages ?? [];

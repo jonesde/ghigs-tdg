@@ -210,67 +210,6 @@ describe("GameHud", () => {
     expect(wrapper.text()).toContain("25");
   });
 
-  it("shows a notification toast and hides it when its expiry timer fires", async () => {
-    vi.useFakeTimers();
-    try {
-      const { pinia, uiStore } = mountGameHud();
-      const wrapper = mount(GameHud, { global: { plugins: [pinia] } });
-
-      uiStore.showNotification("Cache opened", 3000);
-      await wrapper.vm.$nextTick();
-      expect(wrapper.find(".notification-toast").exists()).toBe(true);
-      expect(wrapper.get(".notification-message").text()).toBe("Cache opened");
-
-      vi.advanceTimersByTime(3000);
-      await wrapper.vm.$nextTick();
-      expect(wrapper.find(".notification-toast").exists()).toBe(false);
-      expect(uiStore.notification).toBeNull();
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  it("does not show a notification that arrived already expired", async () => {
-    vi.useFakeTimers();
-    try {
-      const { pinia, uiStore } = mountGameHud();
-      const wrapper = mount(GameHud, { global: { plugins: [pinia] } });
-
-      uiStore.showNotification("Stale", 3000);
-      await wrapper.vm.$nextTick();
-      vi.advanceTimersByTime(5000);
-      uiStore.showNotification("Already gone", 1);
-      await wrapper.vm.$nextTick();
-      vi.advanceTimersByTime(1);
-      await wrapper.vm.$nextTick();
-
-      expect(wrapper.find(".notification-toast").exists()).toBe(false);
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  it("drops a pending expiry timer when the notification is replaced", async () => {
-    vi.useFakeTimers();
-    try {
-      const { pinia, uiStore } = mountGameHud();
-      const wrapper = mount(GameHud, { global: { plugins: [pinia] } });
-
-      uiStore.showNotification("First", 3000);
-      await wrapper.vm.$nextTick();
-      vi.advanceTimersByTime(2000);
-      uiStore.showNotification("Second", 5000);
-      await wrapper.vm.$nextTick();
-
-      // The first notification's timer must not take the second one down early.
-      vi.advanceTimersByTime(1500);
-      await wrapper.vm.$nextTick();
-      expect(wrapper.get(".notification-message").text()).toBe("Second");
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
   it("displays current time scale", () => {
     // biome-ignore lint/correctness/noUnusedVariables: unused stores from mount helper
     const { pinia, gameStore, persistStore, uiStore } = mountGameHud();

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import ConfirmDialog from "@/components/ConfirmDialog.vue";
+import NotificationToast from "@/components/NotificationToast.vue";
 import "@/components/detailPanel.css";
 </script>
 
@@ -7,6 +8,7 @@ import "@/components/detailPanel.css";
   <div class="app-container">
     <router-view />
     <ConfirmDialog />
+    <NotificationToast />
   </div>
 </template>
 
