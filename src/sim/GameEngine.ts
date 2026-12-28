@@ -2286,11 +2286,13 @@ export class GameEngine {
   }
 
   // Gold for starting the next wave now, or null when an early call is not allowed:
-  // during a hold or picker, on the victory wave, or while the current wave is still
-  // emitting. Between waves the call only skips the countdown and pays nothing.
+  // during a hold or picker, before the unpause that follows a block placement (it starts
+  // its own countdown and would swallow the call), on the victory wave, or while the current
+  // wave is still emitting. Between waves the call only skips the countdown and pays nothing.
   earlyCallGold(): number | null {
     const manager = this.waveManager;
     if (!manager || this.progressivePlacementHold || this.runState.bonusPicker) return null;
+    if (this.progressiveResumeMode !== null) return null;
     if (this.runState.state !== GameState.PLAYING && this.runState.state !== GameState.PAUSED) return null;
     if (manager.currentWave >= victoryWave) return null;
     if (manager.betweenWaves) return manager.currentWave === 0 ? null : 0;

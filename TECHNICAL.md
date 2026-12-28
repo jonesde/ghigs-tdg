@@ -251,8 +251,8 @@ Mechanisms here; numbers and reasons in `plans/BalanceNotes.md`.
   inside a run stays limited. Cut after `bountyFullThroughWave`, scaled by region.
 - Wave clear gold (`economy.waveClearGold`) on full clears only.
 - Calling the next wave early (`g`, `earlyCallGold`) pays clear gold × `earlyCallClearGoldMult` × the fraction of
-  the wave timer left; between waves it is a free countdown skip. Unavailable during holds, the picker, the victory
-  wave, or while the wave is still emitting.
+  the wave timer left; between waves it is a free countdown skip. Unavailable during holds and
+  their undo window, the picker, the victory wave, or while the wave is still emitting.
 - Build surcharge: each owned non-wall tower adds `buildCostEscalation.goldPerTower` to the next build.
 - Gems: milestones (waves 15/30/50, doubled the first time per map), boss kills, and the end-of-run bonus, all scaled
   by the map gem multiplier and difficulty. Wave clears pay no gems.

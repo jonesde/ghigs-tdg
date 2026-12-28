@@ -120,6 +120,18 @@ describe("progressive placement hold", () => {
     expect(engine.progressiveResumeMode).toBeNull();
   });
 
+  it("offers no early call between a placement and the unpause that starts its countdown", () => {
+    const site = firstOfferedSite();
+    expect(engine.placeProgressiveBlock(site.templateIndex, site.rotation, site.blockX, site.blockY)).toBe(true);
+    expect(engine.earlyCallGold()).toBeNull();
+    expect(applyCommand(engine, { commandId: 1, type: "action:callNextWave" })).toBe(false);
+    engine.togglePause();
+    expect(engine.earlyCallGold()).toBe(0);
+    expect(applyCommand(engine, { commandId: 2, type: "action:callNextWave" })).toBe(true);
+    engine.update(fixedDeltaSeconds);
+    expect(waveManager().currentWave).toBe(4);
+  });
+
   it("launches the expiry wave on unpause instead of at placement", () => {
     reachWave(3);
     const manager = waveManager();
