@@ -30,6 +30,8 @@ export type MainToWorkerMessage =
       persistState: PersistState;
       themeBundle: ThemeBundle;
       mapIndex: number;
+      // A new one for every run (GameEngine.runSeed). A checkpoint brings its own, which wins.
+      runSeed: number;
       randomMapParams?: unknown;
       progressiveMapParams?: unknown;
       // A wave-boundary save to replay onto the loaded map instead of starting at wave 0.

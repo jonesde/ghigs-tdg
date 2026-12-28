@@ -94,6 +94,7 @@ export const RandomMapParamsSchema = z.looseObject({
 export const RunCheckpointSchema = z
   .object({
     version: z.literal(runCheckpointVersion),
+    runSeed: count.exactOptional(),
     themeId: z.string(),
     mapIndex: z.number().int().min(customProgressiveMapIndex),
     randomMapParams: RandomMapParamsSchema.nullable(),

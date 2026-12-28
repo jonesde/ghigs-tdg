@@ -523,6 +523,7 @@ self.onmessage = async (event: MessageEvent<MainToWorkerMessage>) => {
           msg.randomMapParams,
           new WorkerParticleSpawner(),
         );
+        engine.runSeed = msg.runSeed;
         // Reset persist-flush tracking for the new run.
         lastFlushWave = 0;
         lastFlushMilestoneKeys = 0;

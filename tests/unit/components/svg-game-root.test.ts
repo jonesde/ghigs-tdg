@@ -150,6 +150,18 @@ describe("SvgGameRoot", () => {
     wrapper.unmount();
   });
 
+  it("gives every run its own seed", async () => {
+    const seeds = new Set<unknown>();
+    for (let run = 0; run < 3; run++) {
+      const wrapper = await mountRun();
+      const { runSeed } = currentWorker().posted[0] as { runSeed?: number };
+      expect(Number.isInteger(runSeed)).toBe(true);
+      seeds.add(runSeed);
+      wrapper.unmount();
+    }
+    expect(seeds.size).toBe(3);
+  });
+
   it("resumes a custom generated run from its checkpoint", async () => {
     const randomMapParams = { width: 20, height: 20, level: 2, style: "open", regionId: 1, seed: 77 };
     const checkpoint = { ...campaignCheckpoint(), mapIndex: customRandomMapIndex, randomMapParams } as RunCheckpoint;

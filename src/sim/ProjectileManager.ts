@@ -317,7 +317,7 @@ export class ProjectileManager {
   private pendingStuns: PendingEffectBuffer<StunVisualEffect>;
   private renderDataBuffer: Array<{ id: number; x: number; y: number; radius: number; color: string; icon: string }> =
     [];
-  // Seeded combat-roll source, forked per run by GameEngine from (map seed, runId).
+  // Seeded combat-roll source, forked per run by GameEngine from (map seed, runSeed).
   // Defaults to Math.random only so render-side / legacy test constructions keep
   // working; the sim hot path always runs on the injected fork for replay determinism.
   private rng: () => number = Math.random;

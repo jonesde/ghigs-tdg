@@ -9,6 +9,10 @@ import type { SellOptionMode } from "./towers/SkillTree.js";
 // earned. Resuming loads the same map and replays the purchases onto it.
 export const runCheckpointVersion = 1;
 
+// The seed of a run that was not given one: tests, balance runs, and checkpoints from before
+// runs had their own.
+export const defaultRunSeed = 1;
+
 export interface TowerCheckpoint {
   type: string;
   tileX: number;
@@ -48,6 +52,8 @@ export interface BankedRunRewards {
 
 export interface RunCheckpoint {
   version: number;
+  // GameEngine.runSeed. Absent on older checkpoints, whose runs all had defaultRunSeed.
+  runSeed?: number;
   themeId: string;
   mapIndex: number;
   randomMapParams: Record<string, unknown> | null;

@@ -1395,6 +1395,8 @@ onMounted(async () => {
     persistState,
     themeBundle,
     mapIndex: gameStore.mapIndex,
+    // Drawn here because the simulation must not use Math.random: its runs replay from their seeds.
+    runSeed: Math.floor(Math.random() * 2 ** 32),
     // Like the other copies here: the store's object is a proxy, which postMessage refuses.
     randomMapParams: gameStore.randomMapParams
       ? (JSON.parse(JSON.stringify(gameStore.randomMapParams)) as Record<string, unknown>)

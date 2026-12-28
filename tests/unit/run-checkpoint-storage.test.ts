@@ -55,8 +55,9 @@ describe("saved run storage", () => {
 
   it("drops a run that lacks a required field, and tells the player", () => {
     for (const checkpoint of [campaign, { ...progressive, mapIndex: -2 }]) {
-      // Checkpoints saved before the banked rewards were recorded lack that one field.
-      for (const field of Object.keys(checkpoint).filter((key) => key !== "banked")) {
+      // Older checkpoints lack the banked rewards and the run seed.
+      const requiredFields = Object.keys(checkpoint).filter((key) => key !== "banked" && key !== "runSeed");
+      for (const field of requiredFields) {
         const damaged: Record<string, unknown> = { ...checkpoint };
         delete damaged[field];
         expectDropped(JSON.stringify(damaged));

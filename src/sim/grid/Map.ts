@@ -883,13 +883,13 @@ export function mulberry32(seed: number): () => number {
   return new Mulberry32Stream(seed).next;
 }
 
-// Derives a per-run sim seed from the map seed and the engine runId, so two
-// runs of the same map draw different combat rolls while the same (map, runId)
+// Derives a per-run sim seed from the map seed and GameEngine.runSeed, so two
+// runs of the same map draw different combat rolls while the same (map, runSeed)
 // pair replays identically. Consumed by GameEngine for its ProjectileManager /
 // ParticleSystem RNG forks (WaveManager keeps its own map-seed stream so wave
 // composition stays stable across runs of the same map).
-export function forkRunSeed(mapSeed: number, runId: number): number {
-  return (mapSeed ^ Math.imul(runId + 1, 0x9e3779b1)) >>> 0;
+export function forkRunSeed(mapSeed: number, runSeed: number): number {
+  return (mapSeed ^ Math.imul(runSeed + 1, 0x9e3779b1)) >>> 0;
 }
 
 export function generateRandomMap(

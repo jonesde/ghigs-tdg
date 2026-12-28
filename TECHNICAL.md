@@ -112,24 +112,27 @@ emerges (`GameEngine.onEnemySpawned`); the player raises it again.
 
 ### Determinism and random streams
 
-A run is reproducible from (map seed, engine `runId`, command log). `tests/unit/sim/balance-determinism.test.ts`
-enforces it. Each kind of draw has its own stream so adding draws in one place does not shift another:
+A run is reproducible from (map seed, `runSeed`, command log). The main thread draws a `runSeed` for every new run and
+sends it in `init`; the checkpoint keeps it, so a resumed run has the same one. Balance runs and tests use the
+engine's `defaultRunSeed`. Waves, bosses, and card offers come from the map seed alone, so they are the same on every
+play of a map; combat rolls and progressive block offers differ. `runId` only tells the loads of one engine apart.
+`tests/unit/sim/balance-determinism.test.ts` enforces it. Each kind of draw has its own stream so adding draws in one place does not shift another:
 
 | Stream | Seed | Draws |
 |---|---|---|
-| `simRng` | `forkRunSeed(mapSeed, runId)` | Combat rolls (crits, procs), particles |
+| `simRng` | `forkRunSeed(mapSeed, runSeed)` | Combat rolls (crits, procs), particles |
 | Wave composition | `waveCompositionSeed(mapSeed, wave)`, fresh per wave | Enemy types and counts; a wave never depends on earlier waves |
 | Spawn picks | `mapSeed ^ 0x5bd1e995` | Which spawn mouth emits each enemy |
 | Boss abilities | `rollBossAbilities(mapSeed, wave, …)` | One ability per boss, without replacement in a wave |
 | Bonus offers | `mapSeed + packageId` (one keyed stream per draw) | Card offer, specialist type, Heavy Frost curation, keystone slot, replacement of an owned keystone |
-| Progressive offers | `Mulberry32Stream(forkRunSeed(mapSeed, runId))` | Block offers, rerolls, hole fills; its state is saved in checkpoints |
+| Progressive offers | `Mulberry32Stream(forkRunSeed(mapSeed, runSeed))` | Block offers, rerolls, hole fills; its state is saved in checkpoints |
 
 Do not call `Math.random()` or `Date.now()` in `src/sim`.
 
 ### Worker lifecycle
 
 `SvgGameRoot.vue` creates the sim worker and posts `init` (persist state, theme bundle, map index or custom map
-params, and an optional run checkpoint). Each run has a new worker, so `runId` and `workerGeneration` start over and
+params, a run seed, and an optional run checkpoint). Each run has a new worker, so `runId` and `workerGeneration` start over and
 cannot tell two runs apart; `resetSnapshotMirror()` clears the main-thread copies when the worker is created and on
 unmount, and `forgetRelayRun()` does the same for the commander relay. `uiStore.initForRun` runs there too, before the
 worker loads; it keeps the commander selection, which can be made before the run. Disposal has one owner per leave:

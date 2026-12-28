@@ -1,8 +1,10 @@
 /** @vitest-environment node */
 import { describe, expect, it } from "vitest";
+import { RunCheckpointSchema } from "@/content/schemas/runCheckpoint.js";
 import { applyCommand } from "@/sim/applyCommand.js";
 import { GameEngine } from "@/sim/GameEngine.js";
 import { GameState } from "@/sim/GameRunState.js";
+import { forkRunSeed, mulberry32 } from "@/sim/grid/Map.js";
 import { legalSites, progressiveConfigFromMap, replayProgressiveBoard } from "@/sim/grid/ProgressiveMap.js";
 import { createDefaultPersistState } from "@/sim/PersistState.js";
 import type { RunCheckpoint } from "@/sim/runCheckpoint.js";
@@ -231,5 +233,62 @@ describe("run checkpoints", () => {
     expect(resumed.progressiveOffer).toEqual(engine.progressiveOffer);
     expect(resumed.rerollProgressiveOffer()).toBe(engine.rerollProgressiveOffer());
     expect(resumed.progressiveOffer).toEqual(engine.progressiveOffer);
+  });
+
+  describe("the run seed", () => {
+    const drawRolls = (engine: GameEngine) => Array.from({ length: 5 }, () => engine.simRng());
+
+    function startedRun(mapIndex: number, runSeed?: number): GameEngine {
+      const engine = new GameEngine(persistWithUnlocks(), createTestThemeBundle(), new CheckpointHost(), 0);
+      if (runSeed !== undefined) engine.runSeed = runSeed;
+      engine.loadMap(mapIndex);
+      return engine;
+    }
+
+    function firstOffer(engine: GameEngine): number[] {
+      engine.debug("setWave", 3);
+      expect(engine.progressiveOffer.length).toBeGreaterThan(0);
+      return engine.progressiveOffer;
+    }
+
+    it("varies combat rolls and block offers between runs of a map, but not its waves", () => {
+      const seeds = [11, 12, 13, 14, 15, 16];
+      const rolls = seeds.map((runSeed) => drawRolls(startedRun(0, runSeed)).join());
+      expect(new Set(rolls).size).toBe(seeds.length);
+      const offers = seeds.map((runSeed) => firstOffer(startedRun(progressiveMapIndex, runSeed)).join());
+      expect(new Set(offers).size).toBeGreaterThan(1);
+      const waves = seeds.map((runSeed) => JSON.stringify(startedRun(0, runSeed).waveManager!.generateWave(40)));
+      expect(new Set(waves).size).toBe(1);
+
+      expect(drawRolls(startedRun(0, 11)).join()).toBe(rolls[0]);
+      expect(firstOffer(startedRun(progressiveMapIndex, 11)).join()).toBe(offers[0]);
+    });
+
+    it.each([
+      ["a catalog map", 0],
+      ["a progressive map", progressiveMapIndex],
+    ])("comes back with the checkpoint on %s, whatever seed the new engine was given", (_label, mapIndex) => {
+      const engine = startedRun(mapIndex, 4_000_000_000);
+      engine.runState.state = GameState.PLAYING;
+      startWaves(engine, 3);
+      clearWave(engine);
+      const { checkpoints } = engine.host as CheckpointHost;
+      const checkpoint = checkpoints[checkpoints.length - 1]!;
+      const stored = RunCheckpointSchema.parse(JSON.parse(JSON.stringify(checkpoint)));
+
+      const resumed = startedRun(mapIndex, 7);
+      expect(resumed.restoreCheckpoint(stored)).toBe(true);
+      expect(resumed.captureCheckpoint()!.runSeed).toBe(4_000_000_000);
+      expect(drawRolls(resumed)).toEqual(drawRolls(startedRun(mapIndex, 4_000_000_000)));
+      expect(resumed.progressiveOffer).toEqual(engine.progressiveOffer);
+    });
+
+    it("is the former fixed one for a checkpoint without it", () => {
+      const { runSeed: _runSeed, ...older } = startedRun(0, 11).captureCheckpoint()!;
+      const resumed = startedRun(0, 7);
+      expect(resumed.restoreCheckpoint(RunCheckpointSchema.parse(older))).toBe(true);
+      const formerRolls = mulberry32(forkRunSeed(resumed.runState.map!.seed, 1));
+      expect(drawRolls(resumed)).toEqual(Array.from({ length: 5 }, formerRolls));
+    });
   });
 });

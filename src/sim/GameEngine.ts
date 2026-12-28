@@ -116,6 +116,7 @@ import {
 } from "@/sim/runBonuses.js";
 import {
   type BankedRunRewards,
+  defaultRunSeed,
   type ProgressiveCheckpoint,
   type RunCheckpoint,
   runCheckpointVersion,
@@ -193,7 +194,11 @@ export class GameEngine {
   // Set by WorkerEntry for the duration of one traced tick (?perf=1). Null in
   // normal play, so update() does not call performance.now() on these phases.
   perfSink: WorkerPerfSink | null = null;
-  // Per-run seeded combat-roll source, forked from (map seed, runId). Injected
+  // Drawn on the main thread for each new run and saved in its checkpoint. Together with the map
+  // seed it seeds the combat rolls and the progressive block offers. Set it before loading a map.
+  // Unlike runId, which only tells the loads of one engine apart, it differs between plays.
+  runSeed: number = defaultRunSeed;
+  // Per-run seeded combat-roll source, forked from (map seed, runSeed). Injected
   // into ProjectileManager/ParticleSystem so replays of the same run are bit-identical.
   simRng: () => number = Math.random;
   waveTopTowers: Array<{ towerId: string; rank: number; damage: number; simSeconds: number }> | null;
@@ -461,9 +466,6 @@ export class GameEngine {
     // back through the projectile manager's tower credit so the DPS graph and
     // milestone progression see burn like any other tower damage.
     this.enemyManager.setDamageCreditSink((towerId, amount) => this.projectileManager?.creditDamage(towerId, amount));
-    // Fork the per-run combat-roll source from (map seed, runId) and hand it to
-    // every sim roller, so the same run replays identically and distinct runs diverge.
-    this.simRng = mulberry32(forkRunSeed(mapData.seed, this.runId));
     if (mapData.style === "progressive") {
       const config = progressiveConfigFromMap(mapData);
       if (config) {
@@ -471,11 +473,10 @@ export class GameEngine {
         this.progressiveBoard = started.board;
         this.progressiveCatalog = started.catalog;
         // Separate stream from simRng: same seed, so offers do not consume combat rolls.
-        this.progressiveRng = new Mulberry32Stream(forkRunSeed(mapData.seed, this.runId));
+        this.progressiveRng = new Mulberry32Stream(forkRunSeed(mapData.seed, this.runSeed));
       }
     }
-    this.projectileManager.setRng(this.simRng);
-    this.particleSpawner.setRng?.(this.simRng);
+    this.seedCombatRolls(mapData.seed);
     this.enemyManager.setTowerManager(this.towerManager);
     this.towerManager.onTowerRemoved = (tower) => this.enemyManager?.releaseBesiegers(tower);
     // Tear down prior physics/crowd/navmesh before rebuild (same order as dispose).
@@ -2187,6 +2188,14 @@ export class GameEngine {
     };
   }
 
+  // Hands the run's combat-roll source to every sim roller, so the same run replays
+  // identically and distinct runs diverge.
+  private seedCombatRolls(mapSeed: number): void {
+    this.simRng = mulberry32(forkRunSeed(mapSeed, this.runSeed));
+    this.projectileManager?.setRng(this.simRng);
+    this.particleSpawner.setRng?.(this.simRng);
+  }
+
   captureCheckpoint(): RunCheckpoint | null {
     const map = this.runState.map;
     const defense = this.baseDefense;
@@ -2196,6 +2205,7 @@ export class GameEngine {
     const sellMode = this.runSellMode;
     return structuredClone({
       version: runCheckpointVersion,
+      runSeed: this.runSeed,
       themeId: this.themeId,
       mapIndex: this.runState.mapIndex,
       randomMapParams: this.randomMapParams,
@@ -2250,6 +2260,9 @@ export class GameEngine {
     if (!grid || !defense || !towerManager || !this.waveManager) return false;
     // The layout goes first: saved tower and site tiles are in the stamped board's coordinates.
     if (checkpoint.progressive && !this.restoreProgressiveLayout(checkpoint.progressive)) return false;
+    // The map was loaded with the seed of a new run. The offer stream resumes from its saved state.
+    this.runSeed = checkpoint.runSeed ?? defaultRunSeed;
+    this.seedCombatRolls(this.waveManager.map.seed);
     // The fresh map's own sites still reserve tiles here, including a cache this run
     // claimed and built on. sites.restoreState reserves the saved sites once the towers stand.
     grid.setReservedTerrain([]);

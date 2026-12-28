@@ -76,10 +76,9 @@ describe("worker round-trip", () => {
     ackReceived = 0;
     vi.useRealTimers();
   });
-  function sendInit(): void {
-    mockSelf.onmessage!({
-      data: { type: "init", persistState: createTestPersistState(), themeBundle: createTestThemeBundle(), mapIndex: 0 },
-    });
+  function sendInit(runSeed = 1): void {
+    const [persistState, themeBundle] = [createTestPersistState(), createTestThemeBundle()];
+    mockSelf.onmessage!({ data: { type: "init", persistState, themeBundle, mapIndex: 0, runSeed } });
   }
   function sendCommand(command: Command): void {
     mockSelf.onmessage!({ data: { type: "command", command } });
@@ -127,9 +126,7 @@ describe("worker round-trip", () => {
     await import("@/sim/WorkerEntry.js");
     expect(typeof mockSelf.onmessage).toBe("function");
 
-    mockSelf.onmessage!({
-      data: { type: "init", persistState: createTestPersistState(), themeBundle: createTestThemeBundle(), mapIndex: 0 },
-    });
+    sendInit();
 
     // Let the setTimeout-driven fixed-timestep loop run a few ticks.
     await waitFor(() => snapshotMessages(posted).length > 0);
@@ -163,9 +160,7 @@ describe("worker round-trip", () => {
     }
     expect(buildTile).not.toBeNull();
 
-    mockSelf.onmessage!({
-      data: { type: "init", persistState: createTestPersistState(), themeBundle: createTestThemeBundle(), mapIndex: 0 },
-    });
+    sendInit();
 
     // Select a build type (this is what the main thread sends via the command seam).
     mockSelf.onmessage!({
@@ -496,6 +491,7 @@ describe("worker round-trip", () => {
           persistState: createTestPersistState(),
           themeBundle: createTestThemeBundle(),
           mapIndex: 36,
+          runSeed: 1,
           checkpoint: sent,
         },
       });
@@ -525,7 +521,7 @@ describe("worker round-trip", () => {
       const persistState = createTestPersistState();
       const gemsBefore = persistState.gems;
       mockSelf.onmessage!({
-        data: { type: "init", persistState, themeBundle: createTestThemeBundle(), mapIndex: 0, checkpoint },
+        data: { type: "init", persistState, themeBundle: createTestThemeBundle(), mapIndex: 0, runSeed: 1, checkpoint },
       });
       expect(await waitFor(() => posted.some((message) => message.type === "workerReady"))).toBe(true);
       posted.length = 0;
@@ -544,6 +540,19 @@ describe("worker round-trip", () => {
     const ended = await postedByDispose(false);
     expect(ended).toContainEqual({ type: "checkpoint", checkpoint: null });
     expect(ended).toContainEqual({ type: "notifyUi", event: expect.objectContaining({ type: "endGame" }) });
+  });
+
+  it("loads the map with the run seed of the init message", async () => {
+    posted.length = 0;
+    const seeds: number[] = [];
+    const loadMap = vi.spyOn(GameEngine.prototype, "loadMap").mockImplementation(function (this: GameEngine) {
+      seeds.push(this.runSeed);
+      throw new Error("the seed is all this test needs");
+    });
+    sendInit(4711);
+    expect(await waitFor(() => posted.some((message) => message.type === "initFailed"))).toBe(true);
+    loadMap.mockRestore();
+    expect(seeds).toEqual([4711]);
   });
 
   it("reports an init that failed, and can start the next run", async () => {
