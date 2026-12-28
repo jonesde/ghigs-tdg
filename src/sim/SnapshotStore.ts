@@ -515,11 +515,6 @@ export class SnapshotStore {
     gs.syncSiteReservations();
   }
 
-  // Resolve selectedTowerId → Tower object for components that bind to the live
-  // object. This is a temporary bridge until those components are refactored to
-  // read from the snapshot directly (Phase 9). It returns a TowerSnapshot cast
-  // to Tower; components that only read fields work; components that call
-  // methods will break — those code paths are routed through commands.
   resolveSelectedTower(): TowerSnapshot | null {
     const id = this.current?.meta.selectedTowerId;
     if (!id || !this.current) return null;

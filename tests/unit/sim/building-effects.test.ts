@@ -9,6 +9,7 @@ import {
   type BuildingKind,
   buildingDetailLines,
   buildingEffects,
+  buildingKinds,
   type MapBuildingSite,
   neighborBonus,
   refreshBuildingActivity,
@@ -163,6 +164,17 @@ describe("neighborBonus", () => {
     const bonus = neighborBonus(6, 5, [aviary]);
     expect(bonus.flyingDamageMult).toBeCloseTo(buildingEffects.aviary.adjacentMult, 10);
     expect(bonus.damageMult).toBe(1);
+  });
+
+  it("states the numbers of the effect table in the detail copy", () => {
+    expect(buildingKinds.map((kind) => buildingDetailLines(kind, true).join(" "))).toEqual([
+      "Adjacent towers deal ×1.20 damage. ×1.10 damage to every tower while active.",
+      "Adjacent towers fire ×1.20 faster. ×1.10 fire rate to every tower while active.",
+      "Adjacent towers have ×1.15 range. ×1.075 range to every tower while active.",
+      "Every active building adds ×1.01 damage to all towers while a Foundry is active.",
+      "Every active building adds ×1.01 fire rate to all towers while a Clocktower is active.",
+      "Adjacent towers deal ×1.20 damage to flyers. ×1.10 to flyers from every tower while active.",
+    ]);
   });
 
   it("reports the powered state in the detail copy", () => {

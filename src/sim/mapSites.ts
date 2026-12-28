@@ -135,20 +135,37 @@ export const buildingIcons: Record<BuildingKind, string> = {
 
 export const cacheIcon = "▣";
 
+function multiplierText(multiplier: number): string {
+  const hasThirdDecimal = Math.round(multiplier * 1000) % 10 !== 0;
+  return `×${multiplier.toFixed(hasThirdDecimal ? 3 : 2)}`;
+}
+
 // What the kind does to the towers touching it, then what it does to the whole
 // board while powered. A tethered kind states only the powered half.
-export const buildingDetails: Record<BuildingKind, { adjacent: string; active: string }> = {
-  armory: { adjacent: "adjacent towers deal ×1.20 damage", active: "×1.10 damage to every tower while active" },
-  magazine: { adjacent: "adjacent towers fire ×1.20 faster", active: "×1.10 fire rate to every tower while active" },
-  beacon: { adjacent: "adjacent towers have ×1.15 range", active: "×1.075 range to every tower while active" },
-  foundry: { adjacent: "", active: "every active building adds ×1.01 damage to all towers while a Foundry is active" },
+const buildingDetails: Record<BuildingKind, { adjacent: string; active: string }> = {
+  armory: {
+    adjacent: `adjacent towers deal ${multiplierText(buildingEffects.armory.adjacentMult)} damage`,
+    active: `${multiplierText(buildingEffects.armory.activeMult)} damage to every tower while active`,
+  },
+  magazine: {
+    adjacent: `adjacent towers fire ${multiplierText(buildingEffects.magazine.adjacentMult)} faster`,
+    active: `${multiplierText(buildingEffects.magazine.activeMult)} fire rate to every tower while active`,
+  },
+  beacon: {
+    adjacent: `adjacent towers have ${multiplierText(buildingEffects.beacon.adjacentMult)} range`,
+    active: `${multiplierText(buildingEffects.beacon.activeMult)} range to every tower while active`,
+  },
+  foundry: {
+    adjacent: "",
+    active: `every active building adds ${multiplierText(buildingEffects.foundry.boardRampMult)} damage to all towers while a Foundry is active`,
+  },
   clocktower: {
     adjacent: "",
-    active: "every active building adds ×1.01 fire rate to all towers while a Clocktower is active",
+    active: `every active building adds ${multiplierText(buildingEffects.clocktower.boardRampMult)} fire rate to all towers while a Clocktower is active`,
   },
   aviary: {
-    adjacent: "adjacent towers deal ×1.20 damage to flyers",
-    active: "×1.10 to flyers from every tower while active",
+    adjacent: `adjacent towers deal ${multiplierText(buildingEffects.aviary.adjacentMult)} damage to flyers`,
+    active: `${multiplierText(buildingEffects.aviary.activeMult)} to flyers from every tower while active`,
   },
 };
 

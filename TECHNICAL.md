@@ -67,7 +67,9 @@ effect buffers, and a `meta` block of scalars. Rules that are easy to break:
 - **No per-type art in snapshots.** Animation frames are constant per type and resolved from the theme on the main
   thread; snapshots carry only timing marks (`fireAnimTime`, `hitAnimTime`, `attackAnimTime`).
 - **`gameStore` is a mirror.** `SnapshotStore` diff-copies `meta` into `gameStore`. A field the worker owns
-  (`timeScale`, gold, selection) is never written by the UI; the UI dispatches and waits one snapshot.
+  (`timeScale`, gold, the selected tower) is never written by the UI; the UI dispatches and waits one snapshot. The
+  build type is the exception: `selectBuildType` writes `selectedTowerType` at once so the build ghost follows the
+  key press, and the snapshot confirms or clears it.
 
 Adding a snapshot field: the type in `SimulationSnapshot.ts`, the write in `SnapshotSerializer.ts`, the mirror in
 `SnapshotStore.ts` and `stores/game.ts` if the UI binds to it, and the version bump if old readers would misread it.
@@ -281,7 +283,7 @@ Three kinds of claimable site, owned by `MapSiteManager` with rules in `mapSites
 
 - **Buildings** buff towers on their 8 neighbor tiles (`adjacentMult`) and, while powered by a live non-ghost
   neighbor, buff the whole board (`activeMult` per powered building of that kind, or `boardRampMult` raised to the
-  count of all powered buildings). `buildingEffects` is the only table of these numbers. `refreshAllTowerBonuses` is
+  count of all powered buildings). `buildingEffects` is the only table of these numbers; the tooltips read it too. `refreshAllTowerBonuses` is
   the only recompute and must run whenever a tower appears, disappears, ghosts, or restores, or a card changes
   stats, because a building's bonus reaches towers the triggering call never touched.
 - **Caches** open for `cacheOpenGold(wave)` or break under tower fire (only while no enemy is in range). A broken
@@ -305,8 +307,8 @@ generator (which refuse to write a theme whose building keys differ).
 ### Bosses
 
 Each boss rolls one ability or none (`bossAbilities.ts`: minions, Mend, Haste, Shield, Bombard); the first boss of a
-run is always plain. The roll happens when `WaveManager.startNextWave` generates the wave, so the between-wave
-preview matches what spawns. Stun freezes every ability tick. Bosses drop a supply package on death.
+run is always plain. The between-wave preview, the countdown, and the spawned wave agree because all of them call
+`rollBossAbilities` with the same map seed and wave number. Stun freezes every ability tick. Bosses drop a supply package on death.
 
 ### Progressive maps
 
@@ -352,6 +354,9 @@ config, stamp log, and offer stream state.
 checkpoint field goes in both. A checkpoint that does not validate, whose map no longer exists, or whose progressive
 board is not the one the map has now, is dropped with a notice; one whose world fails to load is kept.
 
+A run starts only in its own world: `loadSelectedWorld` (`composables/selectedWorld.ts`) goes before any code that
+generates a map to play, and tells the player when the world's theme does not load.
+
 Continue on the main menu (`composables/resumeRun.ts`) restores the world and difficulty, starts the map as a fresh
 run would, and passes the checkpoint in the worker `init` message. `restoreCheckpoint` replays the progressive
 layout first, then purchases at their paid prices; a level the current unlocks no longer allow comes back as gold.
@@ -388,7 +393,7 @@ and acks. A frame that throws is logged once and still acks, so the run goes on.
   CSS variables (an `<img>` sees neither). A type without frames draws a tinted dot.
 - **Visual restraint** (the owner's direction): no red hit flash, bars only when damaged or shielded, small additive
   glows, a base-hit shake of at most 2.5 px on the WebGL layer only.
-- **Fallback.** If WebGL init fails, or `?renderer=svg` was seen this session (`render/rendererChoice.ts`), the SVG
+- **Fallback.** If WebGL init or building the theme textures fails, or `?renderer=svg` was seen this session (`render/rendererChoice.ts`), the SVG
   entity managers in `render/svg/` draw the moving world in the overlay SVG. The choice is made once before the
   loop starts.
 - **Minimap.** `TextGameRoot.vue` draws a monospaced text grid plus a canvas overlay from `getLatestSnapshot()` on
@@ -455,7 +460,8 @@ key-repeat throttle resets on keyup. Menus have no keyboard navigation framework
 - Enter, Space, Esc/`x`, and the digits act once per press; their repeats are cancelled. Tab, arrows, and the other
   letters repeat.
 - Behind the pause menu, help, skill tree, statistics, or a confirm dialog, only Esc/`x`, Space, and Enter on a
-  confirm dialog act. The debug panel floats beside the board and stops only the camera keys.
+  confirm dialog act. The debug panel floats beside the board and stops only the zoom keys and the
+  camera following the selection.
 - `GameScreen` makes the HUD, shop, and panels `inert` behind those dialogs, so no focused button there takes Enter.
   Put a new panel in that group. Enter on a confirm dialog's own button presses that button; elsewhere it confirms.
 - An Enter the game used is cancelled, so it does not also press the button that has focus.
@@ -509,7 +515,8 @@ the map catalog (`maps`), merged by `resolveThemeMaps` so each world has its own
 - `*-menu.json` sidecars carry only `menuBackground`, so menu cards never load a full theme.
 - Theme art is generated by the Python scripts in `render/themes/scripts/`, which rewrite only generated fields and
   check frame bounds. `MapThemeHowTo.md` covers adding a theme.
-- The skill tree, history, and end screen read the default theme; the game screen reads the active one.
+- The skill tree reads the default theme, the game and end screens read the active one, and a history entry reads the
+  theme of its own world (the default one until that is loaded).
 
 ## Enemy Commanders
 
