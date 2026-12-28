@@ -60,8 +60,8 @@ export function modalDialogOpen(uiStore: Pick<UiStoreLike, "anyPauseOverlayOpen"
   return uiStore.anyPauseOverlayOpen || !!uiStore.confirmDialog;
 }
 
-// The debug panel floats beside the board, so it stops the camera keys but not the
-// tower verbs a debug session is testing.
+// The debug panel floats beside the board, so it stops the zoom keys and the camera
+// following the selection, but not panning or the tower verbs a debug session is testing.
 function overlayBlocksGameInput(uiStore: UiStoreLike): boolean {
   return modalDialogOpen(uiStore) || uiStore.debugPanelVisible;
 }
@@ -134,7 +134,7 @@ export function useInput(gameStore: GameStoreLike, dispatcher: CommandDispatcher
   // Returns true when it acted, so the caller skips the bare-arrow behavior.
   function panCameraByArrow(event: KeyboardEvent): boolean {
     if (!event.ctrlKey) return false;
-    if (overlayBlocksGameInput(uiStore)) return false;
+    if (modalDialogOpen(uiStore)) return false;
     if (!canActNow(event.key)) return false;
     const fraction = ARROW_PAN_FRACTION;
     if (event.key === "ArrowRight") gameStore.panCameraByFraction(fraction, 0);
@@ -174,7 +174,7 @@ export function useInput(gameStore: GameStoreLike, dispatcher: CommandDispatcher
 
     // The picker owns 1/2/3, Tab and Enter, swallows the other build digits, and
     // keeps Space from unpausing. Escape dismisses it.
-    if (gs.bonusPicker && !overlayBlocksGameInput(uiStore)) {
+    if (gs.bonusPicker) {
       if (event.key === "Escape" || event.key === "x") {
         event.preventDefault();
         dispatch({ commandId: nextInputCommandId++, type: "action:dismissBonus" });
@@ -239,7 +239,6 @@ export function useInput(gameStore: GameStoreLike, dispatcher: CommandDispatcher
         return;
       }
       if (event.key === "Enter") {
-        if (overlayBlocksGameInput(uiStore)) return;
         const templateIndex = gs.progressiveOffer?.[gs.progressiveSelectedOffer ?? 0];
         const site = gs.progressiveSelectedSite;
         if (templateIndex === undefined || !site || gs.progressiveRotation === undefined) return;

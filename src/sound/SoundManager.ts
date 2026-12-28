@@ -308,7 +308,8 @@ export class SoundManager {
       }
     }
     if (this.audioContext && this.audioContext.state === "suspended") {
-      this.audioContext.resume();
+      // Leaving the run closes the context, which rejects a resume still waiting for a gesture.
+      this.audioContext.resume().catch(() => {});
     }
   }
 

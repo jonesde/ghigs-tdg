@@ -248,8 +248,9 @@ function handleFixedAim(dir: string | null) {
     >
       <span class="btn-content">
         <template v-if="tower.isGhost">A ghost cannot be sold</template>
+        <template v-else-if="sellDisabled">{{ canCancel ? 'Cancelling' : 'Selling' }} disabled (discount mode)</template>
         <template v-else-if="canCancel">Cancel Build — {{ tower.totalInvested }}g ({{ cancelRemaining }}s)</template>
-        <template v-else>{{ sellDisabled ? 'Selling disabled (discount mode)' : `Sell (+${sellCredit}g)` }}</template>
+        <template v-else>Sell (+{{ sellCredit }}g)</template>
         <kbd v-if="!sellDisabled && tower.level <= 1">S</kbd>
       </span>
     </button>

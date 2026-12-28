@@ -1288,6 +1288,15 @@ describe("useInput", () => {
       expect(lastOfType("action:pickBonus")).toMatchObject({ index: 1 });
     });
 
+    it("claims a card, not a tower type, while the debug panel is open", () => {
+      openPicker(false);
+      uiStore.debugPanelVisible = true;
+      const handler = captureHandler();
+      handler(makeEvent("1"));
+      expect(gameStore.selectedTowerType).toBeNull();
+      expect(lastOfType("action:pickBonus")).toMatchObject({ index: 0 });
+    });
+
     it("closes the picker with Enter on Leave it", () => {
       openPicker(false);
       const handler = captureHandler();
@@ -1487,6 +1496,21 @@ describe("useInput", () => {
         expect(gameStore.camera.centerX).toBeCloseTo(
           frame.originX + frame.width / 2 + frame.width * ARROW_PAN_FRACTION,
         );
+      });
+
+      it("pans beside the debug panel and leaves the tower selection alone", () => {
+        const frame = zoomedFrame(1000, 1000, 40, 2);
+        const { towers } = applyTowerSnapshot([
+          { tileX: 5, tileY: 5 },
+          { tileX: 8, tileY: 5 },
+        ]);
+        gameStore.selectedTower = towers[0] as unknown as TowerSnapshot;
+        gameStore.selectedTowerId = towers[0]!.id;
+        uiStore.debugPanelVisible = true;
+        useInput(gameStore, dispatcher, uiStore);
+        triggerInput("ArrowRight", { ctrlKey: true });
+        expect(gameStore.camera.centerX).toBeCloseTo(frame.originX + frame.width / 2 + frame.width * 0.2);
+        expect(dispatcher.commands).toEqual([]);
       });
 
       it("ignores Ctrl+arrow while the help dialog is open", () => {

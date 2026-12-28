@@ -254,6 +254,15 @@ describe("TowerPanel", () => {
     expect(wrapper.text()).toContain("Lv 2");
   });
 
+  it("says why a fresh tower cannot be cancelled in discount mode", () => {
+    const { pinia, persistStore } = mountTowerPanel(makeMockTower({ level: 1, placedAt: 0 }));
+    persistStore.generalAddons.sellActive = "discount";
+    const wrapper = mount(TowerPanel, { global: { plugins: [pinia] } });
+    const button = wrapper.find(".cancel-btn");
+    expect(button.attributes("disabled")).toBeDefined();
+    expect(button.text()).toBe("Cancelling disabled (discount mode)");
+  });
+
   it("offers no level 0 and no sale of a ghost", () => {
     const { pinia } = mountTowerPanel(makeMockTower({ level: 1, isGhost: true, placedAt: 0 }));
     const wrapper = mount(TowerPanel, { global: { plugins: [pinia] } });

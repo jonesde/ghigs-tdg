@@ -59,7 +59,7 @@ describe("SoundManager", () => {
 
     it("resumes suspended AudioContext", () => {
       sm.ensure();
-      const resumeSpy = vi.fn();
+      const resumeSpy = vi.fn(async () => {});
       (sm.audioContext! as unknown as MockAudioContext).resume = resumeSpy;
       (sm.audioContext! as unknown as MockAudioContext).state = "suspended";
       sm.ensure();
@@ -224,6 +224,21 @@ describe("SoundManager", () => {
       SuspendedAudioContext.resumeAllowed = true;
       sm.play("cancel");
       expect(context.createOscillator).toHaveBeenCalledTimes(1);
+    });
+
+    // Vitest fails the run on an unhandled rejection, so the listener is what is asserted.
+    it("ignores a resume that is refused because the run was left", async () => {
+      const unhandled = vi.fn();
+      process.on("unhandledRejection", unhandled);
+      let refuse = (_reason: Error) => {};
+      sm.ensure();
+      sm.audioContext.resume = () => new Promise((_resolve, reject) => (refuse = reject));
+      sm.ensure();
+      sm.dispose();
+      refuse(new Error("AudioContext is closed"));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      process.off("unhandledRejection", unhandled);
+      expect(unhandled).not.toHaveBeenCalled();
     });
 
     it("stops listening and opens no context after dispose", () => {
