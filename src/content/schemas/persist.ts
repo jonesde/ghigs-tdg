@@ -87,4 +87,30 @@ export const PersistStateSchema = z.object({
   soundEnabled: z.boolean(),
 });
 
+// A save as it was written, by any version. Older versions lack keys, so every key may be
+// missing, but a key that is present with the wrong type is damage the player must hear of:
+// migrating fills such a section with defaults, after which PersistStateSchema accepts it.
+export const SavedDocumentSchema = PersistStateSchema.partial().extend({
+  // Up to v4 the map progress sat at the top level.
+  ...ThemeProgressSchema.partial().shape,
+  themeProgress: z.record(z.string(), ThemeProgressSchema.partial()).optional(),
+  difficulty: PersistStateSchema.shape.difficulty.partial().optional(),
+  generalAddons: GeneralAddonsSchema.partial()
+    .extend({ sellRefundUnlocked: z.boolean().optional(), sellDiscountUnlocked: z.boolean().optional() })
+    .optional(),
+  unlocked: z.partialRecord(z.enum(TowerIds), TowerUnlocksSchema.partial()).optional(),
+  baseUnlocks: z.object({ levels: z.array(z.boolean()).optional() }).optional(),
+  llmCommanders: z
+    .array(
+      LlmCommanderConfigSchema.partial().extend({
+        // Migrating brings a number outside the allowed range back to its default.
+        requestTimeoutMs: z.number().optional(),
+        decisionIntervalMs: z.number().optional(),
+        temperatureReasoningOff: z.number().optional(),
+        temperatureReasoningOn: z.number().optional(),
+      }),
+    )
+    .optional(),
+});
+
 export type PersistStateParsed = z.infer<typeof PersistStateSchema>;

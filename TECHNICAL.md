@@ -399,9 +399,14 @@ and acks. A frame that throws is logged once and still acks, so the run goes on.
 | `uiStore` | Overlays, confirm dialog, notifications, commander selection, debug panel |
 | `mapThemeStore` | Default and active theme, theme caches, `resolvedMaps` (the active world's map catalog) |
 
-`persistStore.load` validates the migrated save against `PersistStateSchema`. If anything fails, it first copies the
-raw text to `ghigs_save_1_backup`, then replaces only the damaged entries with their defaults (`repairSavedState`),
-because the next save overwrites the original. Nothing reads the backup; it is there for a manual rescue.
+`persistStore.load` checks the save twice: as written against `SavedDocumentSchema`, where a missing key is fine and a
+key with the wrong type is damage, and after migration against `PersistStateSchema`. If either fails, it first copies
+the original text to a backup key, then replaces only the damaged entries with their defaults (`repairSavedState`),
+because the next save overwrites the original. There are three backup keys (`ghigs_save_1_backup_1` to `_3`). When all
+are in use a new copy replaces the shortest, and only if it is longer, so a later small defect cannot push out a copy
+that holds more. API keys are blanked in the copies, and Reset Profile deletes them. Nothing reads the backups; they are
+there for a manual rescue. A save under a former key (`legacyStorageKeys`) is moved to the current key only while no
+current save exists.
 
 `uiStore.overlayPausedSim` is the single owner of the pause that overlays take: the first pausing overlay pauses only
 a running sim, and the run resumes only when the last one closes. `Space` closes open overlays before it toggles

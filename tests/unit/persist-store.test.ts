@@ -3,6 +3,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createTestPersistStore } from "../helpers/mock-stores";
 
+function mockStoredTexts(texts: Record<string, string>): void {
+  (localStorage.getItem as ReturnType<typeof vi.fn>).mockImplementation((key: string) => texts[key] ?? null);
+}
+
 describe("PersistStore", () => {
   let store: ReturnType<typeof createTestPersistStore>;
 
@@ -184,10 +188,7 @@ describe("PersistStore", () => {
 
     it("load restores from localStorage", () => {
       const testData = { gems: 50, highestUnlockedMap: 3 };
-      (localStorage.getItem as ReturnType<typeof vi.fn>)
-        .mockReturnValueOnce(null) // legacy key 1 (gempath_save_v1)
-        .mockReturnValueOnce(null) // legacy key 2 (lol_ya_tdg_save_1)
-        .mockReturnValueOnce(JSON.stringify(testData)); // storageKey
+      mockStoredTexts({ ghigs_save_1: JSON.stringify(testData) });
       store.load();
       expect(store.gems).toBe(50);
       expect(store.themeProgress.default.highestUnlockedMap).toBe(3);
@@ -195,10 +196,7 @@ describe("PersistStore", () => {
 
     it("load merges with defaults for missing fields", () => {
       const testData = { gems: 50 };
-      (localStorage.getItem as ReturnType<typeof vi.fn>)
-        .mockReturnValueOnce(null) // legacy key 1 (gempath_save_v1)
-        .mockReturnValueOnce(null) // legacy key 2 (lol_ya_tdg_save_1)
-        .mockReturnValueOnce(JSON.stringify(testData)); // storageKey
+      mockStoredTexts({ ghigs_save_1: JSON.stringify(testData) });
       store.load();
       expect(store.gems).toBe(50);
       expect(store.themeProgress.default).toEqual({
@@ -225,10 +223,7 @@ describe("PersistStore", () => {
 
     it("migrates v1 data (no saveVersion) to current (v7)", () => {
       const oldData = { gems: 100, highestUnlockedMap: 5 };
-      (localStorage.getItem as ReturnType<typeof vi.fn>)
-        .mockReturnValueOnce(null) // legacy key 1 (gempath_save_v1)
-        .mockReturnValueOnce(null) // legacy key 2 (lol_ya_tdg_save_1)
-        .mockReturnValueOnce(JSON.stringify(oldData)); // storageKey
+      mockStoredTexts({ ghigs_save_1: JSON.stringify(oldData) });
       store.load();
       expect(store.saveVersion).toBe(7);
       expect(store.gems).toBe(100);
@@ -240,10 +235,7 @@ describe("PersistStore", () => {
 
     it("migrates v1 data with explicit saveVersion: 1", () => {
       const v1Data = { saveVersion: 1, gems: 200, bestWaves: { best_3: 45 } };
-      (localStorage.getItem as ReturnType<typeof vi.fn>)
-        .mockReturnValueOnce(null) // legacy key 1 (gempath_save_v1)
-        .mockReturnValueOnce(null) // legacy key 2 (lol_ya_tdg_save_1)
-        .mockReturnValueOnce(JSON.stringify(v1Data)); // storageKey
+      mockStoredTexts({ ghigs_save_1: JSON.stringify(v1Data) });
       store.load();
       expect(store.saveVersion).toBe(7);
       expect(store.gems).toBe(200);
@@ -267,10 +259,7 @@ describe("PersistStore", () => {
           slowHealing: null,
         },
       };
-      (localStorage.getItem as ReturnType<typeof vi.fn>)
-        .mockReturnValueOnce(null) // legacy key 1 (gempath_save_v1)
-        .mockReturnValueOnce(null) // legacy key 2 (lol_ya_tdg_save_1)
-        .mockReturnValueOnce(JSON.stringify(v2Data)); // storageKey
+      mockStoredTexts({ ghigs_save_1: JSON.stringify(v2Data) });
       store.load();
       expect(store.saveVersion).toBe(7);
       expect(store.gems).toBe(300);
@@ -295,10 +284,7 @@ describe("PersistStore", () => {
           },
         ],
       };
-      (localStorage.getItem as ReturnType<typeof vi.fn>)
-        .mockReturnValueOnce(null) // legacy key 1 (gempath_save_v1)
-        .mockReturnValueOnce(null) // legacy key 2 (lol_ya_tdg_save_1)
-        .mockReturnValueOnce(JSON.stringify(v3Data)); // storageKey
+      mockStoredTexts({ ghigs_save_1: JSON.stringify(v3Data) });
       store.load();
       expect(store.saveVersion).toBe(7);
       expect(store.llmCommanders[0]?.requestTimeoutMs).toBe(30000);
@@ -309,10 +295,7 @@ describe("PersistStore", () => {
     it("best-effort migrates on unknown future version", () => {
       const futureData = { saveVersion: 99, gems: 9999 };
       const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
-      (localStorage.getItem as ReturnType<typeof vi.fn>)
-        .mockReturnValueOnce(null) // legacy key 1 (gempath_save_v1)
-        .mockReturnValueOnce(null) // legacy key 2 (lol_ya_tdg_save_1)
-        .mockReturnValueOnce(JSON.stringify(futureData)); // storageKey
+      mockStoredTexts({ ghigs_save_1: JSON.stringify(futureData) });
       store.load();
       expect(store.gems).toBe(9999);
       expect(store.saveVersion).toBe(99);
@@ -322,10 +305,7 @@ describe("PersistStore", () => {
 
     it("fills missing nested fields with defaults during migration", () => {
       const v1Data = { gems: 50, generalAddons: { extraHealth: 15 } };
-      (localStorage.getItem as ReturnType<typeof vi.fn>)
-        .mockReturnValueOnce(null) // legacy key 1 (gempath_save_v1)
-        .mockReturnValueOnce(null) // legacy key 2 (lol_ya_tdg_save_1)
-        .mockReturnValueOnce(JSON.stringify(v1Data)); // storageKey
+      mockStoredTexts({ ghigs_save_1: JSON.stringify(v1Data) });
       store.load();
       expect(store.gems).toBe(50);
       expect(store.generalAddons.extraHealth).toBe(15);
@@ -343,10 +323,7 @@ describe("PersistStore", () => {
         firstTimeMilestones: { "5_20": true },
         firstClears: { "7": true },
       };
-      (localStorage.getItem as ReturnType<typeof vi.fn>)
-        .mockReturnValueOnce(null) // legacy key 1 (gempath_save_v1)
-        .mockReturnValueOnce(null) // legacy key 2 (lol_ya_tdg_save_1)
-        .mockReturnValueOnce(JSON.stringify(v1Data)); // storageKey
+      mockStoredTexts({ ghigs_save_1: JSON.stringify(v1Data) });
       store.load();
       expect(store.difficulty.multiplierTick).toBe(6);
       expect(store.themeProgress.default.bestWaves.best_10).toBe(88);
@@ -371,69 +348,7 @@ describe("PersistStore", () => {
   describe("key migration", () => {
     it("migrates data from the lol-ya legacy key to the current key", () => {
       const oldData = { gems: 100, highestUnlockedMap: 5 };
-      const migratedData = {
-        saveVersion: 2,
-        gems: 100,
-        highestUnlockedMap: 5,
-        difficulty: { multiplierTick: 0 },
-        generalAddons: {
-          extraHealth: null,
-          startingGold: null,
-          sellRefundUnlocked: false,
-          sellDiscountUnlocked: false,
-          sellActive: null,
-          upgradeCostReduction: null,
-          terrainHeightBonus: null,
-          damageMilestoneBonus: null,
-          slowHealing: null,
-        },
-        bestWaves: {},
-        firstTimeMilestones: {},
-        firstClears: {},
-        runHistory: [],
-        unlocked: {
-          basic: {
-            levels: [true, true, false, false, false, false, false],
-            variantA: [false, false, false],
-            variantB: [false, false, false],
-            addons: [false, false, false],
-          },
-          ice: {
-            levels: [true, true, false, false, false, false, false],
-            variantA: [false, false, false],
-            variantB: [false, false, false],
-            addons: [false, false, false],
-          },
-          sniper: {
-            levels: [true, true, false, false, false, false, false],
-            variantA: [false, false, false],
-            variantB: [false, false, false],
-            addons: [false, false, false],
-          },
-          cannon: {
-            levels: [true, true, false, false, false, false, false],
-            variantA: [false, false, false],
-            variantB: [false, false, false],
-            addons: [false, false, false],
-          },
-          lightning: {
-            levels: [true, true, false, false, false, false, false],
-            variantA: [false, false, false],
-            variantB: [false, false, false],
-            addons: [false, false, false],
-          },
-          railgun: {
-            levels: [true, true, false, false, false, false, false],
-            variantA: [false, false, false],
-            variantB: [false, false, false],
-            addons: [false, false, false],
-          },
-        },
-      };
-      (localStorage.getItem as ReturnType<typeof vi.fn>)
-        .mockReturnValueOnce(null) // legacy key 1 (gempath_save_v1)
-        .mockReturnValueOnce(JSON.stringify(oldData)) // legacy key 2 (lol_ya_tdg_save_1)
-        .mockReturnValueOnce(JSON.stringify(migratedData)); // storageKey (after migration)
+      mockStoredTexts({ lol_ya_tdg_save_1: JSON.stringify(oldData) });
       store.load();
       expect(store.gems).toBe(100);
       expect(store.themeProgress.default.highestUnlockedMap).toBe(5);
@@ -443,20 +358,14 @@ describe("PersistStore", () => {
 
     it("deletes the gempath legacy key after migration", () => {
       const oldData = { gems: 50 };
-      (localStorage.getItem as ReturnType<typeof vi.fn>)
-        .mockReturnValueOnce(JSON.stringify(oldData)) // legacy key 1 (gempath_save_v1)
-        .mockReturnValueOnce(null) // legacy key 2 (lol_ya_tdg_save_1)
-        .mockReturnValueOnce(null); // storageKey
+      mockStoredTexts({ gempath_save_v1: JSON.stringify(oldData) });
       store.load();
       expect((localStorage.removeItem as ReturnType<typeof vi.fn>).mock.calls.length).toBe(1);
       expect((localStorage.removeItem as ReturnType<typeof vi.fn>).mock.calls[0][0]).toBe("gempath_save_v1");
     });
 
     it("ignores corrupted old key and loads fresh", () => {
-      (localStorage.getItem as ReturnType<typeof vi.fn>)
-        .mockReturnValueOnce("not json") // legacy key 1 (gempath_save_v1) - corrupted
-        .mockReturnValueOnce(null) // legacy key 2 (lol_ya_tdg_save_1)
-        .mockReturnValueOnce(null); // storageKey - empty
+      mockStoredTexts({ gempath_save_v1: "not json" });
       expect(() => store.load()).not.toThrow();
       expect(store.gems).toBe(0);
     });
@@ -486,10 +395,7 @@ describe("PersistStore", () => {
           },
         },
       };
-      (localStorage.getItem as ReturnType<typeof vi.fn>)
-        .mockReturnValueOnce(null) // legacy key 1 (gempath_save_v1)
-        .mockReturnValueOnce(null) // legacy key 2 (lol_ya_tdg_save_1)
-        .mockReturnValueOnce(JSON.stringify(oldData)); // storageKey
+      mockStoredTexts({ ghigs_save_1: JSON.stringify(oldData) });
       store.load();
       expect(store.unlocked.basic.levels.length).toBe(7);
       expect(store.unlocked.basic.levels[0]).toBe(true);
@@ -511,10 +417,7 @@ describe("PersistStore", () => {
           },
         },
       };
-      (localStorage.getItem as ReturnType<typeof vi.fn>)
-        .mockReturnValueOnce(null) // legacy key 1 (gempath_save_v1)
-        .mockReturnValueOnce(null) // legacy key 2 (lol_ya_tdg_save_1)
-        .mockReturnValueOnce(JSON.stringify(data)); // storageKey
+      mockStoredTexts({ ghigs_save_1: JSON.stringify(data) });
       store.load();
       expect(store.unlocked.basic.levels.length).toBe(8);
       expect(store.unlocked.basic.levels[7]).toBe(true);
@@ -532,10 +435,7 @@ describe("PersistStore", () => {
           },
         },
       };
-      (localStorage.getItem as ReturnType<typeof vi.fn>)
-        .mockReturnValueOnce(null) // legacy key 1 (gempath_save_v1)
-        .mockReturnValueOnce(null) // legacy key 2 (lol_ya_tdg_save_1)
-        .mockReturnValueOnce(JSON.stringify(data)); // storageKey
+      mockStoredTexts({ ghigs_save_1: JSON.stringify(data) });
       store.load();
       expect(store.unlocked.basic.variantA.length).toBe(3);
       expect(store.unlocked.basic.variantA[0]).toBe(true);
@@ -562,10 +462,7 @@ describe("PersistStore", () => {
           },
         },
       };
-      (localStorage.getItem as ReturnType<typeof vi.fn>)
-        .mockReturnValueOnce(null) // legacy key 1 (gempath_save_v1)
-        .mockReturnValueOnce(null) // legacy key 2 (lol_ya_tdg_save_1)
-        .mockReturnValueOnce(JSON.stringify(data)); // storageKey
+      mockStoredTexts({ ghigs_save_1: JSON.stringify(data) });
       store.load();
       expect(store.unlocked.basic.levels[0]).toBe(false);
       expect(store.unlocked.basic.levels[1]).toBe(false);
@@ -614,10 +511,7 @@ describe("PersistStore", () => {
           },
         },
       };
-      (localStorage.getItem as ReturnType<typeof vi.fn>)
-        .mockReturnValueOnce(null) // legacy key 1 (gempath_save_v1)
-        .mockReturnValueOnce(null) // legacy key 2 (lol_ya_tdg_save_1)
-        .mockReturnValueOnce(JSON.stringify(data)); // storageKey
+      mockStoredTexts({ ghigs_save_1: JSON.stringify(data) });
       store.load();
       expect(store.unlocked.basic.levels.length).toBe(7);
       expect(store.unlocked.ice.levels.length).toBe(7);
@@ -682,10 +576,7 @@ describe("PersistStore", () => {
     it("persists llmCommanders through save/load round-trip", () => {
       store.addLlmCommander(sampleConfig());
       const saved = { gems: 5, llmCommanders: store.llmCommanders };
-      (localStorage.getItem as ReturnType<typeof vi.fn>)
-        .mockReturnValueOnce(null) // legacy key 1 (gempath_save_v1)
-        .mockReturnValueOnce(null) // legacy key 2 (lol_ya_tdg_save_1)
-        .mockReturnValueOnce(JSON.stringify(saved)); // storageKey
+      mockStoredTexts({ ghigs_save_1: JSON.stringify(saved) });
       const fresh = createTestPersistStore();
       fresh.load();
       expect(fresh.llmCommanders.length).toBe(1);

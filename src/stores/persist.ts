@@ -16,15 +16,17 @@ import {
   GeneralAddonsSchema,
   LlmCommanderConfigSchema,
   PersistStateSchema,
+  SavedDocumentSchema,
   ThemeProgressSchema,
 } from "@/content/schemas/persist.js";
 import { DEFAULT_THEME_ID } from "@/render/themes/index.js";
 import { storeRunCheckpoint } from "@/stores/runCheckpointStorage.js";
 import { useUiStore } from "@/stores/ui.js";
 
-const legacyStorageKeys = ["gempath_save_v1", "lol_ya_tdg_save_1"];
 export const storageKey = "ghigs_save_1";
-export const backupStorageKey = "ghigs_save_1_backup";
+// Names the game had before, newest first.
+const legacyStorageKeys = ["lol_ya_tdg_save_1", "gempath_save_v1"];
+export const backupStorageKeys = [1, 2, 3].map((slot) => `${storageKey}_backup_${slot}`);
 const currentSaveVersion = 7;
 // Shown while the menu is still loading, so it stays up longer than an in-game toast.
 const loadNoticeMs = 15000;
@@ -419,15 +421,33 @@ function repairSavedState(migrated: PersistStateShape): PersistStateShape {
   });
 }
 
-// The next save overwrites storageKey, so the original text is copied before anything can save.
-// Shown to the player, so the sentence must not claim a copy that storage refused.
-function backUpDamagedSave(rawData: string, problem: string): void {
-  let outcome = "A backup copy was kept.";
+// Takes an empty slot, or else the slot with the shortest text, since that holds the least
+// progress. A copy no longer than any of those kept is not stored, so a defect in a young profile
+// cannot push out the save of an older one. False when the text is in no slot afterwards.
+function storeBackup(text: string): boolean {
   try {
-    localStorage.setItem(backupStorageKey, rawData);
+    const keptTexts = backupStorageKeys.map((key) => localStorage.getItem(key) ?? "");
+    if (keptTexts.includes(text)) return true;
+    const shortestLength = Math.min(...keptTexts.map((kept) => kept.length));
+    if (text.length <= shortestLength) return false;
+    localStorage.setItem(backupStorageKeys[keptTexts.findIndex((kept) => kept.length === shortestLength)]!, text);
+    return true;
   } catch {
-    outcome = "It could not be backed up.";
+    return false;
   }
+}
+
+// Works on the text because a save that does not parse has no fields to clear.
+function withoutCommanderTokens(rawData: string): string {
+  return rawData.replace(/("token"\s*:\s*)"(?:[^"\\]|\\.)*("|$)/g, '$1""');
+}
+
+// The next save overwrites storageKey, so the original text is copied before anything can save.
+// Shown to the player, so the sentence must not claim a copy that was not made.
+function backUpDamagedSave(rawData: string, problem: string): void {
+  const outcome = storeBackup(withoutCommanderTokens(rawData))
+    ? "A backup copy was kept."
+    : "No backup copy could be kept.";
   useUiStore().showNotification(`${problem} ${outcome}`, loadNoticeMs);
 }
 
@@ -444,46 +464,37 @@ export const usePersistStore = defineStore("persist", {
   },
 
   actions: {
-    save() {
+    // False when storage refused the write, so the save still holds what it held before.
+    save(): boolean {
       try {
         localStorage.setItem(storageKey, JSON.stringify(this.$state));
+        return true;
       } catch {
         const uiStore = useUiStore();
         uiStore.showNotification("Save failed - progress may not be persisted.");
+        return false;
       }
     },
 
     load() {
       try {
-        // Both legacy keys migrate into storageKey; if both are present the
-        // later entry (the more recent name) overwrites the earlier migration.
-        for (const legacyKey of legacyStorageKeys) {
-          const legacyRawData = localStorage.getItem(legacyKey);
-          if (legacyRawData) {
-            try {
-              const parsed = JSON.parse(legacyRawData);
-              const migrated = migrateToCurrent(parsed);
-              localStorage.setItem(storageKey, JSON.stringify(migrated));
-              localStorage.removeItem(legacyKey);
-            } catch {
-              // Corrupted legacy save - ignore, proceed with fresh load
-            }
-          }
-        }
-        const rawData = localStorage.getItem(storageKey);
-        if (rawData) {
+        // An older name counts only while there is no current save.
+        const savedKey = [storageKey, ...legacyStorageKeys].find((key) => localStorage.getItem(key));
+        const rawData = savedKey ? localStorage.getItem(savedKey) : null;
+        if (savedKey && rawData) {
           try {
             const parsed: unknown = JSON.parse(rawData);
             if (!isRecord(parsed)) throw new Error("The save is not an object");
             const migrated = migrateToCurrent(parsed);
-            const validated = PersistStateSchema.safeParse(migrated);
-            if (validated.success) {
-              this.$state = migrated;
+            const damage = SavedDocumentSchema.safeParse(parsed).error ?? PersistStateSchema.safeParse(migrated).error;
+            if (damage) {
+              console.warn("persist.load replaced damaged fields:", damage.message);
+              backUpDamagedSave(rawData, "Part of the save was damaged and has been reset.");
+              this.$state = repairSavedState(migrated);
               return;
             }
-            console.warn("persist.load replaced damaged fields:", validated.error.message);
-            backUpDamagedSave(rawData, "Part of the save was damaged and has been reset.");
-            this.$state = repairSavedState(migrated);
+            this.$state = migrated;
+            if (savedKey !== storageKey && this.save()) localStorage.removeItem(savedKey);
             return;
           } catch (error) {
             // Unreadable as a whole. The state already loaded (or the defaults) stays.
@@ -502,6 +513,11 @@ export const usePersistStore = defineStore("persist", {
       this.$state = defaultState();
       // Continuing a run of the old profile would pay its gems and map progress into the new one.
       storeRunCheckpoint(null);
+      try {
+        for (const key of [...backupStorageKeys, ...legacyStorageKeys]) localStorage.removeItem(key);
+      } catch {
+        // Storage is blocked, so there is nothing stored to remove.
+      }
       this.save();
     },
 
