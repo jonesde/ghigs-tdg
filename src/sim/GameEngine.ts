@@ -1714,7 +1714,8 @@ export class GameEngine {
   }
 
   dispose(): void {
-    this.stop();
+    // Loading the map creates the run state, so an engine whose load failed has none.
+    if (this.runState) this.stop();
     this.crowdManager?.destroy();
     this.crowdManager = null;
     this.navMeshBuilder?.destroy();

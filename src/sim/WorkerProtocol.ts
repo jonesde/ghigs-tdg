@@ -15,6 +15,8 @@ export type WorkerToMainMessage =
   | { type: "checkpoint"; checkpoint: RunCheckpoint | null }
   | { type: "requestConfirm"; payload: ConfirmPayload; requestId: number }
   | { type: "workerReady" }
+  // The run has no simulation. workerError reports what the worker survives.
+  | { type: "initFailed"; message: string; stack?: string }
   | { type: "disposed" }
   | { type: "workerError"; message: string; stack?: string }
   // Once a second, and only when the init message set perf. Carries the last

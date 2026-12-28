@@ -35,6 +35,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
+import { useRouter } from "vue-router";
 import { forgetRelayRun } from "@/commanders/relay.js";
 import { currentBuildTile } from "@/composables/buildTile.js";
 import { useInput } from "@/composables/Input.js";
@@ -138,6 +139,7 @@ const effectLayer = ref<SVGGElement | null>(null);
 
 const gameStore = useGameStore();
 const persistStore = usePersistStore();
+const router = useRouter();
 const uiStore = useUiStore();
 const themeStore = useMapThemeStore();
 
@@ -343,6 +345,7 @@ let lastLoggedDroppedSimSeconds = 0;
 // Set when the component unmounts (route change), which also stops the render loop, so
 // a late frame or worker message never touches managers that have been disposed.
 let disposed = false;
+let workerReady = false;
 const renderLoop = new RenderLoop(renderFrame);
 
 // Monotonic id source for click commands dispatched to the dispatcher. The
@@ -1049,6 +1052,11 @@ function handleWorkerMessage(event: MessageEvent): void {
       break;
     case "workerReady":
       // Worker initialized; the simulation loop is running.
+      workerReady = true;
+      break;
+    case "initFailed":
+      console.error("The simulation could not start:", msg.message, msg.stack);
+      offerMenuAfterFailedStart();
       break;
     case "gridTowerSync": {
       const grid = gameStore.grid;
@@ -1065,6 +1073,23 @@ function handleWorkerMessage(event: MessageEvent): void {
       latestWorkerPerf = msg.sample;
       break;
   }
+}
+
+// The board is drawn from the map alone, so without this it looks like a run that ignores
+// every click.
+function offerMenuAfterFailedStart(): void {
+  if (disposed) return;
+  uiStore.showConfirm({
+    title: "The Game Could Not Start",
+    message: "The simulation failed to start, so this run cannot be played. Any saved run is kept.",
+    confirmLabel: "Main Menu",
+    cancelLabel: "Close",
+    onConfirm() {
+      // Ends the run state first, or the leave guard of the game screen would ask again.
+      gameStore.resetToMenu();
+      router.push("/");
+    },
+  });
 }
 
 function notePerfFrame(frame: RenderPerfSample, snapshot: NonNullable<ReturnType<typeof snapshotStore.get>>): void {
@@ -1289,6 +1314,10 @@ onMounted(async () => {
   worker = new GameWorker();
   gameStore.setWorker(worker);
   worker.addEventListener("message", handleWorkerMessage);
+  // The worker's script did not load. Later uncaught errors leave the loop running.
+  worker.addEventListener("error", () => {
+    if (!workerReady) offerMenuAfterFailedStart();
+  });
 
   dispatcher = new WorkerCommandDispatcher(worker);
   setCommandDispatcher(dispatcher);
@@ -1396,11 +1425,16 @@ onMounted(async () => {
 async function startWorldRenderer(host: HTMLElement, themeBundle: ThemeBundle): Promise<boolean> {
   const renderer = new PixiWorldRenderer();
   worldRenderer = renderer;
-  const ready = await renderer.init(host, {
-    theme: themeBundle.active,
-    defaultEnemyVisuals: themeBundle.defaultEnemyVisuals,
-    defaultTowerVisuals: themeBundle.defaultTowerVisuals,
-  });
+  const ready = await renderer
+    .init(host, {
+      theme: themeBundle.active,
+      defaultEnemyVisuals: themeBundle.defaultEnemyVisuals,
+      defaultTowerVisuals: themeBundle.defaultTowerVisuals,
+    })
+    .catch((error) => {
+      console.error("The WebGL world could not be set up, so the SVG managers draw it:", error);
+      return false;
+    });
   if (!ready) {
     renderer.dispose();
     if (worldRenderer === renderer) worldRenderer = null;
@@ -1469,6 +1503,9 @@ onUnmounted(() => {
   // Reset the commander selection so the pause-menu dropdown reflects reality on
   // the next /game entry (the worker is stopped as a side effect of this call).
   uiStore.setEnemyCommander("none");
+  // An overlay still open here would show up on the next screen that reads its flag. No
+  // command goes out, because the worker is gone.
+  uiStore.initForRun(null);
   // After the commander: stopping it reads the live enemy ids from the last snapshot.
   resetSnapshotMirror();
   worker = null;

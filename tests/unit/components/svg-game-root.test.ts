@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { nextTick } from "vue";
 import { createMemoryHistory, createRouter, type Router } from "vue-router";
 import SvgGameRoot from "@/components/SvgGameRoot.vue";
+import { PixiWorldRenderer } from "@/render/pixi/PixiWorldRenderer.js";
 import { GameEngine } from "@/sim/GameEngine.js";
 import { customRandomMapIndex } from "@/sim/GameRunState.js";
 import { progressiveConfigFromMap } from "@/sim/grid/ProgressiveMap.js";
@@ -160,6 +161,58 @@ describe("SvgGameRoot", () => {
     );
     expect(currentWorker().posted[0]).toMatchObject({ type: "init", checkpoint, randomMapParams });
     wrapper.unmount();
+  });
+
+  it("closes the overlays of the run on unmount, without a command", async () => {
+    const wrapper = await mountRun();
+    const uiStore = useUiStore();
+    uiStore.openPauseMenu();
+    uiStore.openSkillTreeFromGame();
+    const warned = vi.spyOn(console, "warn").mockImplementation(() => {});
+    wrapper.unmount();
+    expect(uiStore.showSkillTree).toBe(false);
+    expect(uiStore.anyPauseOverlayOpen).toBe(false);
+    expect(warned).not.toHaveBeenCalled();
+  });
+
+  it("draws with the SVG managers when the WebGL world cannot be set up", async () => {
+    sessionStorage.clear();
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const init = vi.spyOn(PixiWorldRenderer.prototype, "init").mockRejectedValue(new Error("texture failed"));
+    const wrapper = await mountRun();
+    expect(init).toHaveBeenCalledOnce();
+    const snapshot = buildSnapshot(engine, 0);
+    deliver(snapshot);
+    globalThis.flushRaf();
+    expect(ackedFrames()).toEqual([snapshot.frameId]);
+    wrapper.unmount();
+  });
+
+  describe("a simulation that does not start", () => {
+    const failures: Record<string, () => Event> = {
+      "the init failed": () => new MessageEvent("message", { data: { type: "initFailed", message: "no memory" } }),
+      "the worker script did not load": () => new Event("error"),
+    };
+
+    it.each(Object.entries(failures))("offers the main menu when %s", async (_label, failure) => {
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      const wrapper = await mountRun();
+      currentWorker().target.dispatchEvent(failure());
+      const uiStore = useUiStore();
+      expect(uiStore.confirmDialog?.confirmLabel).toBe("Main Menu");
+      uiStore.executeConfirm();
+      await vi.waitUntil(() => router.currentRoute.value.path === "/", { timeout: 4000 });
+      expect(gameStore.isInGame).toBe(false);
+      wrapper.unmount();
+    });
+
+    it("does not treat an error of a running worker as a failed start", async () => {
+      const wrapper = await mountRun();
+      currentWorker().target.dispatchEvent(new MessageEvent("message", { data: { type: "workerReady" } }));
+      currentWorker().target.dispatchEvent(new Event("error"));
+      expect(useUiStore().confirmDialog).toBeNull();
+      wrapper.unmount();
+    });
   });
 
   it("ages effects by the simulated time between drawn snapshots, not by one worker tick", async () => {

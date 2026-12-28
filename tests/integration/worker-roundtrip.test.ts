@@ -18,6 +18,7 @@
  */
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Command } from "@/sim/Command.js";
+import { GameEngine } from "@/sim/GameEngine.js";
 import { Grid } from "@/sim/grid/Grid.js";
 import { getMap } from "@/sim/grid/Map.js";
 import { initNavMesh } from "@/sim/navmesh/recastContext.js";
@@ -507,6 +508,46 @@ describe("worker round-trip", () => {
     const notices = await noticesAfterResuming(otherBoard);
     expect(notices).toHaveLength(1);
     expect(notices[0]).toContain("could not be restored");
+    sendDispose();
+  });
+
+  it("reports an init that failed, and can start the next run", async () => {
+    posted.length = 0;
+    await import("@/sim/WorkerEntry.js");
+    vi.spyOn(GameEngine.prototype, "loadMap").mockImplementationOnce(() => {
+      throw new Error("no such map");
+    });
+    sendInit();
+    await wait(40);
+    expect(posted.map((message) => message.type)).toEqual(["initFailed"]);
+
+    sendInit();
+    expect(await waitFor(() => snapshotCount() > 0)).toBe(true);
+    sendDispose();
+  });
+
+  it("tells the player once when ticks keep failing, and not for a single failure", async () => {
+    posted.length = 0;
+    await import("@/sim/WorkerEntry.js");
+    sendInit();
+    await wait(40);
+    sendCommand({ commandId: 1, type: "action:togglePause" });
+    await wait(40);
+    const notices = () =>
+      posted.filter((message) => message.type === "notifyUi" && message.event.type === "showNotification");
+    const update = vi.spyOn(GameEngine.prototype, "update");
+    const failure = () => {
+      throw new Error("broken step");
+    };
+    update.mockImplementationOnce(failure);
+    await wait(1000);
+    expect(posted.filter((message) => message.type === "workerError")).toHaveLength(1);
+    expect(notices()).toHaveLength(0);
+
+    update.mockImplementation(failure);
+    await wait(3000);
+    expect(notices()).toHaveLength(1);
+    update.mockRestore();
     sendDispose();
   });
 

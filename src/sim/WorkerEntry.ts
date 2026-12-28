@@ -105,6 +105,9 @@ const targetFrameMs = 1000 / 60; // 16.67ms
 // budget's sim-seconds cap is counted as droppedSimSeconds.
 const maxAccumulatedSeconds = 0.1;
 const persistFlushFallbackMs = 5000;
+// Up to a second of failures. One failed tick is over before a player could notice it.
+const failedTicksBeforeNotice = 30;
+let failedTicksInRow = 0;
 
 function postMessage(msg: WorkerToMainMessage): void {
   self.postMessage(msg);
@@ -416,6 +419,8 @@ function tick(): void {
       // keeps that idle skip out of the postSkipped count.
       postSkipped = true;
     }
+    // A tick shorter than a step runs none, so it does not show that stepping works again.
+    if (stepsExecuted > 0) failedTicksInRow = 0;
   } catch (err) {
     // A simulation or snapshot error must not kill the tick loop. Report it and
     // keep scheduling so the game stays alive (and the error is visible).
@@ -432,6 +437,14 @@ function tick(): void {
         ? { type: "workerError", message: errorMessage, stack: errorStack }
         : { type: "workerError", message: errorMessage },
     );
+    failedTicksInRow++;
+    if (failedTicksInRow === failedTicksBeforeNotice) {
+      // Cross-module: a toast on the main thread, where a stuck board is all the player sees.
+      host.notifyUi({
+        type: "showNotification",
+        message: "The simulation keeps failing, so the game may be stuck. The pause menu can end the run.",
+      });
+    }
     if (engine) {
       const unsimulatedSteps = stepBudget ? stepBudget.steps - stepsExecuted : 0;
       const stepSeconds = stepBudget?.stepSeconds ?? fixedDeltaSeconds;
@@ -491,13 +504,14 @@ self.onmessage = async (event: MessageEvent<MainToWorkerMessage>) => {
       lastFailedCommandId = 0;
       lastAppliedCount = 0;
       lastSkippedCount = 0;
-      // Cached async init of the Rapier WASM module (plans/rapier2d.md Phase 0).
-      // Required before any getRapier().
-      await initPhysics();
-      // Cached async init of the recast-navigation WASM module (plans/recast.md
-      // Phase 0). Required before any getRecast() / NavMeshBuilder / CrowdManager.
-      await initNavMesh();
+      failedTicksInRow = 0;
       try {
+        // Cached async init of the Rapier WASM module (plans/rapier2d.md Phase 0).
+        // Required before any getRapier().
+        await initPhysics();
+        // Cached async init of the recast-navigation WASM module (plans/recast.md
+        // Phase 0). Required before any getRecast() / NavMeshBuilder / CrowdManager.
+        await initNavMesh();
         // Construct the engine with plain state and the worker host bindings.
         // The engine no longer takes Pinia stores — Phase 1 made runState/persistState
         // authoritative. We pass them in directly.
@@ -541,15 +555,11 @@ self.onmessage = async (event: MessageEvent<MainToWorkerMessage>) => {
           });
         }
       } catch (err) {
-        engine?.dispose();
+        const { message, stack } = err as Error;
+        postMessage(stack ? { type: "initFailed", message, stack } : { type: "initFailed", message });
+        const failedEngine = engine;
         engine = null;
-        const errorMessage = `lifecycle:init failed: ${(err as Error).message}`;
-        const errorStack = (err as Error).stack;
-        postMessage(
-          errorStack
-            ? { type: "workerError", message: errorMessage, stack: errorStack }
-            : { type: "workerError", message: errorMessage },
-        );
+        failedEngine?.dispose();
         break;
       }
       postMessage({ type: "workerReady" });
