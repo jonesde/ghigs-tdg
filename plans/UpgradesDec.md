@@ -47,57 +47,38 @@ Three more balance facts to weigh:
 
 ## 2. Decisions made (December 28, 2026)
 
-The owner went through these after the review. "Build" is ready to implement; "measure first" means the readings go to
-the owner before a pack value changes.
+The owner went through these after the review. "Built" is on `master`, one commit per decision; "measure first" means
+the readings go to the owner before a pack value changes.
 
 | # | Subject | Decision | State |
 |---|---|---|---|
-| 2.1 | End-of-run gem bonus: `floor(1.09^(wave/10))` stays 1 until wave 90, then jumps | Drop the inner floor, keep 1.09. Base gems: wave 50 pays 7 (was 5), 70 pays 12 (7), 80 pays 15 (8), 100 pays 23 (20) | Build |
-| 2.2 | First full clear adds 2× the run's gems on top, so 3× in total | Keep the pay. Rename `firstFullClearMult` so it says it is an added bonus | Build |
-| 2.3 | Custom maps pay first-time milestone gems on every run | Custom maps always pay the repeat rate | Build |
-| 2.4 | Sell Flexibility switches free during a run | Lock the mode during a run. Buying it mid-run still works | Build |
-| 2.5 | Stun Shell never stuns the enemy it hits | Stun that enemy too | Build |
-| 2.6 | Overlapping stuns each spend the stun cap in full | Charge only the time a stun adds | Build, then measure |
-| 2.7 | Equal Napalm burns refresh instead of stacking | One burn per tower, same cap of 5 | Build, then measure |
-| 2.8 | Only lightning stuns draw a mark | Also mark Last Stand, Ice Burst, and Stun Shell. Not sniper, railgun, or fence stuns | Build |
+| 2.1 | End-of-run gem bonus: `floor(1.09^(wave/10))` stays 1 until wave 90, then jumps | Drop the inner floor, keep 1.09. Base gems: wave 50 pays 7 (was 5), 70 pays 12 (7), 80 pays 15 (8), 100 pays 23 (20) | Built |
+| 2.2 | First full clear adds 2× the run's gems on top, so 3× in total | Keep the pay. Rename `firstFullClearMult` so it says it is an added bonus | Built |
+| 2.3 | Custom maps pay first-time milestone gems on every run | Custom maps always pay the repeat rate | Built |
+| 2.4 | Sell Flexibility switches free during a run | Lock the mode during a run. Buying it mid-run still works | Built |
+| 2.5 | Stun Shell never stuns the enemy it hits | Stun that enemy too | Built |
+| 2.6 | Overlapping stuns each spend the stun cap in full | Charge only the time a stun adds | Built, measuring |
+| 2.7 | Equal Napalm burns refresh instead of stacking | One burn per tower, same cap of 5 | Built, measuring |
+| 2.8 | Only lightning stuns draw a mark | Also mark Last Stand, Ice Burst, and Stun Shell. Not sniper, railgun, or fence stuns | Built |
 | 2.9 | Fresh runs on map 1 lost about 2 waves | Leave it, and playtest on a fresh profile | Owner |
 | 2.10 | Late Rapid reaches wave 97 on map 12, target 60–80 | More seeds and maps, then trim its late damage | Measure first |
 | 2.11 | Sniper-only: Piercer wins wave 100, Marksman stops at 64 (map 13, late) | More seeds and maps, then buff Marksman | Measure first |
-| 2.12 | From about wave 90, spawning takes longer than the 90 s wave timer | Finish spawning within 60 s; only waves that take longer change | Build, then measure |
-| 2.13 | The full upgrade tree costs about 20,700 gems | Third tower add-on from 900 to 500 gems. Saves that own one get the difference back | Build |
-| 2.14 | Leaving a run always ends it | Save and Quit in the pause menu and in the leave dialog, beside End Run (3.1) | Build |
-| 2.15 | Replays repeat the same combat rolls and block offers | Vary them per run. A resumed run keeps its own | Build |
-| 2.16 | Caps Lock disables letter keys; key `9` selects the first of 8 towers; difficulty is fixed during a run | Letters work with Caps Lock; `9` does nothing; difficulty applies during a run to enemies that spawn afterwards. Gems pay at the lowest difficulty used in the run | Build |
+| 2.12 | From about wave 90, spawning takes longer than the 90 s wave timer | Finish spawning within 60 s; only waves that take longer change | Built, measuring |
+| 2.13 | The full upgrade tree costs about 20,700 gems | Third tower add-on from 900 to 500 gems. Saves that own one get the difference back | Built |
+| 2.14 | Leaving a run always ends it | Save and Quit in the pause menu and in the leave dialog, beside End Run | Built |
+| 2.15 | Replays repeat the same combat rolls and block offers | Vary them per run. A resumed run keeps its own | Built |
+| 2.16 | Caps Lock disables letter keys; key `9` selects the first of 8 towers; difficulty is fixed during a run | Letters work with Caps Lock; `9` does nothing; difficulty applies during a run to enemies that spawn afterwards. Gems pay at the lowest difficulty used in the run | Built |
 | 2.17 | Skill refunds are locked during a run, but not on the menu while a saved run exists. Refunded tower or base levels come back as gold on Continue | Leave it: locking refunds until the saved run ends is less convenient. The Sell Flexibility mode (2.4) still stays fixed for the whole run | No change |
 
 ## 3. Gameplay
 
-### 3.1 Save and quit (M). Do this first
-
-Leaving `/game` ends the run and deletes its checkpoint, so Continue helps only after a closed or reloaded tab. The
-save format, its validation, and the restore path are now well tested; only a way to leave without ending the run is
-missing.
-
-- Add "Save and Quit" to `PauseMenu.vue`. It disposes the worker without `endGame`, so `saveCheckpoint(null)` is not
-  sent.
-- The checkpoint is the last cleared wave. Say so on the button: "Resumes at wave N".
-- `onBeforeRouteLeave` in `GameScreen.vue` can then offer Save and Quit, End Run, and Stay.
-- Test: quit at wave N, Continue, and compare gold, towers, and gems with the checkpoint.
-
-### 3.2 Late waves outlast their own timer (S)
-
-From about wave 90, emission alone takes 82–107 s (measured on five maps) against a 90 s timer. Such a wave cannot be
-cleared in time, so it pays no clear gold, allows no early call, and writes no checkpoint. Each unit's delay is
-`0.5 + rng() * 0.5` in `WaveManager.generateWave`, about 0.75 s on average, and wave 100 has 124 units.
-
-- Scale a wave's delays down when their sum passes a pack value, for example `maxEmissionSeconds: 60`.
-- Denser waves raise late difficulty, so measure the late and full profiles after it.
+3.1 (Save and Quit) and 3.2 (late waves that outlast their timer) are built: see 2.14 and 2.12.
 
 ### 3.3 Checkpoint for waves that end early (M)
 
-A checkpoint is written only on a full clear. A player who always calls early, or one deep in the late game (3.2), can
+A checkpoint is written only on a full clear. A player who always calls early, or one deep in the late game, can
 go many waves without a save. Write one the next time the field is empty between spawns, or store the live enemies.
-The first is much smaller and good enough once 3.2 is in.
+The first is much smaller and good enough now that late waves spawn within 60 s.
 
 ### 3.4 The fixed-aim railgun fires at enemies its beam cannot hit (S)
 
@@ -148,13 +129,13 @@ drove headless Chrome over its DevTools socket with no added dependency. Worth k
 map in both renderers, build, play two waves, reload, Continue, compare gold and health, place a progressive block, and
 fail on any console error. It runs in about 40 s.
 
-### 5.3 A bot that builds walls, and wave seeds in the matrix (M)
+### 5.3 A bot that builds walls (M)
 
 - The siege defects survived because no balance bot blocks a lane. Add one to `tests/balance/` that walls the lane at
   its best choke tile and rebuilds.
 - Report enemies that make no progress and attack nothing for 20 s. That number should always be 0.
 - One run per cell overstates small changes: the first reading of the mesh fix said 25 → 20, and 30 seeds said
-  24.1 → 22.3. Vary the wave composition seed (`WaveManager.compositionSeed`); varying `runId` changes nothing.
+  24.1 → 22.3. `BALANCE_SEEDS=n` now plays each cell with n sets of waves; use it for every comparison.
 
 ### 5.4 Dependencies (M, one at a time)
 
@@ -180,7 +161,7 @@ Two descriptions had drifted from their numbers (Double Discharge, Piercer). Fil
 | # | Recommendation | Size | Findings |
 |---|---|---|---|
 | 6.1 | `action:setPaused` with a value, in place of `action:togglePause` for overlays | S | `ui.ts` toggles on open and close. A toggle sent twice, or before the worker is ready, ends in the wrong state; one such race was fixed in this review |
-| 6.2 | A run id made on the main thread, sent in `init`, stamped on snapshots | S | `runId` and `workerGeneration` are always 1, so every "is this a new run" check on them was dead. `resetSnapshotMirror` now covers it by hand. Also gives 2.15 its seed |
+| 6.2 | A run id stamped on snapshots | S | `init` now carries a `runSeed`, but snapshots do not. `runId` and `workerGeneration` are always 1, so every "is this a new run" check on them was dead. `resetSnapshotMirror` now covers it by hand. |
 | 6.3 | Move combat numbers into the packs | S | Railgun stun 0.3, critical multiplier 2, Stormcall radius ×3, and the keystone constants at the top of `ProjectileManager.ts` and `Tower.ts` |
 | 6.4 | Delete `initRunState` | S | Only one test calls it. The engine builds its own state in `_initMap` and accepts an unknown region that `initRunState` rejects, so that test protects nothing. Move the check into the engine |
 | 6.5 | Rewrite or retire `ArchitecturePlan.md` | S | It says rendering is "pure SVG" with 6 tower types. `TECHNICAL.md` now carries the architecture; keep only the forward-looking parts |
@@ -209,8 +190,8 @@ a 60-tower stress scene, because shots no longer circle.
 
 ## Suggested order
 
-1. 5.1, then 3.1: a safety net, then the feature players will notice most.
-2. The rest of section 2.
-3. 5.3 before any further balance pass, then 3.2 and 3.4 with real readings.
+1. 5.1, a safety net before every deploy.
+2. The readings still open in section 2 (2.10 and 2.11).
+3. 5.3 before any further balance pass, then 3.4 with real readings.
 4. 6.1 and 6.2 together; both touch the worker protocol.
 5. The rest as interest allows.
