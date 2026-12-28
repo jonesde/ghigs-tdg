@@ -544,7 +544,9 @@ export class Enemy {
   applyStun(duration: number) {
     if (this.type === "boss") duration *= getGameContent().enemies.bossStunReduction;
     if (duration <= 0) return;
-    if (this._gameSeconds - this.stunWindowStart >= getGameContent().enemies.stunWindowSeconds) {
+    // Summed steps can fall a hair short of the window, which would cost a stun that comes exactly once a window.
+    const windowAge = this._gameSeconds - this.stunWindowStart + 1e-6;
+    if (windowAge >= getGameContent().enemies.stunWindowSeconds) {
       this.stunWindowStart = this._gameSeconds;
       this.stunWindowApplied = 0;
     }

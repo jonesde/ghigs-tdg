@@ -314,7 +314,7 @@ describe("Enemy perimeter surround routing", () => {
     const baseCenter = grid.tileToWorld(base.x, base.y);
     const half = 1.5 * grid.tileSize;
     enemy!.body!.setTranslation({ x: baseCenter.x + (half - enemy!.radius * 0.5), y: baseCenter.y }, true);
-    enemy!.applyStun(5);
+    enemy!.applyUncappedStun(5);
 
     // Step several frames. The stun early-return skips movement and attack, but the
     // base collider still ejects the penetrating body so the enemy is pushed back

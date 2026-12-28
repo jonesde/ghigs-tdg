@@ -471,6 +471,11 @@ describe("Enemy", () => {
       expect(enemy.stunTimer).toBeCloseTo(1.2, 8);
       enemy.applyUncappedStun(0.4);
       expect(enemy.stunTimer).toBeCloseTo(1.2, 8);
+      const fresh = spawn("minion", 1, 0, 1);
+      fresh.applyUncappedStun(1.2);
+      fresh.stunTimer = 0;
+      fresh.applyStun(10);
+      expect(fresh.stunTimer).toBeCloseTo(stunCapPerSecond, 8);
       const boss = spawn("boss", 1, 0, 1);
       boss.applyUncappedStun(1.2);
       expect(boss.stunTimer).toBeCloseTo(1.2 * getGameContent().enemies.bossStunReduction, 8);
@@ -484,12 +489,12 @@ describe("Enemy", () => {
 
     it("discards stun past the cap inside one window", () => {
       const enemy = new Enemy("minion", 1, 0, grid, 1, 0);
-      enemy.applyStun(0.5);
+      enemy.applyStun(stunCapPerSecond * 0.6);
       enemy.stunTimer = 0;
-      enemy.applyStun(0.5);
-      expect(enemy.stunTimer).toBeCloseTo(stunCapPerSecond - 0.5, 8);
+      enemy.applyStun(stunCapPerSecond);
+      expect(enemy.stunTimer).toBeCloseTo(stunCapPerSecond * 0.4, 8);
       enemy.stunTimer = 0;
-      enemy.applyStun(0.5);
+      enemy.applyStun(stunCapPerSecond);
       expect(enemy.stunTimer).toBe(0);
     });
 
