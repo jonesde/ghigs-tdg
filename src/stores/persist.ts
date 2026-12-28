@@ -26,7 +26,11 @@ import { useUiStore } from "@/stores/ui.js";
 export const storageKey = "ghigs_save_1";
 // Names the game had before, newest first.
 const legacyStorageKeys = ["lol_ya_tdg_save_1", "gempath_save_v1"];
-export const backupStorageKeys = [1, 2, 3].map((slot) => `${storageKey}_backup_${slot}`);
+export const backupStorageKeys = [
+  `${storageKey}_backup_1`,
+  `${storageKey}_backup_2`,
+  `${storageKey}_backup_3`,
+] as const;
 const currentSaveVersion = 7;
 // Shown while the menu is still loading, so it stays up longer than an in-game toast.
 const loadNoticeMs = 15000;
@@ -409,28 +413,38 @@ function repairSavedState(migrated: PersistStateShape): PersistStateShape {
   }
   const unlocked = defaultUnlocked();
   for (const towerId of Object.keys(unlocked)) unlocked[towerId] = migrated.unlocked[towerId] ?? blankTower();
+  const { generalAddons } = migrated;
+  // Fields only versions before 7 had. One left behind fails validation again on every load.
+  for (const formerField of ["sellRefundUnlocked", "sellDiscountUnlocked"]) {
+    Reflect.deleteProperty(generalAddons, formerField);
+  }
   return keepValidFields(PersistStateSchema.shape, defaultState(), {
     ...migrated,
     themeProgress,
     unlocked,
     activeWaves: keepValidEntries(migrated.activeWaves, isFiniteNumber),
-    generalAddons: keepValidFields(GeneralAddonsSchema.shape, defaultGeneralAddons(), migrated.generalAddons),
+    generalAddons: keepValidFields(GeneralAddonsSchema.shape, defaultGeneralAddons(), generalAddons),
     llmCommanders: migrated.llmCommanders.map((commander) =>
       keepValidFields(LlmCommanderConfigSchema.shape, blankCommander(), commander),
     ),
   });
 }
 
-// Takes an empty slot, or else the slot with the shortest text, since that holds the least
-// progress. A copy no longer than any of those kept is not stored, so a defect in a young profile
-// cannot push out the save of an older one. False when the text is in no slot afterwards.
+// The first key keeps the first damaged copy until Reset Profile, and the others keep the latest
+// ones, oldest first. New damage always gets a copy, and no run of later damage can push out the
+// first. False when the text is in no key afterwards.
 function storeBackup(text: string): boolean {
   try {
-    const keptTexts = backupStorageKeys.map((key) => localStorage.getItem(key) ?? "");
+    const keptTexts = backupStorageKeys.map((key) => localStorage.getItem(key));
     if (keptTexts.includes(text)) return true;
-    const shortestLength = Math.min(...keptTexts.map((kept) => kept.length));
-    if (text.length <= shortestLength) return false;
-    localStorage.setItem(backupStorageKeys[keptTexts.findIndex((kept) => kept.length === shortestLength)]!, text);
+    const emptyIndex = keptTexts.indexOf(null);
+    if (emptyIndex >= 0) {
+      localStorage.setItem(backupStorageKeys[emptyIndex]!, text);
+      return true;
+    }
+    const [, olderKey, latestKey] = backupStorageKeys;
+    localStorage.setItem(olderKey, keptTexts[2]!);
+    localStorage.setItem(latestKey, text);
     return true;
   } catch {
     return false;
@@ -439,7 +453,7 @@ function storeBackup(text: string): boolean {
 
 // Works on the text because a save that does not parse has no fields to clear.
 function withoutCommanderTokens(rawData: string): string {
-  return rawData.replace(/("token"\s*:\s*)"(?:[^"\\]|\\.)*("|$)/g, '$1""');
+  return rawData.replace(/("token"\s*:\s*)"(?:[^"\\]|\\.)*\\?("|$)/g, '$1""');
 }
 
 // The next save overwrites storageKey, so the original text is copied before anything can save.

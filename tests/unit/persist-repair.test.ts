@@ -199,36 +199,28 @@ describe("backup copies of damaged saves", () => {
     localStorage.clear();
   });
 
-  function damageAgain(damage: Record<string, unknown>) {
-    const saved = JSON.parse(localStorage.getItem(storageKey)!) as object;
-    localStorage.setItem(storageKey, JSON.stringify({ ...saved, ...damage }));
+  function loadDamaged(text: string) {
+    localStorage.setItem(storageKey, text);
     return reload();
   }
 
-  it("keeps the first copy when small defects follow", () => {
-    loadSave(largeSave).save();
-    for (let defect = 0; defect < 6; defect++) {
-      damageAgain({ gems: defect, unlocked: null }).save();
-      expect(backups()).toContain(largeSave);
+  it("keeps the first copy and the two latest, whatever their length", () => {
+    const damagedTexts = [largeSave, largeSave.slice(0, 60), largeSave.slice(0, 40), "[22]", "[1]"];
+    for (const text of damagedTexts) {
+      loadDamaged(text);
+      expect(useUiStore().notification?.message).toContain("A backup copy was kept");
     }
-    expect(backups()).toHaveLength(backupStorageKeys.length);
+    expect(backupStorageKeys.map((key) => localStorage.getItem(key))).toEqual([largeSave, "[22]", "[1]"]);
   });
 
-  it("replaces the shortest copy with a longer one, and says when a copy is not kept", () => {
-    loadSave("[1]");
-    for (const text of ["[22]", "[333]"]) {
-      localStorage.setItem(storageKey, text);
-      reload();
-    }
-    localStorage.setItem(storageKey, largeSave);
+  it("raises one notice, not one per load, for a field only former versions had", () => {
+    const intact = intactSave();
+    const generalAddons = { ...(intact.generalAddons as object), sellRefundUnlocked: null };
+    loadSave(JSON.stringify({ ...intact, generalAddons })).save();
+    expect(backups()).toHaveLength(1);
     reload();
-    expect(backups().sort()).toEqual(["[22]", "[333]", largeSave].sort());
-
-    localStorage.setItem(storageKey, "[]");
-    reload();
-    expect(backups()).toHaveLength(3);
-    expect(backups()).not.toContain("[]");
-    expect(useUiStore().notification?.message).toContain("No backup copy could be kept");
+    expect(useUiStore().notification).toBeNull();
+    expect(backups()).toHaveLength(1);
   });
 
   it("stores the same text once however often the page reloads", () => {
@@ -243,6 +235,8 @@ describe("backup copies of damaged saves", () => {
     expect(backups()[0]).toBe(JSON.stringify({ llmCommanders: [{ ...commander, name: 5, token: "" }], gems: 5 }));
     loadSave(damaged.slice(0, damaged.indexOf("quoted")));
     expect(backups()[0]).toContain('"token":""');
+    expect(backups()[0]).not.toContain("sk-");
+    loadSave(damaged.slice(0, damaged.indexOf("quoted") - 1));
     expect(backups()[0]).not.toContain("sk-");
   });
 
