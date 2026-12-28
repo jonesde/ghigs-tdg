@@ -2,6 +2,7 @@
 import { computed } from "vue";
 import { useRouter } from "vue-router";
 import { BUILTIN_STUBBS, BUILTIN_STUBBY } from "@/commanders/index.js";
+import { maxDifficultyTick } from "@/content/difficulty.js";
 import { getGameContent } from "@/content/gameContent.js";
 import { dispatchCommand } from "@/sim/commandBus.js";
 import { usePersistStore } from "@/stores/persist.js";
@@ -14,12 +15,6 @@ const uiStore = useUiStore();
 const diffTick = computed(() => persistStore.difficulty?.multiplierTick || 0);
 const diffMult = computed(() => diffTick.value * getGameContent().economy.difficultyMultTick + 1);
 const gemMult = computed(() => 1 + getGameContent().economy.difficultyMultGemBase * (diffMult.value - 1));
-// Slider upper bound is the tick index the pack's difficulty ladder reaches.
-const maxDifficultyTick = computed(
-  () =>
-    (getGameContent().economy.difficultyMultMax - getGameContent().economy.difficultyMultMin) /
-    getGameContent().economy.difficultyMultTick,
-);
 
 function closeMenu() {
   uiStore.closePauseMenu();
@@ -70,7 +65,7 @@ function handleCommanderChange(event: Event) {
         <input
           type="range"
           min="0"
-          :max="maxDifficultyTick"
+          :max="maxDifficultyTick()"
           :value="diffTick"
           class="diff-slider"
           disabled

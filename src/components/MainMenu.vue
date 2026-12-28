@@ -4,6 +4,7 @@ import { useRouter } from "vue-router";
 import GeneratedMapDialog from "@/components/GeneratedMapDialog.vue";
 import ProgressiveMapDialog from "@/components/ProgressiveMapDialog.vue";
 import { resumeCheckpointRun } from "@/composables/resumeRun.js";
+import { maxDifficultyTick } from "@/content/difficulty.js";
 import { getGameContent } from "@/content/gameContent.js";
 import type { RunCheckpoint } from "@/sim/runCheckpoint.js";
 import { useGameStore } from "@/stores/game.js";
@@ -19,12 +20,6 @@ const themeStore = useMapThemeStore();
 const diffTick = computed(() => persistStore.difficulty?.multiplierTick || 0);
 const diffMult = computed(() => diffTick.value * getGameContent().economy.difficultyMultTick + 1);
 const gemMult = computed(() => 1 + getGameContent().economy.difficultyMultGemBase * (diffMult.value - 1));
-// Slider upper bound is the tick index the pack's difficulty ladder reaches.
-const maxDifficultyTick = computed(
-  () =>
-    (getGameContent().economy.difficultyMultMax - getGameContent().economy.difficultyMultMin) /
-    getGameContent().economy.difficultyMultTick,
-);
 
 const menuBackgroundSvg = computed(() => themeStore.activeTheme?.menuBackground);
 
@@ -187,7 +182,7 @@ function openSkillTree() {
                 id="home-difficulty"
                 type="range"
                 min="0"
-                :max="maxDifficultyTick"
+                :max="maxDifficultyTick()"
                 :value="diffTick"
                 @input="onDiffSliderInput"
                 class="diff-slider"

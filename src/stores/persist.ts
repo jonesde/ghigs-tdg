@@ -11,6 +11,7 @@ import {
   normalizeDecisionIntervalMs,
   normalizeTemperature,
 } from "@/commanders/llm/types.js";
+import { clampDifficultyTick } from "@/content/difficulty.js";
 import { getGameContent } from "@/content/gameContent.js";
 import {
   GeneralAddonsSchema,
@@ -332,6 +333,10 @@ function mergeSavedDocument(parsed: Record<string, unknown>): PersistStateShape 
   const defaults = defaultState();
   const result: PersistStateShape = { ...defaults, ...parsed };
   result.difficulty = mergeWithDefaults(defaults.difficulty, parsed.difficulty);
+  // A tick that is not a number is left for repairSavedState to report.
+  if (typeof result.difficulty.multiplierTick === "number") {
+    result.difficulty.multiplierTick = clampDifficultyTick(result.difficulty.multiplierTick);
+  }
   result.generalAddons = mergeWithDefaults(defaults.generalAddons, parsed.generalAddons);
   result.themeProgress = mergedThemeProgress(parsed);
   result.activeWaves = migrateActiveWaves(parsed.activeWaves);
@@ -444,8 +449,13 @@ function storeBackup(text: string): boolean {
     }
     const [, olderKey, latestKey] = backupStorageKeys;
     localStorage.setItem(olderKey, keptTexts[2]!);
-    localStorage.setItem(latestKey, text);
-    return true;
+    try {
+      localStorage.setItem(latestKey, text);
+      return true;
+    } catch {
+      localStorage.setItem(olderKey, keptTexts[1]!);
+      return false;
+    }
   } catch {
     return false;
   }
@@ -540,7 +550,7 @@ export const usePersistStore = defineStore("persist", {
     },
 
     setDifficultyTick(tick: number) {
-      this.difficulty = { multiplierTick: tick };
+      this.difficulty = { multiplierTick: clampDifficultyTick(tick) };
       this.save();
     },
 

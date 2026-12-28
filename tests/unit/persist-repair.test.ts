@@ -1,5 +1,6 @@
 import { createPinia, setActivePinia } from "pinia";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { getGameContent } from "@/content/gameContent.js";
 import { backupStorageKeys, storageKey, usePersistStore } from "@/stores/persist.js";
 import { useUiStore } from "@/stores/ui.js";
 
@@ -112,6 +113,18 @@ describe("loading a damaged save", () => {
     ["a null save version", { saveVersion: null }],
   ];
 
+  it.each([
+    ["a tick past the slider", 400, 12],
+    ["a negative tick", -3, 0],
+    ["the last tick", 12, 12],
+  ])("brings %s into the difficulty range without a damage notice", (_label, saved, loaded) => {
+    const { difficultyMultMin, difficultyMultMax, difficultyMultTick } = getGameContent().economy;
+    expect((difficultyMultMax - difficultyMultMin) / difficultyMultTick).toBe(12);
+    const store = loadSave(JSON.stringify({ ...intact, difficulty: { multiplierTick: saved } }));
+    expect(store.difficulty.multiplierTick).toBe(loaded);
+    expect(useUiStore().notification).toBeNull();
+  });
+
   for (const [label, damage] of damages) {
     it(`keeps the gems and backs up the original text with ${label}`, () => {
       const raw = JSON.stringify({ ...intact, ...damage });
@@ -211,6 +224,22 @@ describe("backup copies of damaged saves", () => {
       expect(useUiStore().notification?.message).toContain("A backup copy was kept");
     }
     expect(backupStorageKeys.map((key) => localStorage.getItem(key))).toEqual([largeSave, "[22]", "[1]"]);
+  });
+
+  it("keeps every copy it had when there is no room for the newest", () => {
+    for (const text of [largeSave, "[1]", "[2]"]) loadDamaged(text);
+    localStorage.setItem(storageKey, "[3]");
+    const latestKey = backupStorageKeys[2];
+    const storage = vi.mocked(localStorage.setItem);
+    const store = storage.getMockImplementation()!;
+    storage.mockImplementation((key, text) => {
+      if (key === latestKey) throw new Error("QuotaExceededError");
+      store(key, text);
+    });
+    reload();
+    storage.mockImplementation(store);
+    expect(useUiStore().notification?.message).toContain("No backup copy could be kept");
+    expect(backups()).toEqual([largeSave, "[1]", "[2]"]);
   });
 
   it("raises one notice, not one per load, for a field only former versions had", () => {
