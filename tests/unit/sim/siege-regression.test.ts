@@ -294,3 +294,35 @@ describe("stacked knockback at the coarse step", () => {
     engine.dispose();
   });
 });
+
+describe("a wave arriving behind enemies that already attack the base", () => {
+  it.each([0, 23])("reaches the base to the last enemy, boss included, on map %i", (mapIndex) => {
+    const engine = quietEngine(mapIndex);
+    engine.enemyManager!.baseTarget = { takeDamage() {}, isGhost: false };
+    const waiting = [...Array(20).fill("minion"), "runner", "boss"];
+    const enemies: Enemy[] = [];
+    const everyoneAttacks = () => waiting.length === 0 && enemies.every((enemy) => enemy.attackingBase);
+    const arrived = runUntil(engine, 260, () => {
+      if (waiting.length > 0 && engine.simSeconds >= enemies.length)
+        enemies.push(spawnSturdy(engine, waiting.shift()!));
+      return everyoneAttacks();
+    });
+    expect(arrived).toBe(true);
+    engine.dispose();
+  });
+
+  it("holds a knocked-back base attacker still once the knockback ends", () => {
+    const engine = quietEngine(0);
+    engine.enemyManager!.baseTarget = { takeDamage() {}, isGhost: false };
+    const enemy = spawnSturdy(engine, "runner");
+    expect(runUntil(engine, 200, () => enemy.attackingBase)).toBe(true);
+    expect(enemy.agent).toBeNull();
+    enemy.applyKnockback(engine.grid!.tileSize);
+    engine.update(stepSeconds);
+    expect(enemy.ballisticTimer).toBeGreaterThan(0);
+    runUntil(engine, 2, () => false);
+    expect(enemy.ballisticTimer).toBe(0);
+    expect(enemy.body!.linvel()).toMatchObject({ x: 0, y: 0 });
+    engine.dispose();
+  });
+});

@@ -182,9 +182,10 @@ projectile `postPhysics` (swept hits) → tower and base turret fire → ghost a
 
 ### Movement, blocking, and siege
 
-DetourCrowd owns path following and local avoidance; Rapier owns hard collision, knockback impulses, aura sensors, and
-enemy contact with the base and towers. Projectiles are not Rapier bodies: `ProjectileManager.postPhysics` sweeps
-each shot's step segment against enemy circles in plain JS.
+DetourCrowd owns path following and local avoidance; Rapier owns hard collision, knockback impulses, aura sensors,
+and enemy contact with the base and towers. Projectiles are not Rapier bodies: `ProjectileManager.postPhysics`
+sweeps each shot's step segment against enemy circles in plain JS. An enemy that reaches the base gives up its crowd
+agent, so avoidance does not hold the rest of the wave short of the door.
 
 Path towers are TileCache obstacles, so a player can narrow or fully block a lane. The tile cache silently drops
 work past 64 pending mesh tiles, so `NavMeshBuilder.syncTowers` flushes every 8 requests, and `GameEngine.update`

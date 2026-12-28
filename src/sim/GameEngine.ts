@@ -2009,6 +2009,7 @@ export class GameEngine {
         enemy.clearFlightPolyline();
         continue;
       }
+      if (enemy.attackingBase) continue;
       this.crowdManager.addAgent(enemy);
     }
     this.crowdManager.reissueMoveTargets(enemyManager.enemies);

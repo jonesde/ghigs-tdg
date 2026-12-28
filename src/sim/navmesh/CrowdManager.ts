@@ -148,14 +148,17 @@ export class CrowdManager {
     }
 
     for (const enemy of enemies) {
-      if (!enemy.agent || !enemy.body) continue;
+      const agent = enemy.agent;
+      // A base attacker gave up its agent, but knockback still moves its body.
+      const holdsAtBase = enemy.attackingBase && enemy.flyingHeight <= 0;
+      if (!enemy.body || (!agent && !holdsAtBase)) continue;
       const profile = getCrowdAgentProfile(enemy.type);
       const maxSpeed = enemy.speed * enemy.slowFactor * enemy.hasteFactor * this.tileSize;
-      if (Math.abs(enemy.agent.maxSpeed - maxSpeed) > 1e-6) {
+      if (agent && Math.abs(agent.maxSpeed - maxSpeed) > 1e-6) {
         // Not agent.updateParameters: it allocates a parameter block it never frees, once per
         // enemy for every change of slow or haste.
-        enemy.agent.maxSpeed = maxSpeed;
-        enemy.agent.maxAcceleration = maxSpeed * profile.maxAccelFactor;
+        agent.maxSpeed = maxSpeed;
+        agent.maxAcceleration = maxSpeed * profile.maxAccelFactor;
       }
 
       // Tick ballistic window. While > 0 the body keeps its impulse/force residual;
@@ -163,7 +166,7 @@ export class CrowdManager {
       // velocity is restored instead of leaving stale ballistic linvel behind.
       if (tickBallisticWindow(enemy, dt)) continue;
 
-      if (enemy.stunTimer > 0 || enemy.attackingBase || enemy.motionLock === "park") {
+      if (!agent || enemy.stunTimer > 0 || enemy.attackingBase || enemy.motionLock === "park") {
         enemy.body.setLinvel({ x: 0, y: 0 }, true);
         continue;
       }
@@ -199,7 +202,7 @@ export class CrowdManager {
         continue;
       }
 
-      const velocity = enemy.agent.velocity();
+      const velocity = agent.velocity();
       let velocityX = velocity.x;
       let velocityY = velocity.z;
       if (this.forceFieldSystem) {

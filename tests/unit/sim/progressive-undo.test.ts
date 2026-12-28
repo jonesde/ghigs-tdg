@@ -258,3 +258,17 @@ describe("placing a progressive block whose walk mesh does not take every tower"
     syncTowers.mockRestore();
   });
 });
+
+describe("placing a progressive block while an enemy attacks the base", () => {
+  it("does not hand the attacker a crowd agent on the new walk mesh", () => {
+    const engine = progressiveEngine(36);
+    engine.debug("setWave", 3);
+    const attacker = engine.enemyManager!.spawn("minion", 1, 0, 3)!;
+    const walker = engine.enemyManager!.spawn("minion", 1, 0, 3)!;
+    engine.crowdManager!.removeAgent(attacker);
+    attacker.attackingBase = true;
+    place(engine, offeredPlacements(engine)[0]!);
+    expect(walker.agent).not.toBeNull();
+    expect(attacker.agent).toBeNull();
+  });
+});

@@ -615,6 +615,9 @@ export class EnemyManager {
         continue;
       }
       if (!wasAttackingBase && enemy.attackingBase) {
+        // Crowd avoidance keeps every agent clear of the others, so one parked at the base
+        // door would hold the rest of the wave out of reach of it.
+        this.crowdManager?.removeAgent(enemy);
         onEnemyBeginAttackBase?.(enemy);
       }
     }
