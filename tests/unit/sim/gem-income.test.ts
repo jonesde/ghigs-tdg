@@ -110,13 +110,38 @@ describe("milestone gem payout table", () => {
 });
 
 describe("custom map gem multipliers", () => {
+  function customEngine(mapIndex: number): GameEngine {
+    return new GameEngine(createTestPersistState(), createTestThemeBundle(), new MockHostBindings(), mapIndex);
+  }
+
+  it("pays custom maps the repeat milestone rate of the catalog map they match, on every run", () => {
+    const matchingCatalogMap = getGameContent().maps.levels.findIndex((map) => map.regionId === 0 && map.level === 12);
+    const repeated = initEngine(matchingCatalogMap);
+    repeated.persistState.themeProgress[repeated.themeId] = {
+      highestUnlockedMap: matchingCatalogMap,
+      bestWaves: {},
+      firstTimeMilestones: { [`${matchingCatalogMap}_15`]: true },
+      firstClears: {},
+    };
+    repeated.onWaveCleared(15);
+    const repeatGems = repeated.runState.runGemsEarned;
+    expect(repeatGems).toBeGreaterThan(0);
+    const firstRun = initEngine(matchingCatalogMap);
+    firstRun.onWaveCleared(15);
+    expect(firstRun.runState.runGemsEarned).toBe(repeatGems * getGameContent().economy.firstTimeMilestoneMult);
+
+    const generated = customEngine(customRandomMapIndex);
+    generated.loadRandomMap(20, 20, 12, "open", 0, 42);
+    const progressive = customEngine(customProgressiveMapIndex);
+    progressive.loadProgressiveMap({ regionId: 0, level: 12, entryCount: 1, seed: 999 });
+    for (const custom of [generated, progressive]) {
+      custom.onWaveCleared(15);
+      expect(custom.runState.runGemsEarned).toBe(repeatGems);
+    }
+  });
+
   it("applies the region/level map multiplier to custom generated runs", () => {
-    const engine = new GameEngine(
-      createTestPersistState(),
-      createTestThemeBundle(),
-      new MockHostBindings(),
-      customRandomMapIndex,
-    );
+    const engine = customEngine(customRandomMapIndex);
     engine.loadRandomMap(20, 20, 12, "open", 0, 42);
     engine.onBossKilled();
     expect(engine.runState.gemBreakdown.bossKills).toEqual({
@@ -129,12 +154,7 @@ describe("custom map gem multipliers", () => {
   });
 
   it("applies the same multiplier to custom progressive runs and records replay params", () => {
-    const engine = new GameEngine(
-      createTestPersistState(),
-      createTestThemeBundle(),
-      new MockHostBindings(),
-      customProgressiveMapIndex,
-    );
+    const engine = customEngine(customProgressiveMapIndex);
     engine.loadProgressiveMap({ regionId: 0, level: 12, entryCount: 1, seed: 999 });
     engine.onBossKilled();
     expect(engine.runState.gemBreakdown.bossKills.afterRegion).toBe(2);

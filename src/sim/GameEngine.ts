@@ -988,10 +988,11 @@ export class GameEngine {
       if (wave >= milestoneWave && !hasClaimedMilestoneRun(this.runState, milestoneWave)) {
         this.runState.milestoneRewardsClaimed[milestoneWave] = true;
 
-        const hasClaimed =
+        // A custom map keeps no claims, so it pays the repeat rate on every run.
+        const isFirstClaim =
           !isCustomMapIndex(this.runState.mapIndex) &&
-          !this.firstTimeMilestonesPaid.has(milestoneWave) &&
-          persistHasClaimedMilestone(this.persistState, this.themeId, this.runState.mapIndex, milestoneWave);
+          (this.firstTimeMilestonesPaid.has(milestoneWave) ||
+            !persistHasClaimedMilestone(this.persistState, this.themeId, this.runState.mapIndex, milestoneWave));
         const base = getGameContent().economy.milestoneGems[String(milestoneWave)] ?? 0;
         const gemMult = this.gemDifficultyMultiplier();
         const mapMult = this.runGemMapMultiplier();
@@ -1000,7 +1001,7 @@ export class GameEngine {
         const afterRegion = Math.ceil(afterDiff * mapMult);
         let afterFirstTime = afterRegion;
 
-        if (!hasClaimed) {
+        if (isFirstClaim) {
           afterFirstTime = afterRegion * getGameContent().economy.firstTimeMilestoneMult;
         }
 
@@ -1012,7 +1013,7 @@ export class GameEngine {
 
         // Record the first-time 2x marker BEFORE crediting the gems, so the reward
         // can never be granted without the claim flag being persisted.
-        if (!hasClaimed && !isCustomMapIndex(this.runState.mapIndex)) {
+        if (isFirstClaim) {
           persistMarkFirstTimeMilestone(this.persistState, this.themeId, this.runState.mapIndex, milestoneWave);
           this.firstTimeMilestonesPaid.add(milestoneWave);
         }
