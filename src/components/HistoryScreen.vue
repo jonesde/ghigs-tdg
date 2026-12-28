@@ -6,7 +6,7 @@ import { type BreakdownSection, parseRunHistoryEntry, type RunHistoryEntry } fro
 import { DEFAULT_THEME_ID } from "@/render/themes/index.js";
 import { customProgressiveMapIndex } from "@/sim/GameRunState.js";
 import { getMapDisplayName, progressiveMapDisplayName } from "@/sim/grid/Map.js";
-import { resolveGeneratedMap } from "@/sim/grid/ProgressiveMap.js";
+import { isCatalogMapIndex, resolveGeneratedMap } from "@/sim/grid/ProgressiveMap.js";
 import { useMapThemeStore } from "@/stores/mapTheme.js";
 import { usePersistStore } from "@/stores/persist.js";
 
@@ -85,6 +85,9 @@ function getMapInfo(entry: RunHistoryEntry): MapInfo | null {
     };
   }
   if (mapIndex < 0) return null;
+  if (!isCatalogMapIndex(mapIndex, theme?.maps)) {
+    return { name: `Unknown Map ${mapIndex + 1}`, region: "", style: "", world };
+  }
   const map = resolveGeneratedMap(mapIndex, theme?.maps);
   return {
     name: getMapDisplayName(map, theme),

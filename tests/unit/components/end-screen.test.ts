@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { RouteRecordRaw } from "vue-router";
 import { createMemoryHistory, createRouter } from "vue-router";
 import EndScreen from "@/components/EndScreen.vue";
+import { MAP_THEME_LOADERS } from "@/render/themes/index.js";
 import { createFreshGemBreakdown, customProgressiveMapIndex, customRandomMapIndex } from "@/sim/GameRunState.js";
 import { useGameStore } from "@/stores/game.js";
 import { usePersistStore } from "@/stores/persist.js";
@@ -189,6 +190,23 @@ describe("EndScreen", () => {
       expect(gameStore.map.regionId).toBe(0);
       expect(gameStore.map.level).toBe(2);
       expect(gameStore.isInGame).toBe(true);
+    });
+
+    it("stays on the end screen when the selected world cannot be loaded", async () => {
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      vi.spyOn(MAP_THEME_LOADERS["the-aftermath"], "load").mockRejectedValue(new Error("offline"));
+      const { pinia, gameStore, persistStore, uiStore, router } = mountEndScreen();
+      persistStore.lastSelectedThemeId = "the-aftermath";
+      gameStore.mapIndex = 0;
+      gameStore.map = { regionId: 0, level: 1 };
+      persistStore.ensureThemeProgress("the-aftermath").highestUnlockedMap = 1;
+      await router.push("/game-over");
+      const wrapper = mount(EndScreen, { props: { won: false }, global: { plugins: [router, pinia] } });
+      await playNextButton(wrapper).trigger("click");
+      await vi.waitUntil(() => uiStore.notification, { timeout: 4000 });
+      expect(router.currentRoute.value.path).toBe("/game-over");
+      expect(gameStore.mapIndex).toBe(0);
+      vi.restoreAllMocks();
     });
 
     it("hides the button while the next map is still locked", () => {

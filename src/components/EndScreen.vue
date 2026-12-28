@@ -2,6 +2,7 @@
 import { computed } from "vue";
 import { useRouter } from "vue-router";
 import { canReplayRun, replayRun } from "@/composables/replayRun.js";
+import { loadSelectedWorld } from "@/composables/selectedWorld.js";
 import { getGameContent } from "@/content/gameContent.js";
 import { parseRunHistoryEntry } from "@/content/schemas/runHistory.js";
 import type { BreakdownEntry } from "@/sim/GameRunState.js";
@@ -58,8 +59,7 @@ async function playNext() {
     navigate("/map-select");
     return;
   }
-  persistStore.clearActiveWave(persistStore.lastSelectedThemeId, nextIndex);
-  await themeStore.ensureActiveTheme();
+  if (!(await loadSelectedWorld())) return;
 
   gameStore.initMap(nextIndex, resolveGeneratedMap(nextIndex, themeStore.resolvedMaps), null);
   router.push("/game");

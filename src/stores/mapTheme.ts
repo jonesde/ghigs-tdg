@@ -137,20 +137,22 @@ export const useMapThemeStore = defineStore("mapTheme", () => {
   // Resolves the active theme to the selected world before a run starts: the
   // worker re-resolves from its own copy of the same theme bundle, so both
   // sides must use the active world's catalog to stay tile-for-tile identical.
-  async function ensureActiveTheme(): Promise<void> {
+  // False when the selected world could not be loaded and the former one is still active.
+  async function ensureActiveTheme(): Promise<boolean> {
     const persistStore = usePersistStore();
     const themeId = persistStore.lastSelectedThemeId;
     if (activeTheme.value && activeTheme.value.id === themeId) {
       activeThemeId.value = themeId;
-      return;
+      return true;
     }
     if (defaultTheme.value && themeId === defaultTheme.value.id) {
       // Use preloaded default theme
       activeThemeId.value = themeId;
       activeTheme.value = defaultTheme.value;
-      return;
+      return true;
     }
     await loadActive(themeId).catch((err) => console.error("Failed to load theme:", err));
+    return activeTheme.value?.id === themeId;
   }
 
   const availableThemes = computed<MapThemeManifestEntry[]>(() => MAP_THEME_MANIFEST);

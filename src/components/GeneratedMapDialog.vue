@@ -3,6 +3,7 @@ import { computed, onMounted, onUnmounted } from "vue";
 import { useRouter } from "vue-router";
 import { parseMapLevel, parseMapSeed, useSavedNumberField } from "@/composables/customMapFields.js";
 import { useScrimClose } from "@/composables/scrimClose.js";
+import { loadSelectedWorld } from "@/composables/selectedWorld.js";
 import { getGameContent } from "@/content/gameContent.js";
 import type { MapStyle } from "@/content/schemas/maps.js";
 import { customRandomMapIndex } from "@/sim/GameRunState.js";
@@ -91,7 +92,7 @@ async function startRandomMap() {
   }
   const seed = pinnedSeed ?? Math.floor(Math.random() * 999999);
 
-  await themeStore.ensureActiveTheme();
+  if (!(await loadSelectedWorld())) return;
 
   // The worker regenerates this map in loadRandomMap with the active world's
   // noise scalars; generating here with the same catalog keeps both grids

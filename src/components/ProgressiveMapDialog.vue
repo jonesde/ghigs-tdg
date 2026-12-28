@@ -3,6 +3,7 @@ import { computed, onMounted, onUnmounted } from "vue";
 import { useRouter } from "vue-router";
 import { parseMapLevel, parseMapSeed, useSavedNumberField } from "@/composables/customMapFields.js";
 import { useScrimClose } from "@/composables/scrimClose.js";
+import { loadSelectedWorld } from "@/composables/selectedWorld.js";
 import { getGameContent } from "@/content/gameContent.js";
 import { customProgressiveMapIndex } from "@/sim/GameRunState.js";
 import { generateProgressiveMap, type ProgressiveConfig } from "@/sim/grid/ProgressiveMap.js";
@@ -52,7 +53,7 @@ const entryCountOptions = [1, 2, 3, 4] as const;
 // max and the validation below read the same number.
 const mapsPerRegion = computed(() => getGameContent().maps.mapsPerRegion);
 
-function startProgressiveMap() {
+async function startProgressiveMap() {
   const regionId = progressiveRegion.value - 1;
   const level = parseMapLevel(progressiveLevel.value);
   const entryCount = progressiveEntries.value;
@@ -71,6 +72,8 @@ function startProgressiveMap() {
     return;
   }
   const seed = pinnedSeed ?? Math.floor(Math.random() * 999999);
+
+  if (!(await loadSelectedWorld())) return;
 
   const config: ProgressiveConfig = { regionId, level, entryCount, seed };
   const mapData = generateProgressiveMap(config);

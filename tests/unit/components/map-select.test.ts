@@ -1,11 +1,12 @@
 // @ts-nocheck
 import { enableAutoUnmount, mount } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RouteRecordRaw } from "vue-router";
 import { createMemoryHistory, createRouter } from "vue-router";
 import { mockDefaultTheme } from "@/../tests/helpers/mock-stores.js";
 import MapSelect from "@/components/MapSelect.vue";
+import { MAP_THEME_LOADERS } from "@/render/themes/index.js";
 import { customProgressiveMapIndex, customRandomMapIndex } from "@/sim/GameRunState.js";
 import { useGameStore } from "@/stores/game.js";
 import { useMapThemeStore } from "@/stores/mapTheme.js";
@@ -46,6 +47,14 @@ function mountMapSelect(): MountResult {
 
 function markerByLabel(wrapper: ReturnType<typeof mount>, label: string) {
   return wrapper.findAll(".map-node").find((marker) => marker.find(".map-node-label").text() === label);
+}
+
+async function playFromDialog(wrapper: ReturnType<typeof mount>, openLabel: string, playLabel: string) {
+  await wrapper
+    .findAll("button")
+    .find((button) => button.text().includes(openLabel))
+    .trigger("click");
+  [...document.body.querySelectorAll("button")].find((button) => button.textContent === playLabel).click();
 }
 
 async function flushNavigation() {
@@ -226,6 +235,25 @@ describe("MapSelect", () => {
     expect(playButton.exists()).toBe(true);
     await playButton.trigger("click");
     await waitForPath(router, "/game");
+  });
+
+  it.each([
+    ["a map", async (wrapper) => markerByLabel(wrapper, "1").trigger("dblclick")],
+    ["a generated map", (wrapper) => playFromDialog(wrapper, "Generate", "Play Generated Map")],
+    ["a progressive map", (wrapper) => playFromDialog(wrapper, "Progressive", "Play Progressive Map")],
+  ])("starts %s only in the selected world, and says so when it cannot be loaded", async (_label, play) => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(MAP_THEME_LOADERS["the-aftermath"], "load").mockRejectedValue(new Error("offline"));
+    const { pinia, gameStore, persistStore, uiStore, router } = mountMapSelect();
+    persistStore.lastSelectedThemeId = "the-aftermath";
+    await router.push("/map-select");
+    const wrapper = mount(MapSelect, { global: { plugins: [router, pinia] } });
+    await play(wrapper);
+    await vi.waitUntil(() => uiStore.notification, { timeout: 4000 });
+    expect(uiStore.notification.message).toContain("world could not be loaded");
+    expect(router.currentRoute.value.path).toBe("/map-select");
+    expect(gameStore.map).toBeNull();
+    vi.restoreAllMocks();
   });
 
   it("keeps locked markers inert and disables the Play button", async () => {

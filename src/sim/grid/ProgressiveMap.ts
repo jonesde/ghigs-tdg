@@ -1225,6 +1225,11 @@ export function generateProgressiveMapByIndex(
 // Normal indices stay on the cached generator. Progressive indices rebuild the
 // seeded start (placements are applied by the caller, not here). The maps
 // catalog selects which world's level configs / progressive variants resolve.
+// resolveGeneratedMap throws for any other index. Themes may bring catalogs of other sizes.
+export function isCatalogMapIndex(mapIndex: number, maps: MapsContent = defaultMaps): boolean {
+  return maps.levels[mapIndex] !== undefined || progressiveConfigForIndex(mapIndex, maps) !== null;
+}
+
 export function resolveGeneratedMap(mapIndex: number, maps: MapsContent = defaultMaps): GeneratedMap {
   if (isProgressiveMapIndex(mapIndex)) {
     const map = generateProgressiveMapByIndex(mapIndex, [], maps);

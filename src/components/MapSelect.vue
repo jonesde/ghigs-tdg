@@ -6,6 +6,7 @@ import ProgressiveMapDialog from "@/components/ProgressiveMapDialog.vue";
 import RegionMap from "@/components/RegionMap.vue";
 import type { RegionMapNodeView } from "@/components/RegionMapNodeView.js";
 import { clearedCrownGlyph, isClearedBestWave } from "@/components/regionMapProgress.js";
+import { loadSelectedWorld } from "@/composables/selectedWorld.js";
 import { getGameContent } from "@/content/gameContent.js";
 import { getMap, getMapDisplayName } from "@/sim/grid/Map.js";
 import {
@@ -235,9 +236,7 @@ function playSelected() {
 }
 
 async function startMap(index: number) {
-  persistStore.clearActiveWave(persistStore.lastSelectedThemeId, index);
-
-  await themeStore.ensureActiveTheme();
+  if (!(await loadSelectedWorld())) return;
 
   // Load map data into the store so SvgGameRoot can pick it up.
   const mapData = resolveGeneratedMap(index, themeStore.resolvedMaps);

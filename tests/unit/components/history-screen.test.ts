@@ -3,10 +3,12 @@ import { createPinia, setActivePinia } from "pinia";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createMemoryHistory, createRouter } from "vue-router";
 import HistoryScreen from "@/components/HistoryScreen.vue";
+import { MAP_THEME_LOADERS } from "@/render/themes/index.js";
 import { customProgressiveMapIndex, customRandomMapIndex } from "@/sim/GameRunState.js";
 import { useGameStore } from "@/stores/game.js";
 import { useMapThemeStore } from "@/stores/mapTheme.js";
 import { usePersistStore } from "@/stores/persist.js";
+import { useUiStore } from "@/stores/ui.js";
 import { mockDefaultTheme } from "../../helpers/mock-stores";
 
 const breakdownSection = { base: 4, afterDiff: 5, afterRegion: 6, afterFirstTime: 6 };
@@ -77,6 +79,28 @@ describe("HistoryScreen", () => {
     ]);
     expect(wrapper.findAll(".history-card")).toHaveLength(2);
     expect(wrapper.findAll(".play-btn")).toHaveLength(0);
+  });
+
+  it("lists a run on a map its world does not have, without a replay", () => {
+    const { wrapper } = mountHistory([campaignEntry, { ...campaignEntry, mapIndex: 999 }]);
+    const cards = wrapper.findAll(".history-card");
+    expect(cards).toHaveLength(2);
+    expect(cards[0]!.text()).toContain("Unknown Map 1000");
+    expect(cards[0]!.find(".play-btn").exists()).toBe(false);
+    expect(cards[1]!.find(".play-btn").exists()).toBe(true);
+  });
+
+  it("starts no replay when the run's world cannot be loaded", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const load = vi.spyOn(MAP_THEME_LOADERS["the-aftermath"]!, "load").mockRejectedValue(new Error("offline"));
+    const { wrapper, router } = mountHistory([{ ...campaignEntry, themeId: "the-aftermath" }]);
+    await wrapper.get(".play-btn").trigger("click");
+    await vi.waitUntil(() => useUiStore().notification, { timeout: 4000 });
+    expect(load).toHaveBeenCalledOnce();
+    expect(router.currentRoute.value.path).toBe("/");
+    expect(useGameStore().map).toBeNull();
+    expect(usePersistStore().lastSelectedThemeId).toBe("default");
+    vi.restoreAllMocks();
   });
 
   it("replays a custom generated map from its saved parameters", async () => {
