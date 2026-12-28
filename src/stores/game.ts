@@ -33,7 +33,7 @@ import type { ActiveBuildingBonus } from "@/sim/mapSites.js";
 import { freshActiveBuildingBonus } from "@/sim/mapSites.js";
 import type { BonusPickerState, RunBonuses } from "@/sim/runBonuses.js";
 import { freshRunBonuses } from "@/sim/runBonuses.js";
-import type { RunCheckpoint } from "@/sim/runCheckpoint.js";
+import type { BankedRunRewards, RunCheckpoint } from "@/sim/runCheckpoint.js";
 import type {
   BaseDefenseSnapshot,
   MapBuildingSnapshot,
@@ -289,6 +289,9 @@ interface GameStateShape {
   pendingCheckpoint: RunCheckpoint | null;
   // The wave Continue would start this run at. Null while storage holds no checkpoint of it.
   resumeWave: number | null;
+  // What the gems in memory already hold of the stored run's rewards while storage refuses the
+  // save. Recorded on the checkpoint by the next save that succeeds.
+  unsavedBankedRewards: BankedRunRewards | null;
   // Set by Save and Quit: the worker is stopped without ending the run.
   keepRunOnLeave: boolean;
   supplyDrops: SupplyDropSnapshot[];
@@ -358,6 +361,7 @@ export const useGameStore = defineStore("game", {
     pendingCheckpoint: null,
     resumeWave: null,
     keepRunOnLeave: false,
+    unsavedBankedRewards: null,
     supplyDrops: [],
     mapCaches: [],
     mapBuildings: [],

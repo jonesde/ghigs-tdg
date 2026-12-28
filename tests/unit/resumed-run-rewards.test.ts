@@ -26,9 +26,14 @@ function startEngine(mapIndex = 0, resumed: RunCheckpoint | null = null): GameEn
   return engine;
 }
 
-function resumeAfterReload(checkpoint = loadRunCheckpoint()!): GameEngine {
+function resumeAfterReload(checkpoint?: RunCheckpoint): GameEngine {
   setActivePinia(createPinia());
   usePersistStore().load();
+  return resumeInSameTab(checkpoint);
+}
+
+// The stores keep what they hold, as they do from Save and Quit to Continue.
+function resumeInSameTab(checkpoint = loadRunCheckpoint()!): GameEngine {
   const engine = startEngine(checkpoint.mapIndex, checkpoint);
   expect(engine.restoreCheckpoint(checkpoint)).toBe(true);
   engine.runState.state = GameState.PLAYING;
@@ -160,6 +165,87 @@ describe("rewards when storage is full or the tab is hidden", () => {
     for (let kills = 0; kills < 3; kills++) engine.onBossKilled();
     engine.flushPersist();
     expect(usePersistStore().gems).toBe(engine.runState.runGemsEarned);
+  });
+
+  describe("and the run is left and continued", () => {
+    const bossKills = 3;
+
+    function killBosses(engine: GameEngine): void {
+      for (let kills = 0; kills < bossKills; kills++) engine.onBossKilled();
+      engine.flushPersist();
+    }
+
+    function expectPaidOnce(engine: GameEngine): void {
+      expect(engine.runState.runGemsEarned).toBeGreaterThan(0);
+      expect(usePersistStore().gems).toBe(engine.runState.runGemsEarned);
+    }
+
+    function refusedRun(): () => void {
+      const engine = startEngine();
+      clearWave(engine, 2);
+      const acceptWrites = refuseWrites(storageKey);
+      killBosses(engine);
+      return acceptWrites;
+    }
+
+    it("pays once in the same tab when the save on leaving succeeds", () => {
+      const acceptWrites = refusedRun();
+      acceptWrites();
+      for (let round = 0; round < 3; round++) {
+        expect(usePersistStore().save()).toBe(true);
+        const engine = resumeInSameTab();
+        killBosses(engine);
+        expectPaidOnce(engine);
+      }
+      const reloaded = resumeAfterReload();
+      killBosses(reloaded);
+      expectPaidOnce(reloaded);
+    });
+
+    it("pays once in the same tab while storage still refuses, and after it accepts again", () => {
+      const acceptWrites = refusedRun();
+      expect(usePersistStore().save()).toBe(false);
+      let engine = resumeInSameTab();
+      killBosses(engine);
+      expectPaidOnce(engine);
+      acceptWrites();
+      killBosses(engine);
+      expectPaidOnce(engine);
+      engine = resumeAfterReload();
+      for (let round = 0; round < 2; round++) killBosses(engine);
+      expectPaidOnce(engine);
+    });
+
+    it("pays again after a reload only what storage never got", () => {
+      const acceptWrites = refusedRun();
+      acceptWrites();
+      let engine = resumeAfterReload();
+      expect(usePersistStore().gems).toBe(0);
+      killBosses(engine);
+      expectPaidOnce(engine);
+
+      // Any later save holds the gems, here the one of the sound button.
+      const refuseAgain = refuseWrites(storageKey);
+      killBosses(engine);
+      refuseAgain();
+      usePersistStore().toggleSoundEnabled();
+      engine = resumeAfterReload();
+      for (let round = 0; round < 2; round++) killBosses(engine);
+      expectPaidOnce(engine);
+    });
+
+    it("notes them on the older run when a new run's save is the first to succeed", () => {
+      const acceptWrites = refusedRun();
+      const newRun = startEngine(1);
+      acceptWrites();
+      newRun.endGame(false);
+      newRun.flushPersist();
+      const gemsBefore = usePersistStore().gems;
+      const engine = resumeAfterReload();
+      expect(engine.runState.mapIndex).toBe(0);
+      killBosses(engine);
+      expect(usePersistStore().gems).toBe(gemsBefore);
+    });
   });
 
   it("stores the next checkpoint once a save goes through again", () => {

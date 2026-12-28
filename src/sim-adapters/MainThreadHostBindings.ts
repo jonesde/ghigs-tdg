@@ -6,7 +6,7 @@ import type { SoundManager } from "@/sound/SoundManager.js";
 import { useGameStore } from "@/stores/game.js";
 import { useMapThemeStore } from "@/stores/mapTheme.js";
 import { usePersistStore } from "@/stores/persist.js";
-import { recordBankedRewards, storeRunCheckpoint } from "@/stores/runCheckpointStorage.js";
+import { storeRunCheckpoint } from "@/stores/runCheckpointStorage.js";
 import { useUiStore } from "@/stores/ui.js";
 
 export class MainThreadHostBindings implements HostBindings {
@@ -72,8 +72,10 @@ export class MainThreadHostBindings implements HostBindings {
     // overwritten here — the worker never mutates them and would otherwise
     // clobber mid-run unlocks/addon changes with its stale init-time copy.
     persistStore.runHistory = [...state.runHistory];
+    const gameStore = useGameStore();
+    // Set before the save, which records them on this run's checkpoint when storage accepts it.
+    if (gameStore.resumeWave !== null) gameStore.unsavedBankedRewards = state.bankedRewards;
     this.lastSaveRefused = !persistStore.save();
-    if (!this.lastSaveRefused && useGameStore().resumeWave !== null) recordBankedRewards(state.bankedRewards);
   }
 
   requestConfirm(payload: ConfirmPayload): Promise<boolean> {

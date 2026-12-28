@@ -21,7 +21,7 @@ import {
   ThemeProgressSchema,
 } from "@/content/schemas/persist.js";
 import { DEFAULT_THEME_ID } from "@/render/themes/index.js";
-import { storeRunCheckpoint } from "@/stores/runCheckpointStorage.js";
+import { recordBankedRewards, storeRunCheckpoint } from "@/stores/runCheckpointStorage.js";
 import { useUiStore } from "@/stores/ui.js";
 
 export const storageKey = "ghigs_save_1";
@@ -478,6 +478,9 @@ export const usePersistStore = defineStore("persist", {
     save(): boolean {
       try {
         localStorage.setItem(storageKey, JSON.stringify(this.$state));
+        // Cross-module: the save now holds the run rewards that the stored checkpoint would pay
+        // again. Any save counts, because an earlier one with those gems may have been refused.
+        recordBankedRewards();
         return true;
       } catch {
         const uiStore = useUiStore();

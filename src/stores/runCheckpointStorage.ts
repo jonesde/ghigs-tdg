@@ -1,5 +1,6 @@
 import { RunCheckpointSchema } from "@/content/schemas/runCheckpoint.js";
-import type { BankedRunRewards, RunCheckpoint } from "@/sim/runCheckpoint.js";
+import type { RunCheckpoint } from "@/sim/runCheckpoint.js";
+import { useGameStore } from "@/stores/game.js";
 import { useUiStore } from "@/stores/ui.js";
 
 // The one saved run, kept apart from the persist save so a corrupt or outdated
@@ -20,7 +21,9 @@ export function loadRunCheckpoint(): RunCheckpoint | null {
   try {
     const checkpoint: unknown = JSON.parse(raw);
     RunCheckpointSchema.parse(checkpoint);
-    return checkpoint as RunCheckpoint;
+    // The gems in memory are ahead of the stored ones, and this run would be paid into them.
+    const unsaved = useGameStore().unsavedBankedRewards;
+    return { ...(checkpoint as RunCheckpoint), ...(unsaved && { banked: unsaved }) };
   } catch (error) {
     console.warn("The saved run was dropped:", error);
     dropUnusableCheckpoint();
@@ -38,18 +41,24 @@ export function storeRunCheckpoint(checkpoint: RunCheckpoint | null): boolean {
   try {
     if (checkpoint) localStorage.setItem(checkpointStorageKey, JSON.stringify(checkpoint));
     else localStorage.removeItem(checkpointStorageKey);
+    // Whatever is stored now carries its own banked rewards, or is gone.
+    useGameStore().unsavedBankedRewards = null;
     return true;
   } catch {
     return false;
   }
 }
 
-// Called with each persist flush, so a resumed run knows which of the waves it replays
-// have already paid into the save.
-export function recordBankedRewards(banked: BankedRunRewards): void {
+// Called after each save that storage accepted, so a resumed run knows which of the waves it
+// replays have already paid into the save. A write that fails is tried again with the next save.
+export function recordBankedRewards(): void {
+  const gameStore = useGameStore();
+  const banked = gameStore.unsavedBankedRewards;
+  if (!banked) return;
   try {
     const raw = localStorage.getItem(checkpointStorageKey);
     if (raw) storeRunCheckpoint({ ...(JSON.parse(raw) as RunCheckpoint), banked });
+    else gameStore.unsavedBankedRewards = null;
   } catch {
     // Unreadable: loadRunCheckpoint drops it when the menu next opens.
   }

@@ -381,8 +381,10 @@ Because the save is taken before a hold wave's offer is drawn, a restored hold w
 offer.
 
 Boss and milestone gems reach the persist save as they are earned, so after a reload the save is ahead of the
-checkpoint. Each persist flush that storage accepts therefore notes on the stored checkpoint what the save already holds from the run
+checkpoint. Each persist flush therefore notes on the stored checkpoint what the save already holds from the run
 (`RunCheckpoint.banked`), and `awardRunGems`, the one place a run credits gems, does not pay the replayed part again.
+While storage refuses the save, the note waits in `gameStore.unsavedBankedRewards`, beside the gems it describes:
+Continue in the same tab counts it, the next save that succeeds stores it, and a reload drops it with those gems.
 The run's own total and gem breakdown count every reward in full.
 
 ## Rendering
