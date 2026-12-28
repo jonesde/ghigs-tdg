@@ -19,6 +19,8 @@ export default defineConfig((configEnv) => ({
   plugins: [vue()],
   resolve: { alias: { "@": resolve(__dirname, "src") } },
   worker: { format: "es" },
+  // Only the sim worker imports these, so Vite finds them after the page has loaded and reloads it, which drops the run.
+  optimizeDeps: { include: ["@dimforge/rapier2d-compat", "recast-navigation", "recast-navigation/generators"] },
   // tmp/ holds balance output, browser profiles, and clones; Vite reloads the page when an HTML file there changes.
   server: { port: 3000, watch: { ignored: [resolve(__dirname, "tmp/**")] } },
 }));
