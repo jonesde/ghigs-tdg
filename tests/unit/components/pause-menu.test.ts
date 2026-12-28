@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { readFileSync } from "node:fs";
 import { mount } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
 import { beforeEach, describe, expect, it } from "vitest";
@@ -174,6 +175,15 @@ describe("PauseMenu", () => {
     expect(gameStore.leavingRun).toBe("keep");
     await waitForPath(router, "/");
     expect(uiStore.confirmDialog).toBeNull();
+  });
+
+  // jsdom lays nothing out, so this only guards the rule. On a phone held sideways the menu is
+  // taller than the screen, and centered without a scrollbar it hides the first buttons.
+  it("keeps a menu taller than the screen scrollable", () => {
+    const source = readFileSync("src/components/PauseMenu.vue", "utf8");
+    const menuRule = source.match(/\.menu-content \{([^}]*)\}/)?.[1];
+    expect(menuRule).toMatch(/max-height: 100%/);
+    expect(menuRule).toMatch(/overflow-y: auto/);
   });
 
   it("Upgrades! button calls openSkillTreeFromGame", async () => {

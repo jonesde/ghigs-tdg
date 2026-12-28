@@ -135,6 +135,10 @@ function handleCommanderChange(event: Event) {
   border: 1px solid var(--color-border);
   border-radius: 16px;
   min-width: 360px;
+  max-height: 100%;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-line-strong) transparent;
 }
 
 .menu-buttons {
