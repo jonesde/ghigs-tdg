@@ -56,7 +56,7 @@ function tileCenter(gameStore: GameStoreLike, tileX: number, tileY: number): { x
 
 // True while a dialog covers the board: the pause overlays (the uiStore getter is
 // their single definition) and the confirm dialog, which does not pause.
-function modalDialogOpen(uiStore: UiStoreLike): boolean {
+export function modalDialogOpen(uiStore: Pick<UiStoreLike, "anyPauseOverlayOpen" | "confirmDialog">): boolean {
   return uiStore.anyPauseOverlayOpen || !!uiStore.confirmDialog;
 }
 
@@ -165,7 +165,7 @@ export function useInput(gameStore: GameStoreLike, dispatcher: CommandDispatcher
       if (event.key === "Escape" || event.key === "x" || event.key === " ") {
         event.preventDefault();
         uiStore.closeAllDialogs();
-      } else if (event.key === "Enter" && uiStore.confirmDialog) {
+      } else if (event.key === "Enter" && uiStore.confirmDialog && !isConfirmDialogButton(event.target)) {
         event.preventDefault();
         uiStore.executeConfirm();
       }
@@ -502,6 +502,11 @@ function isForeignShortcut(event: KeyboardEvent): boolean {
   if (event.getModifierState("AltGraph")) return false;
   if (event.metaKey || event.altKey) return true;
   return event.ctrlKey && !event.key.startsWith("Arrow");
+}
+
+// Enter on a focused Cancel has to press Cancel, so the dialog's own buttons keep it.
+function isConfirmDialogButton(target: EventTarget | null): boolean {
+  return target instanceof Element && target.closest(".confirm-actions button") !== null;
 }
 
 function isSinglePressKey(key: string): boolean {

@@ -35,7 +35,7 @@ Defend your base against 100 waves of enemies across 36 procedurally-generated m
 | Key | Action |
 |---|---|
 | `Escape` / `x` | Close open dialogs (equivalent to Cancel/Resume/etc button in dialog), or if none then exit build mode if active, or if not then deselect selected tower if one selected, or if none then toggle pause menu dialog |
-| `Enter` | Confirm an open confirm dialog. In build mode: place the tower on the highlighted tile, or open the pickup there |
+| `Enter` | Confirm an open confirm dialog, or press its focused button. In build mode: place the tower on the highlighted tile, or open the pickup there |
 | `Spacebar` | Toggle pause state (state change only, do not open pause menu dialog; if pause menu dialog open then do same as Escape: close and unpause) |
 | `Tab` | If build mode active then cycle tower type (next to the right in the shop menu, from last loop back to first), or if no build mode then cycle time scale forward (1× → 2× → 4× → 8×) |
 | `Shift` + `Tab` | Same as `Tab` but in reverse (previous tower type in build mode, or reverse cycle time scale 8× → 4× → 2× → 1×) |

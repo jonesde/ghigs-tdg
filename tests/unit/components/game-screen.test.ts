@@ -130,6 +130,55 @@ describe("GameScreen", () => {
     });
   });
 
+  describe("controls behind a dialog", () => {
+    const panels = [
+      "game-hud",
+      "game-shop",
+      "tower-panel",
+      "base-panel",
+      "debug-panel",
+      "wave-graph",
+      "bonus-picker",
+      "progressive-placement",
+      "minimap-panel",
+      "enemy-chat",
+    ];
+    const pauseOverlays = ["pause-menu", "skill-tree", "stats-panel", "help-dialog"];
+
+    function inertClasses(wrapper: ReturnType<typeof mountScreen>): string[] {
+      // jsdom has no inert property, so Vue writes the attribute for false as well.
+      return [...panels, ...pauseOverlays].filter((name) => wrapper.find(`[inert="true"] .${name}`).exists());
+    }
+
+    it.each([
+      "showPauseMenu",
+      "showSkillTree",
+      "showStatsPanel",
+      "showHelpDialog",
+    ] as const)("cannot be focused while %s is on, and the dialog can", async (flag) => {
+      const harness = createHarness();
+      harness.uiStore.showMinimap = true;
+      const wrapper = mountScreen(harness);
+      expect(inertClasses(wrapper)).toEqual([]);
+      harness.uiStore[flag] = true;
+      await wrapper.vm.$nextTick();
+      expect(inertClasses(wrapper)).toEqual(panels);
+      harness.uiStore[flag] = false;
+      await wrapper.vm.$nextTick();
+      expect(inertClasses(wrapper)).toEqual([]);
+    });
+
+    it("includes the pause menu under a confirm dialog", async () => {
+      const harness = createHarness();
+      harness.uiStore.showMinimap = true;
+      harness.uiStore.showPauseMenu = true;
+      const wrapper = mountScreen(harness);
+      harness.uiStore.showConfirm({ title: "End Run" });
+      await wrapper.vm.$nextTick();
+      expect(inertClasses(wrapper)).toEqual([...panels, "pause-menu"]);
+    });
+  });
+
   describe("overlay gating", () => {
     it.each(parentGated)("does not mount %s while it is closed", (className) => {
       const harness = createHarness();

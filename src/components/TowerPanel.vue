@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
+import { useTargetingSelect } from "@/composables/targetingSelect.js";
 import { usePanelDrag } from "@/composables/usePanelDrag.js";
 import { getGameContent } from "@/content/gameContent.js";
 import { dispatchCommand } from "@/sim/commandBus.js";
@@ -80,12 +81,7 @@ const targetingMode = computed(() => {
   return tower.value?.targeting || "first";
 });
 
-function handleTargetingChange(event: Event) {
-  const target = event.target as HTMLSelectElement;
-  dispatchCommand({ commandId: 0, type: "action:setTargeting", mode: target.value });
-  // A focused select takes letter keys to find an option, so give the keyboard back.
-  target.blur();
-}
+const { onTargetingPointerDown, onTargetingKeyDown, onTargetingChange } = useTargetingSelect();
 
 function handleUpgrade() {
   dispatchCommand({ commandId: 0, type: "action:upgradeSelected" });
@@ -198,7 +194,7 @@ function handleFixedAim(dir: string | null) {
     </div>
 
     <div class="stat-row"><span>Targeting</span><kbd>F</kbd></div>
-    <select class="target-select" :value="targetingMode" @change="handleTargetingChange">
+    <select class="target-select" :value="targetingMode" @pointerdown="onTargetingPointerDown" @keydown="onTargetingKeyDown" @change="onTargetingChange">
       <option value="first">First</option>
       <option value="last">Last</option>
       <option value="closest">Closest</option>

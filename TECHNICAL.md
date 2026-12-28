@@ -456,6 +456,8 @@ key-repeat throttle resets on keyup. Menus have no keyboard navigation framework
   letters repeat.
 - Behind the pause menu, help, skill tree, statistics, or a confirm dialog, only Esc/`x`, Space, and Enter on a
   confirm dialog act. The debug panel floats beside the board and stops only the camera keys.
+- `GameScreen` makes the HUD, shop, and panels `inert` behind those dialogs, so no focused button there takes Enter.
+  Put a new panel in that group. Enter on a confirm dialog's own button presses that button; elsewhere it confirms.
 - An Enter the game used is cancelled, so it does not also press the button that has focus.
 
 `uiStore.showConfirm` cancels the dialog it replaces, because the worker may be waiting for that dialog's answer.
@@ -464,8 +466,8 @@ key-repeat throttle resets on keyup. Menus have no keyboard navigation framework
 
 - `GameScreen.vue` composes the game screen and gates most overlays with `v-if`; `BonusPicker`,
   `ProgressivePlacement`, `TowerPanel`, and `BasePanel` are always mounted and gate their own content.
-- Floating panels drag by the header through `composables/usePanelDrag.ts` (mouse and touch, viewport clamp). A
-  press on a button in the header is left alone; anything clickable there has to be a real `<button>`.
+- Floating panels drag by the header through `composables/usePanelDrag.ts` (mouse and touch, viewport clamp while
+  dragging, on resize, and on opening). A press on a button in the header is left alone; anything clickable there has to be a real `<button>`.
 - Design tokens are CSS custom properties in `App.vue` (`--color-*`, plus `--hud-height`, which `GameHud` measures
   and publishes). Component styles are scoped. `detailPanel.css` is shared and global, so an override in a scoped
   block must repeat the panel class (`.tower-panel .sell-btn`) to win on specificity rather than chunk order.

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
+import { useTargetingSelect } from "@/composables/targetingSelect.js";
 import { usePanelDrag } from "@/composables/usePanelDrag.js";
 import { dispatchCommand } from "@/sim/commandBus.js";
 import { baseSelectionId } from "@/sim/towers/BaseDefense.js";
@@ -33,12 +34,7 @@ function handleDowngrade() {
   dispatchCommand({ commandId: 0, type: "action:downgradeSelected" });
 }
 
-function handleTargetingChange(event: Event) {
-  const target = event.target as HTMLSelectElement;
-  dispatchCommand({ commandId: 0, type: "action:setTargeting", mode: target.value });
-  // A focused select takes letter keys to find an option, so give the keyboard back.
-  target.blur();
-}
+const { onTargetingPointerDown, onTargetingKeyDown, onTargetingChange } = useTargetingSelect();
 
 const canAffordUpgrade = computed(() => {
   const panel = defense.value;
@@ -80,7 +76,7 @@ const canAffordUpgrade = computed(() => {
     <div class="stat-row"><span>Previous Wave</span><span>{{ Math.round(defense.previousWaveDamage).toLocaleString() }}</span></div>
 
     <div class="stat-row"><span>Targeting</span><kbd>F</kbd></div>
-    <select class="target-select" :value="defense.targeting" @change="handleTargetingChange">
+    <select class="target-select" :value="defense.targeting" @pointerdown="onTargetingPointerDown" @keydown="onTargetingKeyDown" @change="onTargetingChange">
       <option value="first">First</option>
       <option value="last">Last</option>
       <option value="closest">Closest</option>

@@ -1,5 +1,8 @@
+import { mount } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { nextTick } from "vue";
+import ConfirmDialog from "@/components/ConfirmDialog.vue";
 import { useInput } from "@/composables/Input.js";
 import { TowerIds } from "@/content/towerIds.js";
 import {
@@ -1847,6 +1850,29 @@ describe("useInput", () => {
       handler(event);
       expect(onConfirm).toHaveBeenCalledOnce();
       expect(event.defaultPrevented).toBe(true);
+    });
+
+    it.each([
+      ["End Run", "Cancel"],
+      ["Leave", "Stay"],
+    ])("leaves Enter to the focused button of the %s dialog", async (title, cancelLabel) => {
+      const handler = captureHandler();
+      gameStore.setState(GameState.PLAYING);
+      const onConfirm = vi.fn();
+      const onCancel = vi.fn();
+      const dialog = mount(ConfirmDialog, { attachTo: document.body });
+      uiStore.showConfirm({ title, cancelLabel, onConfirm, onCancel });
+      await nextTick();
+      const cancelButton = document.querySelector<HTMLButtonElement>(".confirm-btn.cancel")!;
+      expect(cancelButton.textContent!.trim()).toBe(cancelLabel);
+      const event = keyEventOn(cancelButton, "Enter");
+      handler(event);
+      expect(event.defaultPrevented).toBe(false);
+      expect(onConfirm).not.toHaveBeenCalled();
+      cancelButton.click();
+      expect(onCancel).toHaveBeenCalledOnce();
+      expect(onConfirm).not.toHaveBeenCalled();
+      dialog.unmount();
     });
 
     it("cancels the button press when Enter places a tower", () => {

@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, watch } from "vue";
+import { computed, onMounted, onUnmounted, watch } from "vue";
 import { onBeforeRouteLeave, useRouter } from "vue-router";
+import { modalDialogOpen } from "@/composables/Input.js";
 import { dispatchCommand } from "@/sim/commandBus.js";
 import { GameState } from "@/sim/GameRunState.js";
 import { useGameStore } from "@/stores/game.js";
@@ -80,6 +81,10 @@ onMounted(() => {
   window.addEventListener("popstate", popstateHandler);
 });
 
+// A button that kept its focus behind a dialog would still act on Enter, and Tab would
+// walk through controls the player cannot see.
+const panelsInert = computed(() => modalDialogOpen(uiStore));
+
 onUnmounted(() => {
   if (popstateHandler) {
     window.removeEventListener("popstate", popstateHandler);
@@ -97,35 +102,29 @@ onUnmounted(() => {
 <template>
   <div class="game-screen">
     <SvgGameRoot />
-    <GameHud />
-    <GameShop />
-    <TowerPanel />
-    <BasePanel />
-    <DebugPanel />
-    <WaveGraph />
 
-    <!-- Wave countdown overlay -->
-    <WaveCountdown v-if="gameStore.waveCountdown" />
-    <BonusPicker />
-    <ProgressivePlacement />
+    <div class="layout-passthrough" :inert="panelsInert">
+      <GameHud />
+      <GameShop />
+      <TowerPanel />
+      <BasePanel />
+      <DebugPanel />
+      <WaveGraph />
+      <WaveCountdown v-if="gameStore.waveCountdown" />
+      <BonusPicker />
+      <ProgressivePlacement />
+      <MinimapPanel v-if="uiStore.showMinimap" />
+      <!-- Shows itself only with an active LLM commander -->
+      <EnemyChat />
+    </div>
 
-    <!-- PauseMenu overlay -->
-    <PauseMenu v-if="uiStore.showPauseMenu" />
-
-    <!-- SkillTree overlay -->
-    <SkillTree v-if="uiStore.showSkillTree" />
-
-    <!-- StatsPanel overlay -->
-    <StatsPanel v-if="uiStore.showStatsPanel" />
-
-    <!-- Minimap overlay -->
-    <MinimapPanel v-if="uiStore.showMinimap" />
-
-    <!-- HelpDialog overlay -->
-    <HelpDialog v-if="uiStore.showHelpDialog" />
-
-    <!-- EnemyChat overlay (self-gates on active LLM commander) -->
-    <EnemyChat />
+    <!-- The confirm dialog can open over these, from End Run or browser Back -->
+    <div class="layout-passthrough" :inert="uiStore.confirmDialog !== null">
+      <PauseMenu v-if="uiStore.showPauseMenu" />
+      <SkillTree v-if="uiStore.showSkillTree" />
+      <StatsPanel v-if="uiStore.showStatsPanel" />
+      <HelpDialog v-if="uiStore.showHelpDialog" />
+    </div>
   </div>
 </template>
 
@@ -134,5 +133,10 @@ onUnmounted(() => {
   position: relative;
   width: 100%;
   height: 100%;
+}
+
+/* Groups children for inert without taking part in their positioning. */
+.layout-passthrough {
+  display: contents;
 }
 </style>

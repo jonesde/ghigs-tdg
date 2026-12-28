@@ -335,12 +335,25 @@ describe("TowerPanel", () => {
     expect(select.value).toBe("strong");
   });
 
-  it("hands the keyboard back after a targeting mode is picked", async () => {
+  it("keeps the focus on the targeting select while the keyboard steps through it", async () => {
+    const { pinia } = mountTowerPanel(makeMockTower({ targeting: "first" }));
+    const wrapper = mount(TowerPanel, { global: { plugins: [pinia] }, attachTo: document.body });
+    const select = wrapper.find(".target-select");
+    (select.element as HTMLSelectElement).focus();
+    await select.trigger("pointerdown");
+    await select.trigger("keydown", { key: "ArrowDown" });
+    await select.setValue("last");
+    expect(document.activeElement).toBe(select.element);
+    wrapper.unmount();
+  });
+
+  it("hands the keyboard back after a targeting mode is picked with the mouse", async () => {
     const { pinia } = mountTowerPanel(makeMockTower({ targeting: "first" }));
     const wrapper = mount(TowerPanel, { global: { plugins: [pinia] }, attachTo: document.body });
     const select = wrapper.find(".target-select");
     (select.element as HTMLSelectElement).focus();
     expect(document.activeElement).toBe(select.element);
+    await select.trigger("pointerdown");
     await select.setValue("last");
     expect(document.activeElement).toBe(document.body);
     wrapper.unmount();
