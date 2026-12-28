@@ -180,7 +180,8 @@ export class NavMeshBuilder {
     if (!this.navMeshQuery) return null;
     const halfExtents: Vector3 = { x: this.grid.tileSize, y: this.grid.tileSize, z: this.grid.tileSize };
     const result = this.navMeshQuery.findNearestPoly(toRecast(point), { halfExtents });
-    if (!result.success) return null;
+    // With no mesh in range Detour still reports success, and leaves the point unwritten.
+    if (!result.success || result.nearestRef === 0) return null;
     return fromRecast(result.nearestPoint);
   }
 

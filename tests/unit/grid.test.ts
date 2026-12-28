@@ -170,13 +170,11 @@ describe("Grid", () => {
       grid.setTowerGhost(0, 0);
       expect(grid.blocked.size).toBe(0);
       expect(grid.ghostTowers.size).toBe(0);
-      expect(grid.blocked.size).toBe(0);
       expect(grid.pathVersion).toBe(versionBeforeGhost + 1);
 
       grid.clearTowerGhost(0, 0);
       expect(grid.blocked.size).toBe(0);
       expect(grid.ghostTowers.size).toBe(0);
-      expect(grid.blocked.size).toBe(0);
       expect(grid.pathVersion).toBe(versionBeforeGhost + 2);
     });
 

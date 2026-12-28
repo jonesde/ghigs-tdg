@@ -156,7 +156,66 @@ describe("a besieged tower the player removes", () => {
   });
 });
 
+describe("a flyer that towers have shut in", () => {
+  function shutInFlyer() {
+    const engine = quietEngine(0);
+    const wallTile = laneTile(engine, 8);
+    const orderedTile = laneTile(engine, 14);
+    const wall = buildWall(engine, wallTile.x, wallTile.y);
+    engine.update(stepSeconds);
+    const flyer = spawnSturdy(engine, "broodwing");
+    engine.update(stepSeconds);
+    expect(flyer.siegeTower).toBe(wall);
+    return { engine, wall, flyer, orderedTile };
+  }
+
+  it.each(["hold", "route"] as const)("obeys a commander's %s order", (mode) => {
+    const { engine, wall, flyer, orderedTile } = shutInFlyer();
+    flyer.applyRoute([orderedTile], mode);
+    engine.update(stepSeconds);
+    expect(flyer.routingMode).toBe(mode);
+    expect(flyer.siegeTower).toBeNull();
+    expect(wall.health).toBe(wall.maxHealth);
+    engine.dispose();
+  });
+
+  it.each([
+    "base",
+    "nearest",
+    "strongest",
+    "weakest",
+    "strongestAhead",
+  ])("fells the wall under the %s policy", (mode) => {
+    const { engine, wall, flyer } = shutInFlyer();
+    flyer.targetingMode = mode;
+    expect(runUntil(engine, 200, () => wall.isGhost)).toBe(true);
+    expect(runUntil(engine, 200, () => flyer.attackingBase)).toBe(true);
+    engine.dispose();
+  });
+});
+
+describe("an enemy knocked back between walls with no mesh in reach", () => {
+  it("stays where it is, and then breaks out to the base", () => {
+    const engine = quietEngine(0);
+    const tiles = [13, 14, 15].map((distance) => laneTile(engine, distance));
+    const center = engine.grid!.tileToWorld(tiles[1]!.x, tiles[1]!.y);
+    const enemy = spawnSturdy(engine, "minion");
+    expect(runUntil(engine, 100, () => Math.hypot(enemy.x - center.x, enemy.y - center.y) < 14)).toBe(true);
+    for (const tile of tiles) buildWall(engine, tile.x, tile.y);
+    engine.update(stepSeconds / 2);
+    enemy.applyKnockback(20);
+    engine.update(stepSeconds / 2);
+    expect(engine.navMeshBuilder!.nearestWalkableWorld(center)).toBeNull();
+    expect(Math.hypot(enemy.x - center.x, enemy.y - center.y)).toBeLessThan(3 * engine.grid!.tileSize);
+    expect(runUntil(engine, 300, () => enemy.attackingBase)).toBe(true);
+    engine.dispose();
+  });
+});
+
 describe("many tower changes in one tick", () => {
+  // Fewer would settle without a flush in between, and the tests would not notice it missing.
+  const manyWalls = 90;
+
   // Every other path tile, which leaves the lanes open or shut but always touches many mesh tiles.
   function buildManyWalls(engine: GameEngine, count: number): Tower[] {
     const grid = engine.grid!;
@@ -183,9 +242,9 @@ describe("many tower changes in one tick", () => {
     }).length;
   }
 
-  it("leaves no tower center walkable after 40 path towers are built", () => {
+  it("leaves no tower center walkable after many path towers are built", () => {
     const engine = quietEngine(23);
-    buildManyWalls(engine, 40);
+    buildManyWalls(engine, manyWalls);
     engine.update(stepSeconds);
     expect(walkableTowerCount(engine)).toBe(0);
     engine.dispose();
@@ -193,12 +252,12 @@ describe("many tower changes in one tick", () => {
 
   it("leaves no tower center walkable after a checkpoint restore", () => {
     const engine = quietEngine(23);
-    buildManyWalls(engine, 40);
+    buildManyWalls(engine, manyWalls);
     const checkpoint = structuredClone(engine.captureCheckpoint()!);
     engine.dispose();
     const resumed = quietEngine(23);
     expect(resumed.restoreCheckpoint(checkpoint)).toBe(true);
-    expect(resumed.towerManager!.towers.length).toBeGreaterThan(40);
+    expect(resumed.towerManager!.towers.length).toBeGreaterThan(manyWalls);
     resumed.update(stepSeconds);
     expect(walkableTowerCount(resumed)).toBe(0);
     resumed.dispose();
@@ -206,7 +265,7 @@ describe("many tower changes in one tick", () => {
 
   it("leaves no tower center walkable after a wave start raises every ghost", () => {
     const engine = quietEngine(31);
-    const towers = buildManyWalls(engine, 40);
+    const towers = buildManyWalls(engine, manyWalls);
     engine.update(stepSeconds);
     for (const tower of towers) tower.takeDamage(1e9);
     engine.update(stepSeconds);

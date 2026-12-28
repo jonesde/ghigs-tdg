@@ -934,12 +934,12 @@ export class Enemy {
     }
   }
 
-  // Unified breach-vs-detour decision for default routing and for the sieges it started: siege the enemy-side
-  // wall when walking through it (plus the breach time at this enemy's own DPS)
-  // beats the open walk around it, otherwise keep the open Detour route. Snaps
-  // non-walkable tiles so a commander hold on terrain still decides from the
-  // nearest corridor tile. Re-evaluates on tile change, tower-set change, or a
-  // short cadence rather than every tick.
+  // Unified breach-vs-detour decision for default routing and for the sieges it started:
+  // siege the enemy-side wall when walking through it (plus the breach time at this
+  // enemy's own DPS) beats the open walk around it, otherwise keep the open Detour route.
+  // Snaps non-walkable tiles so a commander hold on terrain still decides from the nearest
+  // corridor tile. Re-evaluates on tile change, tower-set change, or a short cadence
+  // rather than every tick.
   private evaluateBreachDecision(dt: number, enemyManager: EnemyManagerRef): void {
     this.breachCooldownSeconds = Math.max(0, this.breachCooldownSeconds - dt);
     if (this.attackingBase) return;
@@ -1273,6 +1273,7 @@ export class Enemy {
       if (!canTraverseTile(this.grid, holdTile.x, holdTile.y, this.flyingHeight, this.liveTowerAt)) return;
       this.routingMode = "hold";
       this.siegeTower = null;
+      this.breachSiege = false;
       this.motionLock = "none";
       this.clearMoveTargetCache();
       this.holdWorld = this.grid.tileToWorld(holdTile.x, holdTile.y);
@@ -1286,6 +1287,7 @@ export class Enemy {
     );
     this.routingMode = "route";
     this.siegeTower = null;
+    this.breachSiege = false;
     this.motionLock = "none";
     this.clearMoveTargetCache();
     this.routeTiles = kept.map((tile) => ({ x: tile.x, y: tile.y }));
@@ -1328,7 +1330,8 @@ export class Enemy {
     );
     if (chosen) {
       if (!(this.routingMode === "siege" && this.siegeTower === chosen)) this.applySiege(chosen);
-    } else if (this.routingMode === "siege") {
+    } else if (this.routingMode === "siege" && !this.breachSiege) {
+      // A breach siege is its only way on: released, it would plan the same siege again next tick.
       this.releaseToDefault();
     }
   }

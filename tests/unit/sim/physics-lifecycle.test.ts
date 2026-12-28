@@ -536,13 +536,17 @@ describe("GameEngine clampBallisticEnemiesToNavMesh", () => {
       parkedFar.motionLock = "park";
       const nearStart = { x: parkedNear.x, y: parkedNear.y };
       const farStart = { x: parkedFar.x, y: parkedFar.y };
+      const nearDrift = driftForTile(engine, midTile!.x, midTile!.y)!.drift;
+      const farDrift = driftForTile(engine, farTile!.x, farTile!.y)!.drift;
 
       clampEnemies(engine);
 
       expect(parkedNear.x).toBe(nearStart.x);
       expect(parkedNear.y).toBe(nearStart.y);
-      expect(parkedFar.x).not.toBe(farStart.x);
-      expect(freeNear.x).not.toBe(nearStart.x);
+      const distanceMoved = (enemy: Enemy, start: { x: number; y: number }) =>
+        Math.hypot(enemy.x - start.x, enemy.y - start.y);
+      expect(distanceMoved(parkedFar, farStart)).toBeCloseTo(farDrift, 3);
+      expect(distanceMoved(freeNear, nearStart)).toBeCloseTo(nearDrift, 3);
       expect(parkedFar.motionLock).toBe("park");
     } finally {
       engine.dispose();

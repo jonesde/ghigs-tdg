@@ -219,13 +219,12 @@ export class GameEngine {
   progressiveResumeMode: "countdown" | "expire-advance" | null = null;
   progressiveOffer: number[] = [];
   progressivePlacements: ProgressiveStamp[] = [];
-  // Undo stash for the paused window between a placement and the first unpause:
-  // the stamp-log length, next site id, and offer stream state before the placement
-  // plus the offer that was open, so undo can truncate the log, hand the same site ids
-  // (and their card offers), pocket fills, and later offers to the next placement, and
-  // re-open that same hold. Cleared on unpause,
-  // when a hold opens, when a cache is unlocked or a package claimed (the undo would
-  // bring the package back), and on (re)load.
+  // Undo stash for the paused window between a placement and the first unpause: the
+  // stamp-log length, next site id, and offer stream state before the placement, plus the
+  // offer that was open. Undo truncates the log, re-opens that same hold, and gives the next
+  // placement the same site ids (and their card offers), pocket fills, and later offers.
+  // Cleared on unpause, when a hold opens, when a cache is unlocked or a package claimed
+  // (the undo would bring the package back), and on (re)load.
   progressivePlacementUndo: { stampCount: number; nextSiteId: number; offerRngState: number; offer: number[] } | null =
     null;
   layoutGeneration = 0;
