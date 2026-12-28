@@ -26,6 +26,7 @@ const MASTER_GAIN = 0.9;
 const NOISE_BUFFER_SECONDS = 0.25;
 const SILENT_GAIN = 0.0001;
 const RELEASE_GAIN = 0.001;
+const UNLOCK_EVENTS = ["pointerdown", "keydown"] as const;
 
 const PHRASES: Partial<Record<SoundName, ToneVoice[]>> = {
   upgrade: [
@@ -253,11 +254,27 @@ export class SoundManager {
   private masterBus: AudioNode | null = null;
   private lastPlayedAt = new Map<SoundName, number>();
   private liveVoices = 0;
+  private disposed = false;
 
+  // Browsers start audio only from a user gesture, and the sim asks for sounds from
+  // worker messages. The first gesture on the window starts the context instead.
   constructor() {
     this.audioContext = null;
     this.enabled = true;
     this.noiseBuffer = null;
+    for (const type of UNLOCK_EVENTS) window.addEventListener(type, this.unlock, true);
+  }
+
+  // A muted player opens no context, and a touch pointerdown is not yet a gesture the
+  // browser accepts, so the listeners stay until the context runs.
+  private unlock = (): void => {
+    if (!this.enabled) return;
+    this.ensure();
+    if (this.audioContext?.state === "running") this.removeUnlockListeners();
+  };
+
+  private removeUnlockListeners(): void {
+    for (const type of UNLOCK_EVENTS) window.removeEventListener(type, this.unlock, true);
   }
 
   private output(audioContext: AudioContext): AudioNode {
@@ -281,6 +298,7 @@ export class SoundManager {
   }
 
   ensure(): void {
+    if (this.disposed) return;
     if (!this.audioContext) {
       try {
         // biome-ignore lint/suspicious/noExplicitAny: webkitAudioContext fallback for older browsers
@@ -297,7 +315,9 @@ export class SoundManager {
   play(name: SoundName): void {
     if (!this.enabled) return;
     this.ensure();
-    if (!this.audioContext) return;
+    // The clock of a suspended context stands still, so everything queued on it would
+    // play at once when it resumes.
+    if (this.audioContext?.state !== "running") return;
     const audioContext = this.audioContext;
     const now = audioContext.currentTime;
     const minRepeat = MIN_REPEAT_SECONDS[name] ?? (name.startsWith("shoot_") ? SHOOT_REPEAT_SECONDS : 0);
@@ -335,6 +355,8 @@ export class SoundManager {
   }
 
   dispose(): void {
+    this.disposed = true;
+    this.removeUnlockListeners();
     if (this.audioContext) {
       this.audioContext.close();
       this.audioContext = null;

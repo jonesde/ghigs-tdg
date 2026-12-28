@@ -1,5 +1,5 @@
 // @ts-nocheck
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SoundManager } from "../../src/sound/SoundManager";
 
 interface MockAudioContext {
@@ -19,6 +19,8 @@ describe("SoundManager", () => {
   beforeEach(() => {
     sm = new SoundManager();
   });
+
+  afterEach(() => sm.dispose());
 
   describe("constructor", () => {
     it("initializes with enabled=true", () => {
@@ -165,6 +167,66 @@ describe("SoundManager", () => {
         .value;
       expect(oscillator.start).toHaveBeenCalled();
       expect(oscillator.stop).toHaveBeenCalled();
+    });
+  });
+
+  describe("autoplay unlock", () => {
+    class SuspendedAudioContext extends globalThis.AudioContext {
+      static resumeAllowed = false;
+      state = "suspended";
+      resume = vi.fn(() => {
+        if (SuspendedAudioContext.resumeAllowed) this.state = "running";
+        return Promise.resolve();
+      });
+    }
+
+    beforeEach(() => {
+      SuspendedAudioContext.resumeAllowed = false;
+      vi.stubGlobal("AudioContext", SuspendedAudioContext);
+    });
+
+    afterEach(() => vi.unstubAllGlobals());
+
+    it.each(["pointerdown", "keydown"])("starts the context from the first %s and then stops listening", (gesture) => {
+      SuspendedAudioContext.resumeAllowed = true;
+      window.dispatchEvent(new Event(gesture));
+      const context = sm.audioContext;
+      expect(context.state).toBe("running");
+      context.state = "suspended";
+      context.resume.mockClear();
+      window.dispatchEvent(new Event("pointerdown"));
+      window.dispatchEvent(new Event("keydown"));
+      expect(context.resume).not.toHaveBeenCalled();
+    });
+
+    it("tries again on the next gesture when the browser refused the first", () => {
+      window.dispatchEvent(new Event("pointerdown"));
+      expect(sm.audioContext.state).toBe("suspended");
+      SuspendedAudioContext.resumeAllowed = true;
+      window.dispatchEvent(new Event("pointerdown"));
+      expect(sm.audioContext.state).toBe("running");
+    });
+
+    it("opens no context for a muted player", () => {
+      sm.enabled = false;
+      window.dispatchEvent(new Event("pointerdown"));
+      expect(sm.audioContext).toBeNull();
+    });
+
+    it("drops sounds while the context is suspended instead of queueing them", () => {
+      for (let press = 0; press < 40; press++) sm.play("cancel");
+      const context = sm.audioContext;
+      expect(context.createOscillator).not.toHaveBeenCalled();
+      SuspendedAudioContext.resumeAllowed = true;
+      sm.play("cancel");
+      expect(context.createOscillator).toHaveBeenCalledTimes(1);
+    });
+
+    it("stops listening and opens no context after dispose", () => {
+      sm.dispose();
+      window.dispatchEvent(new Event("pointerdown"));
+      sm.play("cancel");
+      expect(sm.audioContext).toBeNull();
     });
   });
 

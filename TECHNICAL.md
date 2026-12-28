@@ -126,10 +126,9 @@ Do not call `Math.random()` or `Date.now()` in `src/sim`.
 `SvgGameRoot.vue` creates the sim worker and posts `init` (persist state, theme bundle, map index or custom map
 params, and an optional run checkpoint). Each run has a new worker, so `runId` and `workerGeneration` start over and
 cannot tell two runs apart; `resetSnapshotMirror()` clears the main-thread copies when the worker is created and on
-unmount. Disposal has one owner per leave: the router guard in `router/index.ts`
-posts `lifecycle:dispose`, waits for `disposed` (with a timeout), terminates, and clears `gameStore.worker`.
-`SvgGameRoot.onUnmounted` repeats that only while `gameStore.worker` still names its worker. `GameScreen` never
-disposes.
+unmount. Disposal has one owner per leave: the router guard in `router/index.ts` posts `lifecycle:dispose`, waits for
+`disposed` (with a timeout), terminates, and clears `gameStore.worker`. `SvgGameRoot.onUnmounted` repeats that only
+while `gameStore.worker` still names its worker. `GameScreen` never disposes.
 
 ## Source Layout
 
