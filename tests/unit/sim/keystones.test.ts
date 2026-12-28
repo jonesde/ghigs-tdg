@@ -1,5 +1,8 @@
 /** @vitest-environment node */
 import { describe, expect, it, vi } from "vitest";
+import { EnemyManager } from "@/sim/enemies/EnemyManager.js";
+import { Grid } from "@/sim/grid/Grid.js";
+import { NoopParticleSpawner } from "@/sim/ParticleSystem.js";
 import { ProjectileManager } from "@/sim/ProjectileManager.js";
 import {
   type BonusOffer,
@@ -9,6 +12,7 @@ import {
   replaceOwnedKeystone,
   rollBonusOfferFor,
 } from "@/sim/runBonuses.js";
+import { makeBastionMap } from "../../helpers/mock-grid.js";
 import { freshEngine } from "../../helpers/simFixtures";
 
 const baseOffer: BonusOffer = ["sharpened", "quickHands", "bounty"];
@@ -151,6 +155,44 @@ describe("Shatterpoint", () => {
     movingManager.setKeystones({ shatterpoint: true });
     fireBasicAt(movingManager);
     expect(moving.takeDamage).toHaveBeenCalledWith(40, expect.objectContaining({ armorPierce: 0 }));
+  });
+});
+
+describe("Shatterpoint with lightning", () => {
+  // One bolt of each kind: the first strike, a chain, a Stormcall strike, a Double Discharge.
+  function hitPointsLost(armor: number, shatterpoint: boolean): number[] {
+    const grid = new Grid(makeBastionMap());
+    const enemyManager = new EnemyManager(grid, new NoopParticleSpawner(), 0);
+    const enemies = [60, 80, 200].map((offsetX) => {
+      const enemy = enemyManager.spawn("tank", 1, 0, 1)!;
+      Object.assign(enemy, { x: offsetX, y: 0, hp: 1e6, maxHp: 1e6, armor });
+      enemy.applySlow(0.4, 5);
+      return enemy;
+    });
+    const manager = new ProjectileManager(enemyManager, null, null, grid);
+    manager.setRng(() => 0.5);
+    manager.setKeystones(shatterpoint ? { shatterpoint: true } : {});
+    manager.fireLightning({
+      originX: 0,
+      originY: 0,
+      damage: 100,
+      towerLevel: 4,
+      targetId: enemies[0]!.id,
+      stunDuration: 0,
+      chain: 1,
+      stormcall: true,
+      doubleDischarge: 1,
+      range: 10,
+    });
+    return enemies.map((enemy) => 1e6 - enemy.hp);
+  }
+
+  it("ignores half the armor of slowed enemies on every kind of bolt", () => {
+    const armor = 20;
+    const withKeystone = hitPointsLost(armor, true);
+    expect(withKeystone).toEqual(hitPointsLost(armor / 2, false));
+    const withoutKeystone = hitPointsLost(armor, false);
+    for (const [index, lost] of withKeystone.entries()) expect(lost).toBeGreaterThan(withoutKeystone[index]!);
   });
 });
 

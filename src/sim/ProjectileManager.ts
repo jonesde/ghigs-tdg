@@ -1,6 +1,6 @@
 import { getGameContent } from "@/content/gameContent.js";
 import { GRID_TILE_SIZE } from "@/content/gridConstants.js";
-import { type DamageModifiers, trueDamage } from "@/sim/enemies/damage.js";
+import { type DamageModifiers, plainHit, trueDamage } from "@/sim/enemies/damage.js";
 import type { ParticleSpawner } from "@/sim/ParticleSystem.js";
 import { activePerfSink, phaseCount, phaseEnd, phaseStart } from "@/sim/perfTrace.js";
 import type { RunBonuses } from "@/sim/runBonuses.js";
@@ -1060,7 +1060,10 @@ export class ProjectileManager {
     const chainTargets: LightningTarget[] = [];
 
     const primaryDealt =
-      current.takeDamage(damageAgainstFlying(finalDamage, flyingDamageMult, current.flyingHeight)) ?? finalDamage;
+      current.takeDamage(
+        damageAgainstFlying(finalDamage, flyingDamageMult, current.flyingHeight),
+        this.hitModifiers(plainHit, current),
+      ) ?? finalDamage;
     this.recordDamage(opts.towerId, primaryDealt);
     if (isCrit) this.payCritKillBounty(opts.goldOnCrit ?? 0, current);
     chainTargets.push(current);
@@ -1083,8 +1086,10 @@ export class ProjectileManager {
 
       const chainDamage = finalDamage * getGameContent().towers.tuning.chainDamageFalloff ** (chainsUsed + 1);
       const chainDealt =
-        nextTarget.takeDamage(damageAgainstFlying(chainDamage, flyingDamageMult, nextTarget.flyingHeight)) ??
-        chainDamage;
+        nextTarget.takeDamage(
+          damageAgainstFlying(chainDamage, flyingDamageMult, nextTarget.flyingHeight),
+          this.hitModifiers(plainHit, nextTarget),
+        ) ?? chainDamage;
       this.recordDamage(opts.towerId, chainDealt);
       chainTargets.push(nextTarget);
       chainedIds.add(nextTarget.id);
@@ -1134,8 +1139,10 @@ export class ProjectileManager {
         const stormTarget = wideEnemies.splice(pickIndex, 1)[0]!;
         const stormDamage = finalDamage * getGameContent().towers.tuning.chainDamageFalloff;
         const stormDealt =
-          stormTarget.takeDamage(damageAgainstFlying(stormDamage, flyingDamageMult, stormTarget.flyingHeight)) ??
-          stormDamage;
+          stormTarget.takeDamage(
+            damageAgainstFlying(stormDamage, flyingDamageMult, stormTarget.flyingHeight),
+            this.hitModifiers(plainHit, stormTarget),
+          ) ?? stormDamage;
         this.recordDamage(opts.towerId, stormDealt);
         chainTargets.push(stormTarget);
         if (this.particles) {
@@ -1187,8 +1194,10 @@ export class ProjectileManager {
         const secondIsCrit = critChance > 0 && this.rng() < critChance;
         const secondDamage = finalDamage * 0.5 * (secondIsCrit ? 2 : 1);
         const secondDealt =
-          secondTarget.takeDamage(damageAgainstFlying(secondDamage, flyingDamageMult, secondTarget.flyingHeight)) ??
-          secondDamage;
+          secondTarget.takeDamage(
+            damageAgainstFlying(secondDamage, flyingDamageMult, secondTarget.flyingHeight),
+            this.hitModifiers(plainHit, secondTarget),
+          ) ?? secondDamage;
         this.recordDamage(opts.towerId, secondDealt);
         if (secondIsCrit) this.payCritKillBounty(opts.goldOnCrit ?? 0, secondTarget);
         if (opts.stunDuration > 0 && secondTarget.applyStun) {
@@ -1268,11 +1277,11 @@ export class ProjectileManager {
 
   // Shatterpoint: a hit on a slowed enemy ignores at least half its armor. Writes a
   // reused scratch record so the hot path allocates nothing.
-  private hitModifiers(projectile: ProjectileGame, enemy: { slowFactor?: number }): DamageModifiers {
-    if (!this.keystones.shatterpoint || (enemy.slowFactor ?? 1) >= 1) return projectile;
-    this.shatterModifiers.shieldPiercing = projectile.shieldPiercing;
-    this.shatterModifiers.shieldBreaker = projectile.shieldBreaker;
-    this.shatterModifiers.armorPierce = Math.max(projectile.armorPierce, shatterpointArmorPierce);
+  private hitModifiers(base: DamageModifiers, enemy: { slowFactor?: number }): DamageModifiers {
+    if (!this.keystones.shatterpoint || (enemy.slowFactor ?? 1) >= 1) return base;
+    this.shatterModifiers.shieldPiercing = base.shieldPiercing;
+    this.shatterModifiers.shieldBreaker = base.shieldBreaker;
+    this.shatterModifiers.armorPierce = Math.max(base.armorPierce, shatterpointArmorPierce);
     return this.shatterModifiers;
   }
 

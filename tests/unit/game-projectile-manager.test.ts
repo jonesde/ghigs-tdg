@@ -4,6 +4,7 @@
 import { createPinia, setActivePinia } from "pinia";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { getGameContent } from "@/content/gameContent.js";
+import { plainHit } from "@/sim/enemies/damage.js";
 import { resetEnemyId } from "@/sim/enemies/Enemy.js";
 import { EnemyManager } from "@/sim/enemies/EnemyManager.js";
 import { Grid } from "@/sim/grid/Grid.js";
@@ -628,9 +629,9 @@ describe("ProjectileManager", () => {
       manager.fireLightning({ originX: 100, originY: 200, damage: 20, towerLevel: 1, targetId: 1, stunDuration: 0.1 });
 
       // enemy1: initial target, full damage (no ping-pong re-hit)
-      expect(takeDamage1).toHaveBeenCalledWith(20);
+      expect(takeDamage1).toHaveBeenCalledWith(20, plainHit);
       // enemy2: single chain hop from enemy1 (falloff applied once); not re-chained
-      expect(takeDamage2).toHaveBeenCalledWith(20 * getGameContent().towers.tuning.chainDamageFalloff);
+      expect(takeDamage2).toHaveBeenCalledWith(20 * getGameContent().towers.tuning.chainDamageFalloff, plainHit);
       const effects = manager.getRenderVisualEffects();
       // 1 tower->target flash + 1 chain hop flash
       expect(effects.lightning).toHaveLength(2);
@@ -1562,7 +1563,7 @@ describe("ProjectileManager", () => {
         chain: 1,
       });
 
-      expect(takeDamageNear).toHaveBeenCalledWith(20 * getGameContent().towers.tuning.chainDamageFalloff);
+      expect(takeDamageNear).toHaveBeenCalledWith(20 * getGameContent().towers.tuning.chainDamageFalloff, plainHit);
       expect(takeDamageFar).not.toHaveBeenCalled();
       expect(takeDamageFiller.every((fn) => fn.mock.calls.length === 0)).toBe(true);
     });
@@ -1626,7 +1627,7 @@ describe("ProjectileManager", () => {
 
       // wideEnemy is outside chain range (CHAIN_RANGE*36 = 72px) but within the
       // stormcall wide range (3*72 = 216px), so it must be struck.
-      expect(takeDamageWide).toHaveBeenCalledWith(20 * getGameContent().towers.tuning.chainDamageFalloff);
+      expect(takeDamageWide).toHaveBeenCalledWith(20 * getGameContent().towers.tuning.chainDamageFalloff, plainHit);
       expect(applyStunWide).toHaveBeenCalledWith(0.1);
       const effects = manager.getRenderVisualEffects();
       // chain hop flash + stormcall flash + tower->target flash = 3 lightning bolts
@@ -1717,7 +1718,7 @@ describe("ProjectileManager", () => {
         chain: 1,
       });
 
-      expect(near.takeDamage).toHaveBeenCalledWith(20 * getGameContent().towers.tuning.chainDamageFalloff);
+      expect(near.takeDamage).toHaveBeenCalledWith(20 * getGameContent().towers.tuning.chainDamageFalloff, plainHit);
       expect(far.takeDamage).not.toHaveBeenCalled();
     });
 
@@ -1744,7 +1745,7 @@ describe("ProjectileManager", () => {
         chain: 1,
       });
 
-      expect(left.takeDamage).toHaveBeenCalledWith(20 * getGameContent().towers.tuning.chainDamageFalloff);
+      expect(left.takeDamage).toHaveBeenCalledWith(20 * getGameContent().towers.tuning.chainDamageFalloff, plainHit);
       expect(right.takeDamage).not.toHaveBeenCalled();
     });
   });
