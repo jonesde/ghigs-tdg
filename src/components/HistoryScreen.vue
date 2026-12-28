@@ -1,16 +1,16 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import { useRouter } from "vue-router";
+import { canReplayRun, replayRun } from "@/composables/replayRun.js";
+import { type BreakdownSection, parseRunHistoryEntry, type RunHistoryEntry } from "@/content/schemas/runHistory.js";
 import { DEFAULT_THEME_ID } from "@/render/themes/index.js";
-import { customProgressiveMapIndex, customRandomMapIndex } from "@/sim/GameRunState.js";
-import { generateRandomMap, getMapDisplayName, progressiveMapDisplayName } from "@/sim/grid/Map.js";
-import { generateProgressiveMap, type ProgressiveConfig, resolveGeneratedMap } from "@/sim/grid/ProgressiveMap.js";
-import { useGameStore } from "@/stores/game.js";
+import { customProgressiveMapIndex } from "@/sim/GameRunState.js";
+import { getMapDisplayName, progressiveMapDisplayName } from "@/sim/grid/Map.js";
+import { resolveGeneratedMap } from "@/sim/grid/ProgressiveMap.js";
 import { useMapThemeStore } from "@/stores/mapTheme.js";
 import { usePersistStore } from "@/stores/persist.js";
 
 const router = useRouter();
-const gameStore = useGameStore();
 const persistStore = usePersistStore();
 const themeStore = useMapThemeStore();
 
@@ -34,23 +34,19 @@ function formatDate(timestamp: number) {
   return `${day} ${month} ${year} - ${hour}:${min}`;
 }
 
-const runHistory = computed(() => [...(persistStore.runHistory || [])].reverse());
+const runHistory = computed(() =>
+  persistStore.runHistory.flatMap((savedEntry) => parseRunHistoryEntry(savedEntry) ?? []).reverse(),
+);
 
-function formatBreakdown(entry: Record<string, unknown>, section: string) {
-  const gemBreakdown = entry.gemBreakdown as Record<
-    string,
-    { base: number; afterDiff: number; afterRegion: number; afterFirstTime: number }
-  >;
-  const sectionData = gemBreakdown[section];
-  if (!sectionData) return null;
+function formatBreakdown(section: BreakdownSection | undefined): string[] {
+  if (!section) return [];
   const lines: string[] = [];
-  if (sectionData.base) lines.push(`Base: ${sectionData.base}`);
-  if (sectionData.afterDiff && sectionData.afterDiff !== sectionData.base)
-    lines.push(`After difficulty: ${sectionData.afterDiff}`);
-  if (sectionData.afterRegion && sectionData.afterRegion !== sectionData.afterDiff)
-    lines.push(`After region: ${sectionData.afterRegion}`);
-  if (sectionData.afterFirstTime && sectionData.afterFirstTime !== sectionData.afterRegion)
-    lines.push(`After first-time: ${sectionData.afterFirstTime}`);
+  if (section.base) lines.push(`Base: ${section.base}`);
+  if (section.afterDiff && section.afterDiff !== section.base) lines.push(`After difficulty: ${section.afterDiff}`);
+  if (section.afterRegion && section.afterRegion !== section.afterDiff)
+    lines.push(`After region: ${section.afterRegion}`);
+  if (section.afterFirstTime && section.afterFirstTime !== section.afterRegion)
+    lines.push(`After first-time: ${section.afterFirstTime}`);
   return lines;
 }
 
@@ -61,26 +57,26 @@ interface MapInfo {
   world: string;
 }
 
-function entryThemeId(entry: Record<string, unknown>): string {
-  return typeof entry.themeId === "string" ? entry.themeId : DEFAULT_THEME_ID;
+function entryThemeId(entry: RunHistoryEntry): string {
+  return entry.themeId ?? DEFAULT_THEME_ID;
 }
 
-function entryTheme(entry: Record<string, unknown>) {
+function entryTheme(entry: RunHistoryEntry) {
   const themeId = entryThemeId(entry);
   return themeStore.loadedThemes[themeId] ?? themeStore.defaultTheme;
 }
 
-function entryWorldLabel(entry: Record<string, unknown>): string {
+function entryWorldLabel(entry: RunHistoryEntry): string {
   const themeId = entryThemeId(entry);
   return themeStore.availableThemes.find((theme) => theme.id === themeId)?.label ?? entryTheme(entry)?.label ?? themeId;
 }
 
-function getMapInfo(entry: Record<string, unknown>): MapInfo | null {
+function getMapInfo(entry: RunHistoryEntry): MapInfo | null {
   const theme = entryTheme(entry);
   const world = entryWorldLabel(entry);
-  const mapIndex = entry.mapIndex as number;
-  if (mapIndex === customProgressiveMapIndex && entry.progressiveMapParams) {
-    const params = entry.progressiveMapParams as ProgressiveConfig;
+  const mapIndex = entry.mapIndex;
+  const params = entry.progressiveMapParams;
+  if (mapIndex === customProgressiveMapIndex && params) {
     return {
       name: progressiveMapDisplayName(params.regionId, params.entryCount, theme),
       region: regionNames.value[params.regionId] ?? "",
@@ -96,43 +92,6 @@ function getMapInfo(entry: Record<string, unknown>): MapInfo | null {
     style: map.style,
     world,
   };
-}
-
-async function replayRun(entry: Record<string, unknown>) {
-  gameStore.resetToMenu();
-
-  // Runs remember the world they took place in (save v5); pre-v5 entries fall
-  // back to the default world. Resolve that theme before generating the map so
-  // both sides of the worker boundary use the same catalog, and switch the
-  // selected world so the replay's visuals match the original run.
-  const themeId = typeof entry.themeId === "string" ? entry.themeId : DEFAULT_THEME_ID;
-  persistStore.lastSelectedThemeId = themeId;
-  persistStore.save();
-  const theme = await themeStore.loadActive(themeId).catch(() => themeStore.defaultTheme);
-
-  if (entry.mapIndex === customRandomMapIndex && entry.randomMapParams) {
-    const p = entry.randomMapParams as {
-      width: number;
-      height: number;
-      level: number;
-      style: string;
-      regionId: number;
-      seed: number;
-    };
-    const mapData = generateRandomMap(p.width, p.height, p.style, p.regionId, p.level, p.seed, theme?.maps);
-    gameStore.mapIndex = customRandomMapIndex;
-    gameStore.map = mapData;
-    gameStore.randomMapParams = p;
-  } else if (entry.mapIndex === customProgressiveMapIndex && entry.progressiveMapParams) {
-    const p = entry.progressiveMapParams as ProgressiveConfig;
-    gameStore.mapIndex = customProgressiveMapIndex;
-    gameStore.map = generateProgressiveMap(p);
-  } else {
-    const mapData = resolveGeneratedMap(entry.mapIndex as number, theme?.maps);
-    gameStore.mapIndex = entry.mapIndex as number;
-    gameStore.map = mapData;
-  }
-  router.push("/game");
 }
 </script>
 
@@ -155,7 +114,7 @@ async function replayRun(entry: Record<string, unknown>) {
             <span class="result-badge" :class="entry.victory ? 'badge-victory' : 'badge-defeat'">
               {{ entry.victory ? 'Victory' : 'Defeat' }}
             </span>
-            <button class="play-btn" @click="replayRun(entry)">Play Again</button>
+            <button v-if="canReplayRun(entry)" class="play-btn" @click="replayRun(entry, router)">Play Again</button>
           </div>
           <div class="card-meta">
             <span class="card-region">{{ getMapInfo(entry)?.world || '' }} • {{ getMapInfo(entry)?.region || '' }}</span>
@@ -167,25 +126,25 @@ async function replayRun(entry: Record<string, unknown>) {
           <div class="stat-item"><span class="stat-label">Wave</span><span class="stat-value">{{ entry.wave }}</span></div>
           <div class="stat-item"><span class="stat-label">Gems</span><span class="stat-value gem">{{ entry.gems }} 💎</span></div>
           <div class="stat-item"><span class="stat-label">Dead Bosses</span><span class="stat-value stat-dead">{{ entry.bossesKilled }}</span></div>
-          <div class="stat-item"><span class="stat-label">Based Bosses</span><span class="stat-value stat-based">{{ entry.bossesReachedBase || 0 }}</span></div>
+          <div class="stat-item"><span class="stat-label">Based Bosses</span><span class="stat-value stat-based">{{ entry.bossesReachedBase }}</span></div>
         </div>
 
         <div v-if="entry.gemBreakdown" class="card-breakdown">
-          <div v-if="formatBreakdown(entry, 'bossKills')?.length" class="breakdown-section">
+          <div v-if="formatBreakdown(entry.gemBreakdown.bossKills).length" class="breakdown-section">
             <h3>Boss Kills</h3>
-            <div v-for="(line, i) in formatBreakdown(entry, 'bossKills')" :key="i" class="breakdown-line">{{ line }}</div>
+            <div v-for="(line, i) in formatBreakdown(entry.gemBreakdown.bossKills)" :key="i" class="breakdown-line">{{ line }}</div>
           </div>
-          <div v-if="formatBreakdown(entry, 'milestones')?.length" class="breakdown-section">
+          <div v-if="formatBreakdown(entry.gemBreakdown.milestones).length" class="breakdown-section">
             <h3>Milestones</h3>
-            <div v-for="(line, i) in formatBreakdown(entry, 'milestones')" :key="i" class="breakdown-line">{{ line }}</div>
+            <div v-for="(line, i) in formatBreakdown(entry.gemBreakdown.milestones)" :key="i" class="breakdown-line">{{ line }}</div>
           </div>
-          <div v-if="formatBreakdown(entry, 'waveClears')?.length" class="breakdown-section">
+          <div v-if="formatBreakdown(entry.gemBreakdown.waveClears).length" class="breakdown-section">
             <h3>Wave Clears</h3>
-            <div v-for="(line, i) in formatBreakdown(entry, 'waveClears')" :key="i" class="breakdown-line">{{ line }}</div>
+            <div v-for="(line, i) in formatBreakdown(entry.gemBreakdown.waveClears)" :key="i" class="breakdown-line">{{ line }}</div>
           </div>
-          <div v-if="formatBreakdown(entry, 'waveCompletion')?.length" class="breakdown-section">
+          <div v-if="formatBreakdown(entry.gemBreakdown.waveCompletion).length" class="breakdown-section">
             <h3>Wave Completion</h3>
-            <div v-for="(line, i) in formatBreakdown(entry, 'waveCompletion')" :key="i" class="breakdown-line">{{ line }}</div>
+            <div v-for="(line, i) in formatBreakdown(entry.gemBreakdown.waveCompletion)" :key="i" class="breakdown-line">{{ line }}</div>
           </div>
           <div v-if="entry.gemBreakdown.firstClearBonus" class="breakdown-section first-clear">
             <h3>First Full Clear Bonus</h3>

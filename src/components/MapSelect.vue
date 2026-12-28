@@ -81,13 +81,13 @@ const mapEntries = computed<Record<number, MapEntry>>(() => {
     const map = getMap(i, maps);
     entries[i] = {
       name: getMapDisplayName(map, theme),
-      region: themeStore.regionNames[map.regionId],
+      region: themeStore.regionNames[map.regionId] ?? `Region ${map.regionId + 1}`,
       style: map.style,
-      gemReward: getGameContent().economy.mapGemMultipliers[i],
+      gemReward: gemMultiplierForRegionLevel(map.regionId, map.level),
       width: map.width,
       height: map.height,
       locked: i > progress.highestUnlockedMap,
-      bestWave: typeof progress.bestWaves[`best_${i}`] === "number" ? progress.bestWaves[`best_${i}`] : 0,
+      bestWave: progress.bestWaves[`best_${i}`] ?? 0,
     };
   }
   for (let regionId = 0; regionId < 3; regionId++) {
@@ -105,7 +105,7 @@ const mapEntries = computed<Record<number, MapEntry>>(() => {
         width: map.width,
         height: map.height,
         locked: progress.highestUnlockedMap < progressiveUnlockMapIndex(config),
-        bestWave: typeof progress.bestWaves[bestKey] === "number" ? progress.bestWaves[bestKey] : 0,
+        bestWave: progress.bestWaves[bestKey] ?? 0,
       };
     }
   }

@@ -9,7 +9,7 @@ content packs (`src/content/data/*.json`), and the reasons behind them live in `
 | Command | What it does |
 |---|---|
 | `npm run dev` | Vite dev server on port 3000 (`?renderer=svg` forces the SVG fallback, `?perf=1` records a perf session) |
-| `npm run check` | Biome lint, `tsc --noEmit`, the sim boundary script, and the full Vitest suite. Green before every commit |
+| `npm run check` | Biome lint, `vue-tsc --noEmit` (`.ts` files and `.vue` templates and scripts), the sim boundary script, and the full Vitest suite. Green before every commit |
 | `npm test` / `npx vitest run <path>` | Vitest (jsdom by default; sim tests opt into `/** @vitest-environment node */`) |
 | `npm run lint:fix` | Biome autofix, including import order |
 | `npm run balance` | Headless balance runs (`vitest.balance.config.ts`), results in `tmp/balance/` |
@@ -158,7 +158,7 @@ src/
   sim-adapters/             MainThreadHostBindings
   stores/                   game (snapshot mirror + main-thread run UI), persist, ui, mapTheme, runCheckpointStorage
   components/               Vue screens, HUD, panels, dialogs; SvgGameRoot owns the worker and render loop
-  composables/              Input.ts (keyboard), picker and placement helpers, panel drag, resumeRun
+  composables/              Input.ts (keyboard), picker and placement helpers, panel drag, resumeRun, replayRun
   render/
     pixi/                   WebGL world layer (PixiJS 8)
     svg/                    ground/overlay managers, SVG fallback entity managers, camera math, site layer
@@ -468,8 +468,11 @@ key-repeat throttle resets on keyup. Menus have no keyboard navigation framework
 - Design tokens are CSS custom properties in `App.vue` (`--color-*`, plus `--hud-height`, which `GameHud` measures
   and publishes). Component styles are scoped. `detailPanel.css` is shared and global, so an override in a scoped
   block must repeat the panel class (`.tower-panel .sell-btn`) to win on specificity rather than chunk order.
-- Biome ignores unused bindings in `.vue` files (it does not read templates) and `tsc` does not check `.vue` script
-  blocks, so dead code in components is found only by tests and review.
+- `npm run typecheck` runs `vue-tsc`, which checks `.vue` scripts and templates; plain `tsc` skips them. Biome ignores
+  unused bindings in `.vue` files (it does not read templates) and the compiler's unused checks are off, so dead code
+  in components is found only by tests and review.
+- `persistStore.runHistory` is `unknown[]`, written by every past version. Read an entry through
+  `parseRunHistoryEntry` (`content/schemas/runHistory.ts`), and replay one through `composables/replayRun.ts`.
 
 ### Routes
 

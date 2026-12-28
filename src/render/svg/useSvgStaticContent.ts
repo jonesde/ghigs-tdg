@@ -131,9 +131,9 @@ function stripSvgWrapper(svgText: string): string {
   return svgText;
 }
 
-function buildSymbolsFromConstants(themeOverride?: MapThemeData | null): string {
+function buildSymbolsFromConstants(): string {
   const symbolParts: string[] = [];
-  const activeTheme = themeOverride ?? useMapThemeStore().activeTheme ?? useMapThemeStore().defaultTheme;
+  const activeTheme = useMapThemeStore().activeTheme ?? useMapThemeStore().defaultTheme;
   if (!activeTheme) return "";
 
   for (const [typeId, enemyVisual] of Object.entries(activeTheme.enemies)) {
@@ -389,17 +389,16 @@ function renderBaseStructure(base: { x: number; y: number }, regionBaseSvg: stri
 
 export function useSvgStaticContent(
   currentMap: { value: MapInfo | null },
-  currentTheme?: { value: MapThemeData | null },
-  currentGrid?: { value: Grid | null },
+  currentGrid?: { value: Pick<Grid, "getBaseEdgeSegments"> | null },
 ) {
   const staticFiltersContent = computed(() => buildStaticFiltersContent());
-  const staticSymbolsContent = computed(() => buildSymbolsFromConstants(currentTheme?.value));
+  const staticSymbolsContent = computed(() => buildSymbolsFromConstants());
   const staticDefsContent = computed(() => `${staticFiltersContent.value}\n${staticSymbolsContent.value}`);
 
   const mapDefsContent = computed(() => {
     const map = currentMap.value;
     if (!map) return "";
-    const activeTheme = currentTheme?.value ?? useMapThemeStore().activeTheme;
+    const activeTheme = useMapThemeStore().activeTheme;
     const tileSymbols = buildTileSymbols(activeTheme);
     return (
       `<linearGradient id="base-gradient" x1="0%" y1="0%" x2="100%" y2="100%">` +
@@ -420,7 +419,7 @@ export function useSvgStaticContent(
     const map = currentMap.value;
     if (!map) return "";
 
-    const activeTheme = currentTheme?.value ?? useMapThemeStore().activeTheme;
+    const activeTheme = useMapThemeStore().activeTheme;
     const regionId = map.regionId ?? 0;
     const regionVisual = activeTheme?.regions.find((r) => r.id === regionId);
     let svg = "";

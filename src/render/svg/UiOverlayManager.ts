@@ -379,7 +379,7 @@ export class UiOverlayManager {
     this.pendingLastText.push("");
   }
 
-  syncPendingQueueOverlays(grid: Grid, spawnStates: SpawnStateSnapshot[]): void {
+  syncPendingQueueOverlays(grid: Pick<Grid, "spawns" | "tileToWorld">, spawnStates: SpawnStateSnapshot[]): void {
     let textIndex = 0;
     for (let spawnIndex = 0; spawnIndex < grid.spawns.length; spawnIndex++) {
       const spawnState = spawnStates[spawnIndex];
@@ -409,7 +409,11 @@ export class UiOverlayManager {
     }
   }
 
-  syncBaseHealthBar(grid: Grid, baseHealth: number, maxBaseHealth: number): void {
+  syncBaseHealthBar(
+    grid: Pick<Grid, "tileSize" | "getBase" | "tileToWorld">,
+    baseHealth: number,
+    maxBaseHealth: number,
+  ): void {
     const bg = this.baseHealthBarPool[0];
     const border = this.baseHealthBarPool[1];
     const fg = this.baseHealthBarPool[2];

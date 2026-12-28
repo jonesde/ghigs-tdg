@@ -32,7 +32,7 @@ const gameUrl = location.href;
 
 watch(
   () => gameStore.state,
-  (state: GameState) => {
+  (state) => {
     if (state === GameState.GAME_OVER) router.push("/game-over");
     else if (state === GameState.VICTORY) router.push("/victory");
   },

@@ -54,9 +54,19 @@ const persistStore = usePersistStore();
 const themeStore = useMapThemeStore();
 const uiStore = useUiStore();
 
-const towerIds = Object.values(TowerIds) as TowerId[];
+const towerColumns = (Object.values(TowerIds) as TowerId[]).flatMap((id) => {
+  const tree = skillTree[id];
+  return tree ? [{ id, tree }] : [];
+});
 
-function handleBaseNodeClick(index: number, element: HTMLElement) {
+// A list for v-for: the template needs the definition bound to a name, and none for a
+// key the pack does not define.
+function addonDefinition(key: string) {
+  const definition = generalAddonDefs[key];
+  return definition ? [definition] : [];
+}
+
+function handleBaseNodeClick(index: number, element: EventTarget | null) {
   const gemsBefore = persistStore.gems;
   const result = tryUnlockBase(persistStore.$state, index);
   if (result.ok) {
@@ -73,7 +83,7 @@ function handleBaseNodeClick(index: number, element: HTMLElement) {
   }
 }
 
-function handleTowerNodeClick(towerId: TowerId, tier: string, index: number, element: HTMLElement) {
+function handleTowerNodeClick(towerId: TowerId, tier: string, index: number, element: EventTarget | null) {
   const gemsBefore = persistStore.gems;
   const result = tryUnlock(persistStore.$state, towerId, tier, index);
   if (result.ok) {
@@ -92,7 +102,7 @@ function handleTowerNodeClick(towerId: TowerId, tier: string, index: number, ele
 
 // Opened from the pause menu means a run is live. Purchases still apply mid-run, but
 // refunds wait until it ends, so a respec cannot answer the wave on screen.
-function refundBlocked(element: HTMLElement): boolean {
+function refundBlocked(element: EventTarget | null): boolean {
   if (!uiStore.showSkillTree) return false;
   uiStore.showNotification("Refunds open between runs");
   flashElement(element);
@@ -107,7 +117,7 @@ function goBack() {
   }
 }
 
-function handleGeneralClick(key: string, index: number, element: HTMLElement) {
+function handleGeneralClick(key: string, index: number, element: EventTarget | null) {
   if (isGeneralUnlocked(persistStore.$state, key, index)) {
     const refundGems = canRefundGeneral(persistStore.$state, key, index);
     if (refundGems > 0 && !refundBlocked(element)) {
@@ -132,7 +142,7 @@ function handleGeneralClick(key: string, index: number, element: HTMLElement) {
 // Sell Flexibility is one purchase: the active mode refunds like any other
 // upgrade, and the other mode is a free switch of that purchase. tryUnlockGeneral
 // decides buy-vs-switch, so nothing here has to know the price of a second mode.
-function handleSellOptionClick(index: number, element: HTMLElement) {
+function handleSellOptionClick(index: number, element: EventTarget | null) {
   if (getGeneralAddonValue(persistStore.$state, "sellOption") === sellOptionMode(index)) {
     const refundGems = canRefundGeneral(persistStore.$state, "sellOption", index);
     if (refundGems > 0 && !refundBlocked(element)) {
@@ -214,8 +224,8 @@ function getNodeLabel(towerId: TowerId, tier: string, index: number) {
   return "";
 }
 
-function flashElement(element: HTMLElement) {
-  if (!element) return;
+function flashElement(element: EventTarget | null) {
+  if (!(element instanceof HTMLElement)) return;
   element.style.transition = "background 0.1s";
   element.style.background = "color-mix(in srgb, var(--color-danger) 30%, var(--color-bg))";
   setTimeout(() => {
@@ -272,7 +282,7 @@ function showRefundAllConfirm() {
             :key="key"
             class="general-card"
           >
-            <template v-for="def in [generalAddonDefs[key]]">
+            <template v-for="def in addonDefinition(key)">
               <div class="general-label">{{ def.label }}</div>
               <div class="general-desc">{{ def.desc }}</div>
 
@@ -324,7 +334,7 @@ function showRefundAllConfirm() {
           <div class="base-columns">
             <div class="base-addon-cards">
               <div v-for="key in ['extraHealth', 'slowHealing']" :key="key" class="general-card">
-                <template v-for="def in [generalAddonDefs[key]]" :key="def.key">
+                <template v-for="def in addonDefinition(key)" :key="def.key">
                   <div class="general-label">{{ def.label }}</div>
                   <div class="general-desc">{{ def.desc }}</div>
                   <button
@@ -371,7 +381,7 @@ function showRefundAllConfirm() {
 
     <!-- Tower Skill Columns -->
     <div class="tower-skills">
-      <div v-for="id in towerIds" :key="id" class="skill-col">
+      <div v-for="{ id, tree } in towerColumns" :key="id" class="skill-col">
         <div class="skill-col-header" :style="{ color: themeStore.getDefaultTowerVisual(id)?.color }">
           {{ themeStore.getDefaultTowerVisual(id)?.icon }} {{ themeStore.getDefaultTowerVisual(id)?.name }}
         </div>
@@ -382,7 +392,7 @@ function showRefundAllConfirm() {
         <!-- Levels -->
         <div class="skill-section">Levels</div>
         <div
-          v-for="node in skillTree[id].levels"
+          v-for="node in tree.levels"
           :key="node.index"
           class="skill-node"
           :class="{
@@ -402,7 +412,7 @@ function showRefundAllConfirm() {
         <!-- Specialization A -->
         <div class="skill-section">Specialization A</div>
         <div
-          v-for="(node, i) in skillTree[id].variantA"
+          v-for="(node, i) in tree.variantA"
           :key="'variantA-' + i"
           class="skill-node"
           :class="{
@@ -423,7 +433,7 @@ function showRefundAllConfirm() {
         <!-- Specialization B -->
         <div class="skill-section">Specialization B</div>
         <div
-          v-for="(node, i) in skillTree[id].variantB"
+          v-for="(node, i) in tree.variantB"
           :key="'vb-' + i"
           class="skill-node"
           :class="{
@@ -444,7 +454,7 @@ function showRefundAllConfirm() {
         <!-- Add-ons -->
         <div class="skill-section">Add-ons</div>
         <div
-          v-for="(node, i) in skillTree[id].addons"
+          v-for="(node, i) in tree.addons"
           :key="'addon-' + i"
           class="skill-node"
           :class="{

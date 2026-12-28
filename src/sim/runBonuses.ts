@@ -106,7 +106,7 @@ export interface BonusContext {
   specialistType: TowerId;
   // Themed display name for the specialist type, supplied by the picker from the
   // active map theme. Plain string so this module stays clear of the theme store.
-  themeTowerName?: string;
+  themeTowerName?: string | undefined;
 }
 
 export interface OfferCurationContext {

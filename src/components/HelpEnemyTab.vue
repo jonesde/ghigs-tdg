@@ -64,7 +64,8 @@ function enemyNotes(type: string, meta: EnemyMeta): string {
   if (meta.resist) parts.push(`${Math.round(meta.resist * 100)}% damage resist`);
   if (meta.slowResist) parts.push(`${Math.round(meta.slowResist * 100)}% slow resist`);
   if (meta.knockResist) parts.push(`${Math.round(meta.knockResist * 100)}% knockback resist`);
-  if (meta.heal) parts.push(`Heals ${formatStat(meta.heal * 100)}% HP/s within ${formatStat(meta.healRange)}t`);
+  if (meta.heal && meta.healRange)
+    parts.push(`Heals ${formatStat(meta.heal * 100)}% HP/s within ${formatStat(meta.healRange)}t`);
   if (meta.flyingHeight) parts.push(`Flies ${meta.flyingHeight}t above the ground`);
   if (!isAvailable(type) && type !== "boss") parts.push(`First appears wave ${firstWaveFor(type)}`);
   return parts.join(" · ") || "—";

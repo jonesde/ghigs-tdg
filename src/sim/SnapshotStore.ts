@@ -1,10 +1,10 @@
 import { typedMultFields } from "@/sim/runBonuses.js";
-import type { Tower } from "@/sim/towers/Tower.js";
 import type { GameStore } from "@/stores/game.js";
 import type {
   BaseDefenseSnapshot,
   BaseGunStatsSnapshot,
   SimulationSnapshot,
+  TowerSnapshot,
   WaveGraphDot,
 } from "./SimulationSnapshot.js";
 import { snapshotSchemaVersion, waveGraphDotCapacity, waveGraphDotWidth } from "./SimulationSnapshot.js";
@@ -164,7 +164,7 @@ export class SnapshotStore {
   private bossNameSignature = "";
   private previewSignature = "";
   private siteSignature = "";
-  private cachedSelectedTower: Tower | null = null;
+  private cachedSelectedTower: TowerSnapshot | null = null;
   // Per-tower last-frame waveDamage, used to derive `previousWaveDamage` for the
   // deserialized tower model (see capturePreviousWaveDamage). Keyed by tower id.
   private lastWaveDamageByTower = new Map<string, number>();
@@ -373,8 +373,7 @@ export class SnapshotStore {
     // meta.selectedTowerId. TowerPanel keys its interval setup on the selected
     // *id*, so a per-frame reassignment would not tear that interval down, but
     // it would still produce a brand-new object reference each tick (defeating
-    // Vue identity stability) and the object is a snapshot cast as Tower (any
-    // method call would throw). Keep the reference stable and refresh the
+    // Vue identity stability). Keep the reference stable and refresh the
     // tower's mutable fields in place instead.
     if (this.lastSelectedTowerId !== meta.selectedTowerId || !this.cachedSelectedTower) {
       this.cachedSelectedTower = this.resolveSelectedTower();
@@ -521,9 +520,9 @@ export class SnapshotStore {
   // read from the snapshot directly (Phase 9). It returns a TowerSnapshot cast
   // to Tower; components that only read fields work; components that call
   // methods will break — those code paths are routed through commands.
-  resolveSelectedTower(): Tower | null {
+  resolveSelectedTower(): TowerSnapshot | null {
     const id = this.current?.meta.selectedTowerId;
     if (!id || !this.current) return null;
-    return (this.current.towers.find((tower) => tower.id === id) as unknown as Tower) ?? null;
+    return this.current.towers.find((tower) => tower.id === id) ?? null;
   }
 }

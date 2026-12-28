@@ -21,7 +21,6 @@ import { TextOverlayRenderer } from "@/render/text/TextOverlayRenderer.js";
 import { TextPathRenderer } from "@/render/text/TextPathRenderer.js";
 import { TextTowerManager } from "@/render/text/TextTowerManager.js";
 import type { TextRenderScale } from "@/render/text/types.js";
-import type { Grid } from "@/sim/grid/Grid.js";
 import { getLatestSnapshot } from "@/sim/SnapshotStore.js";
 import { useGameStore } from "@/stores/game.js";
 import { useMapThemeStore } from "@/stores/mapTheme.js";
@@ -134,7 +133,7 @@ function renderFrame(): void {
 }
 
 function rebuildTextGrid(): void {
-  const grid: Grid | null = gameStore.grid;
+  const grid = gameStore.grid;
   if (!grid) return;
   gridWidth.value = grid.width;
   gridHeight.value = grid.height;

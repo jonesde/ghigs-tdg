@@ -130,7 +130,7 @@ npm run format:fix
 
 ### Type Checking
 
-This project uses TypeScript with `tsc` in `--noEmit` mode for full type checking of `.ts` and `.vue` files. The `tsconfig.json` enables `strict: true` and `allowJs: false`, meaning only TypeScript files are type-checked.
+This project uses TypeScript with `vue-tsc` in `--noEmit` mode for full type checking of `.ts` and `.vue` files. The `tsconfig.json` enables `strict: true` and `allowJs: false`, meaning only TypeScript files are type-checked.
 
 ```bash
 # Type-check all TypeScript and Vue files

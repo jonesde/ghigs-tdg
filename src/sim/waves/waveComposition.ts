@@ -68,9 +68,9 @@ export function waveBossCount(wave: number, bossCadence: number): number {
 }
 
 export interface WaveBoard {
-  style?: string;
+  style?: string | undefined;
   level: number;
-  entryCount?: number;
+  entryCount?: number | undefined;
   bossCadence: number;
 }
 

@@ -5,17 +5,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { RouteRecordRaw } from "vue-router";
 import { createMemoryHistory, createRouter } from "vue-router";
 import EndScreen from "@/components/EndScreen.vue";
-import { customProgressiveMapIndex, customRandomMapIndex } from "@/sim/GameRunState.js";
+import { createFreshGemBreakdown, customProgressiveMapIndex, customRandomMapIndex } from "@/sim/GameRunState.js";
 import { useGameStore } from "@/stores/game.js";
 import { usePersistStore } from "@/stores/persist.js";
 import { useUiStore } from "@/stores/ui.js";
-
-interface GemBreakdown {
-  bossKills: { base: number; afterDiff: number; afterRegion: number; afterFirstTime: number };
-  milestones: { base: number; afterDiff: number; afterRegion: number; afterFirstTime: number };
-  waveCompletion: { base: number; afterDiff: number; afterRegion: number; afterFirstTime: number };
-  firstClearBonus: number;
-}
 
 interface MountResult {
   pinia: ReturnType<typeof createPinia>;
@@ -71,7 +64,7 @@ describe("EndScreen", () => {
   it("displays wave count reached", () => {
     // biome-ignore lint/correctness/noUnusedVariables: unused stores from mount helper
     const { pinia, gameStore, persistStore, uiStore, router } = mountEndScreen();
-    gameStore.endScreenData = { wave: 42, gems: 0, victory: false, gemBreakdown: {} as GemBreakdown };
+    gameStore.endScreenData = { wave: 42, gems: 0, victory: false, gemBreakdown: createFreshGemBreakdown() };
     const wrapper = mount(EndScreen, { props: { won: false }, global: { plugins: [router, pinia] } });
     const labels = wrapper.findAll(".stat-item").map((item) => item.text());
     expect(labels).toContain("Wave Reached42");
@@ -85,10 +78,11 @@ describe("EndScreen", () => {
       gems: 50,
       victory: true,
       gemBreakdown: {
+        ...createFreshGemBreakdown(),
         waveCompletion: { base: 30, afterDiff: 30, afterRegion: 60, afterFirstTime: 60 },
         bossKills: { base: 10, afterDiff: 10, afterRegion: 20, afterFirstTime: 20 },
         milestones: { base: 5, afterDiff: 5, afterRegion: 10, afterFirstTime: 10 },
-      } as unknown as GemBreakdown,
+      },
     };
     const wrapper = mount(EndScreen, { props: { won: true }, global: { plugins: [router, pinia] } });
     expect(wrapper.text()).toContain("Wave Completion");
@@ -104,8 +98,9 @@ describe("EndScreen", () => {
       gems: 50,
       victory: true,
       gemBreakdown: {
+        ...createFreshGemBreakdown(),
         bossKills: { base: 20, afterDiff: 20, afterRegion: 40, afterFirstTime: 40 },
-      } as unknown as GemBreakdown,
+      },
     };
     const wrapper = mount(EndScreen, { props: { won: true }, global: { plugins: [router, pinia] } });
     expect(wrapper.text()).toContain("Boss Kills");
@@ -119,8 +114,9 @@ describe("EndScreen", () => {
       gems: 50,
       victory: true,
       gemBreakdown: {
+        ...createFreshGemBreakdown(),
         milestones: { base: 10, afterDiff: 10, afterRegion: 20, afterFirstTime: 20 },
-      } as unknown as GemBreakdown,
+      },
     };
     const wrapper = mount(EndScreen, { props: { won: true }, global: { plugins: [router, pinia] } });
     expect(wrapper.text()).toContain("Milestones");

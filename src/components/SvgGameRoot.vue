@@ -143,7 +143,6 @@ const themeStore = useMapThemeStore();
 
 const { staticDefsContent, mapDefsContent, gridContent } = useSvgStaticContent(
   computed(() => gameStore.map),
-  themeStore.activeTheme,
   computed(() => gameStore.grid),
 );
 
@@ -294,6 +293,7 @@ function previewNewSites(
     hp: cache.hp,
     maxHp: cache.maxHp,
     offer: cache.offer,
+    unlocked: cache.unlocked,
   }));
   const plan = planSitesForStampedBoard({
     grid: nextGrid,

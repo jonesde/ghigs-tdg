@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import { useRouter } from "vue-router";
+import { canReplayRun, replayRun } from "@/composables/replayRun.js";
 import { getGameContent } from "@/content/gameContent.js";
-import { DEFAULT_THEME_ID } from "@/render/themes/index.js";
-import { customProgressiveMapIndex, customRandomMapIndex } from "@/sim/GameRunState.js";
-import { generateRandomMap, getMap, getMapDisplayName } from "@/sim/grid/Map.js";
-import { generateProgressiveMap, type ProgressiveConfig, resolveGeneratedMap } from "@/sim/grid/ProgressiveMap.js";
+import { parseRunHistoryEntry } from "@/content/schemas/runHistory.js";
+import type { BreakdownEntry } from "@/sim/GameRunState.js";
+import { getMap, getMapDisplayName } from "@/sim/grid/Map.js";
+import { resolveGeneratedMap } from "@/sim/grid/ProgressiveMap.js";
 import { useGameStore } from "@/stores/game.js";
 import { useMapThemeStore } from "@/stores/mapTheme.js";
 import { usePersistStore } from "@/stores/persist.js";
@@ -20,7 +21,7 @@ const themeStore = useMapThemeStore();
 const title = computed(() => (props.won ? "VICTORY" : "GAME OVER"));
 const titleColor = computed(() => (props.won ? "var(--color-success)" : "var(--color-danger)"));
 
-const sectionBreakdown = computed(() => gameStore.endScreenData?.gemBreakdown || {});
+const sectionBreakdown = computed(() => gameStore.endScreenData?.gemBreakdown);
 const totalGems = computed(() => gameStore.endScreenData?.gems || 0);
 const finalWave = computed(() => gameStore.endScreenData?.wave || 0);
 const deadBosses = computed(() => gameStore.bossesKilledThisRun);
@@ -65,59 +66,19 @@ async function playNext() {
 }
 
 async function replay() {
-  const latest = persistStore.getLatestRun as Record<string, unknown> | null;
-  if (!latest) {
-    navigate("/map-select");
-    return;
-  }
-  gameStore.resetToMenu();
-
-  // Runs remember the world they took place in (save v5); pre-v5 entries fall
-  // back to the default world. Resolve that theme before generating the map so
-  // both sides of the worker boundary use the same catalog, and switch the
-  // selected world so the replay's visuals match the original run.
-  const themeId = typeof latest.themeId === "string" ? latest.themeId : DEFAULT_THEME_ID;
-  persistStore.lastSelectedThemeId = themeId;
-  persistStore.save();
-  const theme = await themeStore.loadActive(themeId).catch(() => themeStore.defaultTheme);
-
-  if (latest.mapIndex === customRandomMapIndex && latest.randomMapParams) {
-    const p = latest.randomMapParams as {
-      width: number;
-      height: number;
-      level: number;
-      style: string;
-      regionId: number;
-      seed: number;
-    };
-    const mapData = generateRandomMap(p.width, p.height, p.style, p.regionId, p.level, p.seed, theme?.maps);
-    gameStore.mapIndex = customRandomMapIndex;
-    gameStore.map = mapData;
-    gameStore.randomMapParams = p;
-  } else if (latest.mapIndex === customProgressiveMapIndex && latest.progressiveMapParams) {
-    const p = latest.progressiveMapParams as ProgressiveConfig;
-    gameStore.mapIndex = customProgressiveMapIndex;
-    gameStore.map = generateProgressiveMap(p);
-  } else {
-    const mapData = resolveGeneratedMap(latest.mapIndex as number, theme?.maps);
-    gameStore.mapIndex = latest.mapIndex as number;
-    gameStore.map = mapData;
-  }
-  router.push("/game");
+  const latest = parseRunHistoryEntry(persistStore.getLatestRun);
+  if (latest && canReplayRun(latest)) await replayRun(latest, router);
+  else navigate("/map-select");
 }
 
-function formatBreakdown(section: string) {
-  const gemBreakdown = sectionBreakdown.value;
-  const sectionData = gemBreakdown[section];
-  if (!sectionData) return null;
+function formatBreakdown(section: BreakdownEntry): string[] {
   const lines: string[] = [];
-  if (sectionData.base) lines.push(`Base: ${sectionData.base}`);
-  if (sectionData.afterDiff && sectionData.afterDiff !== sectionData.base)
-    lines.push(`After difficulty: ${sectionData.afterDiff}`);
-  if (sectionData.afterRegion && sectionData.afterRegion !== sectionData.afterDiff)
-    lines.push(`After region: ${sectionData.afterRegion}`);
-  if (sectionData.afterFirstTime && sectionData.afterFirstTime !== sectionData.afterRegion)
-    lines.push(`After first-time: ${sectionData.afterFirstTime}`);
+  if (section.base) lines.push(`Base: ${section.base}`);
+  if (section.afterDiff && section.afterDiff !== section.base) lines.push(`After difficulty: ${section.afterDiff}`);
+  if (section.afterRegion && section.afterRegion !== section.afterDiff)
+    lines.push(`After region: ${section.afterRegion}`);
+  if (section.afterFirstTime && section.afterFirstTime !== section.afterRegion)
+    lines.push(`After first-time: ${section.afterFirstTime}`);
   return lines;
 }
 </script>
@@ -135,22 +96,22 @@ function formatBreakdown(section: string) {
         <div class="stat-item"><span class="stat-label">Based Bosses</span><span class="stat-value stat-based">{{ basedBosses }}</span></div>
       </div>
 
-      <div v-if="sectionBreakdown.bossKills?.base" class="breakdown-section">
+      <div v-if="sectionBreakdown?.bossKills.base" class="breakdown-section">
         <h3>Boss Kills</h3>
-        <div v-for="(line, i) in formatBreakdown('bossKills')" :key="i" class="breakdown-line">{{ line }}</div>
+        <div v-for="(line, i) in formatBreakdown(sectionBreakdown.bossKills)" :key="i" class="breakdown-line">{{ line }}</div>
       </div>
 
-      <div v-if="sectionBreakdown.milestones?.base" class="breakdown-section">
+      <div v-if="sectionBreakdown?.milestones.base" class="breakdown-section">
         <h3>Milestones</h3>
-        <div v-for="(line, i) in formatBreakdown('milestones')" :key="i" class="breakdown-line">{{ line }}</div>
+        <div v-for="(line, i) in formatBreakdown(sectionBreakdown.milestones)" :key="i" class="breakdown-line">{{ line }}</div>
       </div>
 
-      <div v-if="sectionBreakdown.waveCompletion?.base" class="breakdown-section">
+      <div v-if="sectionBreakdown?.waveCompletion.base" class="breakdown-section">
         <h3>Wave Completion</h3>
-        <div v-for="(line, i) in formatBreakdown('waveCompletion')" :key="i" class="breakdown-line">{{ line }}</div>
+        <div v-for="(line, i) in formatBreakdown(sectionBreakdown.waveCompletion)" :key="i" class="breakdown-line">{{ line }}</div>
       </div>
 
-      <div v-if="sectionBreakdown.firstClearBonus" class="breakdown-section first-clear">
+      <div v-if="sectionBreakdown?.firstClearBonus" class="breakdown-section first-clear">
         <h3>First Full Clear Bonus</h3>
         <div class="breakdown-line">+{{ sectionBreakdown.firstClearBonus }} 💎</div>
       </div>

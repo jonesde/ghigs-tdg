@@ -45,12 +45,16 @@ const SPECIAL_BORDER: BorderSet = {
   vertical: "█",
 };
 
+// Only what the builder reads: Pinia's state type drops Grid's private fields, so the
+// store's grid does not satisfy the class type.
+type TextGridSource = Pick<Grid, "width" | "height" | "isBase" | "isSpawn" | "isTerrain" | "getHeight">;
+
 export class TextGridBuilder {
   private readonly gridWidth: number;
   private readonly gridHeight: number;
   private readonly charRows: string[][];
 
-  constructor(grid: Grid) {
+  constructor(grid: TextGridSource) {
     this.gridWidth = grid.width;
     this.gridHeight = grid.height;
     this.charRows = [];

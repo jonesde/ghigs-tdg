@@ -39,8 +39,8 @@ import type {
   MapBuildingSnapshot,
   MapCacheSnapshot,
   SupplyDropSnapshot,
+  TowerSnapshot,
 } from "@/sim/SimulationSnapshot.js";
-import type { Tower } from "@/sim/towers/Tower.js";
 
 export type BasePanelState = Omit<BaseDefenseSnapshot, "sentries">;
 
@@ -189,7 +189,8 @@ interface MilestoneRewardsClaimed {
 export interface GameStoreLike {
   state: GameStateValue;
   timeScale: number;
-  selectedTower: Tower | null;
+  // The worker's projection of the selected tower: plain data, no Tower methods.
+  selectedTower: TowerSnapshot | null;
   selectedTowerId: string | null;
   selectedTowerType: TowerId | null;
   baseDefense: BasePanelState | null;
@@ -203,7 +204,7 @@ export interface GameStoreLike {
   panCameraByFraction(xFraction: number, yFraction: number): void;
   revealCameraPoint(worldX: number, worldY: number): void;
   selectBuildType(type: TowerId | null): void;
-  selectTower(tower: Tower | null): void;
+  selectTower(tower: TowerSnapshot | null): void;
   setHoverTile(tile: HoverTile | null): void;
   progressivePlacementHold?: boolean;
   progressiveOffer?: number[];
@@ -238,7 +239,7 @@ interface GameStateShape {
   waveCountdown: { remaining: number; nextWave: number } | null;
   timeScale: number;
   commanderHold: boolean;
-  selectedTower: Tower | null;
+  selectedTower: TowerSnapshot | null;
   selectedTowerId: string | null;
   selectedTowerType: TowerId | null;
   baseDefense: BasePanelState | null;
@@ -381,7 +382,7 @@ export const useGameStore = defineStore("game", {
       this.currentWave = wave;
     },
 
-    selectTower(tower: Tower | null) {
+    selectTower(tower: TowerSnapshot | null) {
       this.selectedTower = tower;
     },
 

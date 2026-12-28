@@ -25,9 +25,9 @@ import {
   progressiveConfigForIndex,
   sitesAtRotation,
 } from "@/sim/grid/ProgressiveMap.js";
+import type { TowerSnapshot } from "@/sim/SimulationSnapshot.js";
 import { buildSnapshot } from "@/sim/SnapshotSerializer.js";
 import { SnapshotStore } from "@/sim/SnapshotStore.js";
-import type { Tower } from "@/sim/towers/Tower.js";
 import { useGameStore } from "@/stores/game.js";
 import { usePersistStore } from "@/stores/persist.js";
 import { useUiStore } from "@/stores/ui.js";
@@ -236,7 +236,7 @@ describe("useInput", () => {
 
     it("deselects tower when a tower is selected", () => {
       gameStore.setState(GameState.PLAYING);
-      gameStore.selectedTower = { id: 1 } as unknown as Tower;
+      gameStore.selectedTower = { id: 1 } as unknown as TowerSnapshot;
       useInput(gameStore, dispatcher, uiStore);
       triggerInput("Escape");
       expect(lastSelectedTowerId()).toBeNull();
@@ -279,7 +279,7 @@ describe("useInput", () => {
   describe("u key (upgrade)", () => {
     it("dispatches upgradeSelected when tower is selected", () => {
       gameStore.setState(GameState.PLAYING);
-      gameStore.selectedTower = { id: 1 } as unknown as Tower;
+      gameStore.selectedTower = { id: 1 } as unknown as TowerSnapshot;
       useInput(gameStore, dispatcher, uiStore);
       triggerInput("u");
       expect(dispatched("action:upgradeSelected")).toBe(true);
@@ -302,7 +302,7 @@ describe("useInput", () => {
         type: "basic",
         level: 3,
         canUpgrade: { ok: true, cost: 100, nextLevel: 4 },
-      } as unknown as Tower;
+      } as unknown as TowerSnapshot;
       useInput(gameStore, dispatcher, uiStore);
       triggerInput("w");
       expect(dispatched("action:upgradeSelected")).toBe(true);
@@ -334,7 +334,7 @@ describe("useInput", () => {
         type: "basic",
         level: 4,
         canUpgrade: { ok: false, needVariant: true, reason: "Choose specialization" },
-      } as unknown as Tower;
+      } as unknown as TowerSnapshot;
       useInput(gameStore, dispatcher, uiStore);
       triggerInput("w");
       expect(dispatched("action:upgradeSelected")).toBe(true);
@@ -352,7 +352,7 @@ describe("useInput", () => {
         type: "basic",
         level: 4,
         canUpgrade: { ok: false, needVariant: true, reason: "Choose specialization" },
-      } as unknown as Tower;
+      } as unknown as TowerSnapshot;
       gameStore.selectedTower = tower;
       useInput(gameStore, dispatcher, uiStore);
       triggerInput("e");
@@ -369,7 +369,7 @@ describe("useInput", () => {
         type: "basic",
         level: 4,
         canUpgrade: { ok: false, needVariant: true, reason: "Choose specialization" },
-      } as unknown as Tower;
+      } as unknown as TowerSnapshot;
       gameStore.selectedTower = tower;
       useInput(gameStore, dispatcher, uiStore);
       triggerInput("e");
@@ -384,7 +384,7 @@ describe("useInput", () => {
         type: "basic",
         level: 3,
         canUpgrade: { ok: true, cost: 100, nextLevel: 4 },
-      } as unknown as Tower;
+      } as unknown as TowerSnapshot;
       gameStore.selectedTower = tower;
       useInput(gameStore, dispatcher, uiStore);
       triggerInput("e");
@@ -410,7 +410,7 @@ describe("useInput", () => {
         type: "basic",
         level: 4,
         canUpgrade: { ok: false, needVariant: true, reason: "Choose specialization" },
-      } as unknown as Tower;
+      } as unknown as TowerSnapshot;
       gameStore.selectedTower = tower;
       useInput(gameStore, dispatcher, uiStore);
       triggerInput("c");
@@ -427,7 +427,7 @@ describe("useInput", () => {
         type: "basic",
         level: 4,
         canUpgrade: { ok: false, needVariant: true, reason: "Choose specialization" },
-      } as unknown as Tower;
+      } as unknown as TowerSnapshot;
       gameStore.selectedTower = tower;
       useInput(gameStore, dispatcher, uiStore);
       triggerInput("c");
@@ -442,7 +442,7 @@ describe("useInput", () => {
         type: "basic",
         level: 3,
         canUpgrade: { ok: true, cost: 100, nextLevel: 4 },
-      } as unknown as Tower;
+      } as unknown as TowerSnapshot;
       gameStore.selectedTower = tower;
       useInput(gameStore, dispatcher, uiStore);
       triggerInput("c");
@@ -497,7 +497,7 @@ describe("useInput", () => {
       ]);
       const below = towers.find((t) => t.tileX === 3 && t.tileY === 4)!;
       const above = towers.find((t) => t.tileX === 3 && t.tileY === 2)!;
-      gameStore.selectedTower = below as unknown as Tower;
+      gameStore.selectedTower = below as unknown as TowerSnapshot;
       useInput(gameStore, dispatcher, uiStore);
       triggerInput("ArrowUp");
       expect(lastSelectedTowerId()).toBe(above.id);
@@ -520,7 +520,7 @@ describe("useInput", () => {
   describe("s key (downgrade/sell)", () => {
     it("dispatches downgradeSelected when tower level > 1", () => {
       gameStore.setState(GameState.PLAYING);
-      gameStore.selectedTower = { id: 1, level: 3 } as unknown as Tower;
+      gameStore.selectedTower = { id: 1, level: 3 } as unknown as TowerSnapshot;
       useInput(gameStore, dispatcher, uiStore);
       triggerInput("s");
       expect(dispatched("action:downgradeSelected")).toBe(true);
@@ -529,7 +529,7 @@ describe("useInput", () => {
 
     it("dispatches sellSelected when tower level === 1", () => {
       gameStore.setState(GameState.PLAYING);
-      gameStore.selectedTower = { id: 1, level: 1 } as unknown as Tower;
+      gameStore.selectedTower = { id: 1, level: 1 } as unknown as TowerSnapshot;
       useInput(gameStore, dispatcher, uiStore);
       triggerInput("s");
       expect(dispatched("action:sellSelected")).toBe(true);
@@ -595,7 +595,7 @@ describe("useInput", () => {
       ]);
       const above = towers.find((t) => t.tileX === 3 && t.tileY === 2)!;
       const below = towers.find((t) => t.tileX === 3 && t.tileY === 4)!;
-      gameStore.selectedTower = above as unknown as Tower;
+      gameStore.selectedTower = above as unknown as TowerSnapshot;
       useInput(gameStore, dispatcher, uiStore);
       triggerInput("ArrowDown");
       expect(lastSelectedTowerId()).toBe(below.id);
@@ -669,7 +669,7 @@ describe("useInput", () => {
       ]);
       const left = towers.find((t) => t.tileX === 2 && t.tileY === 3)!;
       const right = towers.find((t) => t.tileX === 4 && t.tileY === 3)!;
-      gameStore.selectedTower = left as unknown as Tower;
+      gameStore.selectedTower = left as unknown as TowerSnapshot;
       useInput(gameStore, dispatcher, uiStore);
       triggerInput("ArrowRight");
       expect(lastSelectedTowerId()).toBe(right.id);
@@ -697,7 +697,7 @@ describe("useInput", () => {
       ]);
       const center = towers.find((t) => t.tileX === 3 && t.tileY === 3)!;
       const sameRow = towers.find((t) => t.tileX === 5 && t.tileY === 3)!;
-      gameStore.selectedTower = center as unknown as Tower;
+      gameStore.selectedTower = center as unknown as TowerSnapshot;
       useInput(gameStore, dispatcher, uiStore);
       triggerInput("ArrowRight");
       expect(lastSelectedTowerId()).toBe(sameRow.id);
@@ -743,7 +743,7 @@ describe("useInput", () => {
       ]);
       const left = towers.find((t) => t.tileX === 2 && t.tileY === 3)!;
       const right = towers.find((t) => t.tileX === 4 && t.tileY === 3)!;
-      gameStore.selectedTower = right as unknown as Tower;
+      gameStore.selectedTower = right as unknown as TowerSnapshot;
       useInput(gameStore, dispatcher, uiStore);
       triggerInput("ArrowLeft");
       expect(lastSelectedTowerId()).toBe(left.id);
@@ -772,7 +772,7 @@ describe("useInput", () => {
       ]);
       gameStore.initMap(0, { regionId: 0, tiles: [] } as unknown as GeneratedMap, engine.grid as unknown as Grid);
       const rightmost = towers.find((t) => t.tileX === 9 && t.tileY === 5)!;
-      gameStore.selectedTower = rightmost as unknown as Tower;
+      gameStore.selectedTower = rightmost as unknown as TowerSnapshot;
       useInput(gameStore, dispatcher, uiStore);
       triggerInput("ArrowRight");
       expect(lastSelectedTowerId()).toBe("base");
@@ -814,7 +814,7 @@ describe("useInput", () => {
       gameStore.initMap(0, { regionId: 0, tiles: [] } as unknown as GeneratedMap, engine.grid as unknown as Grid);
       const leftmost = towers.find((t) => t.tileX === 2 && t.tileY === 3)!;
       const rightmost = towers.find((t) => t.tileX === 9 && t.tileY === 3)!;
-      gameStore.selectedTower = leftmost as unknown as Tower;
+      gameStore.selectedTower = leftmost as unknown as TowerSnapshot;
       useInput(gameStore, dispatcher, uiStore);
       triggerInput("ArrowLeft");
       expect(lastSelectedTowerId()).toBe(rightmost.id);
@@ -829,7 +829,7 @@ describe("useInput", () => {
       gameStore.initMap(0, { regionId: 0, tiles: [] } as unknown as GeneratedMap, engine.grid as unknown as Grid);
       const topmost = towers.find((t) => t.tileX === 8 && t.tileY === 1)!;
       const bottommost = towers.find((t) => t.tileX === 8 && t.tileY === 5)!;
-      gameStore.selectedTower = topmost as unknown as Tower;
+      gameStore.selectedTower = topmost as unknown as TowerSnapshot;
       useInput(gameStore, dispatcher, uiStore);
       triggerInput("ArrowUp");
       expect(lastSelectedTowerId()).toBe(bottommost.id);
@@ -844,7 +844,7 @@ describe("useInput", () => {
       gameStore.initMap(0, { regionId: 0, tiles: [] } as unknown as GeneratedMap, engine.grid as unknown as Grid);
       const topmost = towers.find((t) => t.tileX === 8 && t.tileY === 1)!;
       const bottommost = towers.find((t) => t.tileX === 8 && t.tileY === 5)!;
-      gameStore.selectedTower = bottommost as unknown as Tower;
+      gameStore.selectedTower = bottommost as unknown as TowerSnapshot;
       useInput(gameStore, dispatcher, uiStore);
       triggerInput("ArrowDown");
       expect(lastSelectedTowerId()).toBe(topmost.id);
@@ -859,7 +859,7 @@ describe("useInput", () => {
       gameStore.initMap(0, { regionId: 0, tiles: [] } as unknown as GeneratedMap, engine.grid as unknown as Grid);
       const origin = towers.find((t) => t.tileX === 5 && t.tileY === 5)!;
       const offAxis = towers.find((t) => t.tileX === 6 && t.tileY === 3)!;
-      gameStore.selectedTower = origin as unknown as Tower;
+      gameStore.selectedTower = origin as unknown as TowerSnapshot;
       useInput(gameStore, dispatcher, uiStore);
       triggerInput("ArrowDown");
       expect(lastSelectedTowerId()).toBe(offAxis.id);
@@ -874,7 +874,7 @@ describe("useInput", () => {
       gameStore.initMap(0, { regionId: 0, tiles: [] } as unknown as GeneratedMap, engine.grid as unknown as Grid);
       const origin = towers.find((t) => t.tileX === 8 && t.tileY === 1)!;
       const offAxis = towers.find((t) => t.tileX === 8 && t.tileY === 5)!;
-      gameStore.selectedTower = origin as unknown as Tower;
+      gameStore.selectedTower = origin as unknown as TowerSnapshot;
       useInput(gameStore, dispatcher, uiStore);
       triggerInput("ArrowLeft");
       expect(lastSelectedTowerId()).toBe(offAxis.id);
@@ -926,7 +926,7 @@ describe("useInput", () => {
 
     it("key 1 snaps hover to the selected tower and leaves that tower selected", () => {
       gameStore.setState(GameState.PLAYING);
-      gameStore.selectedTower = { id: "tower-1", tileX: 4, tileY: 7 } as unknown as Tower;
+      gameStore.selectedTower = { id: "tower-1", tileX: 4, tileY: 7 } as unknown as TowerSnapshot;
       gameStore.setHoverTile({ tileX: 1, tileY: 1 });
       useInput(gameStore, dispatcher, uiStore);
       triggerInput("1");
@@ -938,7 +938,7 @@ describe("useInput", () => {
 
     it("key 2 while already building does not move the hover tile", () => {
       gameStore.setState(GameState.PLAYING);
-      gameStore.selectedTower = { id: "tower-1", tileX: 4, tileY: 7 } as unknown as Tower;
+      gameStore.selectedTower = { id: "tower-1", tileX: 4, tileY: 7 } as unknown as TowerSnapshot;
       gameStore.selectedTowerType = TowerIds.BASIC;
       gameStore.setHoverTile({ tileX: 1, tileY: 1 });
       useInput(gameStore, dispatcher, uiStore);
@@ -1088,7 +1088,7 @@ describe("useInput", () => {
   describe("w key (upgrade)", () => {
     it("dispatches upgradeSelected when tower is selected", () => {
       gameStore.setState(GameState.PLAYING);
-      gameStore.selectedTower = { id: 1 } as unknown as Tower;
+      gameStore.selectedTower = { id: 1 } as unknown as TowerSnapshot;
       useInput(gameStore, dispatcher, uiStore);
       triggerInput("w");
       expect(dispatched("action:upgradeSelected")).toBe(true);
@@ -1115,7 +1115,7 @@ describe("useInput", () => {
   describe("f key (cycle targeting)", () => {
     it("cycles targeting mode on selected tower", () => {
       gameStore.setState(GameState.PLAYING);
-      const tower = { id: 1, targeting: "first" } as unknown as Tower;
+      const tower = { id: 1, targeting: "first" } as unknown as TowerSnapshot;
       gameStore.selectedTower = tower;
       useInput(gameStore, dispatcher, uiStore);
       triggerInput("f");
@@ -1124,7 +1124,7 @@ describe("useInput", () => {
 
     it("cycles through all targeting modes", () => {
       gameStore.setState(GameState.PLAYING);
-      const tower = { id: 1, targeting: "last" } as unknown as Tower;
+      const tower = { id: 1, targeting: "last" } as unknown as TowerSnapshot;
       gameStore.selectedTower = tower;
       useInput(gameStore, dispatcher, uiStore);
       triggerInput("f");
@@ -1133,7 +1133,7 @@ describe("useInput", () => {
 
     it("wraps from furthest back to first", () => {
       gameStore.setState(GameState.PLAYING);
-      const tower = { id: 1, targeting: "furthest" } as unknown as Tower;
+      const tower = { id: 1, targeting: "furthest" } as unknown as TowerSnapshot;
       gameStore.selectedTower = tower;
       useInput(gameStore, dispatcher, uiStore);
       triggerInput("f");
@@ -1142,7 +1142,7 @@ describe("useInput", () => {
 
     it("defaults to first when targeting is undefined", () => {
       gameStore.setState(GameState.PLAYING);
-      const tower = { id: 1 } as unknown as Tower;
+      const tower = { id: 1 } as unknown as TowerSnapshot;
       gameStore.selectedTower = tower;
       useInput(gameStore, dispatcher, uiStore);
       triggerInput("f");
@@ -1222,7 +1222,7 @@ describe("useInput", () => {
       armHold();
       const handler = captureHandler();
       gameStore.selectedTowerType = TowerIds.BASIC;
-      gameStore.selectedTower = { id: "tower-1" } as Tower;
+      gameStore.selectedTower = { id: "tower-1" } as TowerSnapshot;
       handler(makeEvent("1"));
       expect(dispatched("action:cancelBuildMode")).toBe(true);
       expect(lastSelectedTowerId()).toBeNull();
@@ -1230,7 +1230,7 @@ describe("useInput", () => {
 
       dispatcher.commands.length = 0;
       gameStore.selectedTowerType = TowerIds.BASIC;
-      gameStore.selectedTower = { id: "tower-1" } as Tower;
+      gameStore.selectedTower = { id: "tower-1" } as TowerSnapshot;
       handler(makeEvent("r"));
       expect(dispatched("action:cancelBuildMode")).toBe(true);
       expect(lastSelectedTowerId()).toBeNull();
@@ -1477,7 +1477,7 @@ describe("useInput", () => {
           { tileX: 8, tileY: 1 },
           { tileX: 8, tileY: 5 },
         ]);
-        gameStore.selectedTower = towers[0] as unknown as Tower;
+        gameStore.selectedTower = towers[0] as unknown as TowerSnapshot;
         useInput(gameStore, dispatcher, uiStore);
         triggerInput("ArrowRight", { ctrlKey: true });
         expect(dispatched("action:selectTower")).toBe(false);
@@ -1619,7 +1619,7 @@ describe("useInput", () => {
       ]);
       const left = towers.find((tower) => tower.tileX === 2 && tower.tileY === 3)!;
       gameStore.grid = engine.grid;
-      gameStore.selectedTower = left as unknown as Tower;
+      gameStore.selectedTower = left as unknown as TowerSnapshot;
       const viewHeight = 180;
       gameStore.setViewport(600, 600);
       gameStore.camera = { centerX: 126, centerY: 126, viewHeight, followsMap: false };
@@ -1638,7 +1638,7 @@ describe("useInput", () => {
       ]);
       const left = towers.find((tower) => tower.tileX === 2 && tower.tileY === 3)!;
       gameStore.grid = engine.grid;
-      gameStore.selectedTower = left as unknown as Tower;
+      gameStore.selectedTower = left as unknown as TowerSnapshot;
       const viewHeight = 180;
       const viewWidth = viewHeight;
       const margin = viewWidth * EDGE_BUFFER_FRACTION;
@@ -1758,7 +1758,7 @@ describe("useInput", () => {
       level: 1,
       targeting: "first",
       canUpgrade: { needVariant: true },
-    } as unknown as Tower;
+    } as unknown as TowerSnapshot;
     gameStore.selectedTowerId = "tower-1";
     gameStore.earlyCallGold = 5;
     gameStore.lastStandCooldown = 0;

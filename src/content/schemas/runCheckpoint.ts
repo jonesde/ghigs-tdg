@@ -65,13 +65,15 @@ const SitesSchema = z.object({
 
 const BreakdownEntrySchema = z.object({ base: amount, afterDiff: amount, afterRegion: amount, afterFirstTime: amount });
 
+export const ProgressiveConfigSchema = z.object({
+  regionId: z.number().int().min(0).max(2),
+  level: mapLevel,
+  entryCount: z.number().int().min(1).max(4),
+  seed,
+});
+
 const ProgressiveCheckpointSchema = z.object({
-  config: z.object({
-    regionId: z.number().int().min(0).max(2),
-    level: mapLevel,
-    entryCount: z.number().int().min(1).max(4),
-    seed,
-  }),
+  config: ProgressiveConfigSchema,
   stamps: z.array(
     z.object({ templateIndex: count, rotation: z.number().int(), blockX: tile, blockY: tile, fill: z.boolean() }),
   ),
@@ -79,7 +81,7 @@ const ProgressiveCheckpointSchema = z.object({
 });
 
 // The bounds are the ones the Generate Map dialog enforces.
-const RandomMapParamsSchema = z.looseObject({
+export const RandomMapParamsSchema = z.looseObject({
   width: z.number().int().min(15).max(50),
   height: z.number().int().min(15).max(50),
   level: mapLevel,

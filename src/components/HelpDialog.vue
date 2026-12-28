@@ -60,10 +60,11 @@ const rowStep = 32;
 const buildRow = (
   rowIndex: number,
   keys: Array<{ label: string; width: number; highlighted?: boolean }>,
-  arrowOffset = false,
+  startX = 0,
+  offsetY = 0,
 ) => {
-  const baseY = keyboardY + rowIndex * rowStep + (arrowOffset ? 8 : 0);
-  let currentX = 0;
+  const baseY = keyboardY + rowIndex * rowStep + offsetY;
+  let currentX = startX;
   return keys.map((key) => {
     const keyData = {
       label: key.label,
@@ -123,8 +124,8 @@ const row3 = buildRow(3, [
   { label: "Shift", width: 58 },
 ]);
 
-const row3Arrows = buildRow(3, [{ label: "↑", width: keySize, highlighted: true }], true);
-row3Arrows[0].x = 450;
+const arrowOffsetY = 8;
+const row3Arrows = buildRow(3, [{ label: "↑", width: keySize, highlighted: true }], 450, arrowOffsetY);
 
 const row4 = buildRow(4, [
   { label: "Ctrl", width: 42, highlighted: true },
@@ -143,11 +144,9 @@ const row4Arrows = buildRow(
     { label: "↓", width: keySize, highlighted: true },
     { label: "→", width: keySize, highlighted: true },
   ],
-  true,
+  420,
+  arrowOffsetY,
 );
-row4Arrows[0].x = 420;
-row4Arrows[1].x = 450;
-row4Arrows[2].x = 480;
 
 const keyboardKeys = [...row0, ...row1, ...row2, ...row3, ...row3Arrows, ...row4, ...row4Arrows];
 </script>

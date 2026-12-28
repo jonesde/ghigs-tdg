@@ -3,7 +3,6 @@ import { computed, ref } from "vue";
 import { usePanelDrag } from "@/composables/usePanelDrag.js";
 import { getGameContent } from "@/content/gameContent.js";
 import { dispatchCommand } from "@/sim/commandBus.js";
-import type { TowerSnapshot } from "@/sim/SimulationSnapshot.js";
 import { targetsLabel, towerGroundOnly } from "@/sim/towers/towerTargeting.js";
 import { useGameStore } from "@/stores/game.js";
 import { useMapThemeStore } from "@/stores/mapTheme.js";
@@ -13,10 +12,8 @@ const gameStore = useGameStore();
 const persistStore = usePersistStore();
 const themeStore = useMapThemeStore();
 
-// selectedTower is the worker-projected TowerSnapshot (cast to Tower by
-// SnapshotStore). We read it through the snapshot shape here so the UI only
-// reads plain data fields — never calls tower methods.
-const tower = computed(() => gameStore.selectedTower as unknown as TowerSnapshot | null);
+const tower = computed(() => gameStore.selectedTower);
+const stats = computed(() => tower.value?.stats ?? null);
 const upgradeCheck = computed(() => tower.value?.canUpgrade ?? null);
 const sellCredit = computed(() => tower.value?.sellCredit ?? 0);
 
@@ -125,15 +122,9 @@ const variantInfo = computed(() => {
   return null;
 });
 
-const variantAUnlocked = computed(() => {
-  const unlocked = persistStore.unlocked[tower.value?.type];
-  return unlocked?.variantA?.[0] || false;
-});
-
-const variantBUnlocked = computed(() => {
-  const unlocked = persistStore.unlocked[tower.value?.type];
-  return unlocked?.variantB?.[0] || false;
-});
+const unlocks = computed(() => (tower.value ? persistStore.unlocked[tower.value.type] : undefined));
+const variantAUnlocked = computed(() => unlocks.value?.variantA[0] ?? false);
+const variantBUnlocked = computed(() => unlocks.value?.variantB[0] ?? false);
 
 const lv5Cost = computed(() => tower.value?.upgradeCostAt5 ?? 0);
 
@@ -186,16 +177,18 @@ function handleFixedAim(dir: string | null) {
     <div v-if="tower.isGhost" class="stat-row ghost-row"><span class="ghost-label">Ghost</span></div>
     <div v-else class="stat-row"><span>Health</span><span>{{ Math.ceil(tower.health) }} / {{ Math.round(tower.maxHealth) }}</span></div>
     <div v-if="tower.bonusLine" class="stat-row"><span>Bonuses</span><span>{{ tower.bonusLine }}</span></div>
-    <div class="stat-row"><span>Damage</span><span>{{ Math.round(tower.stats.damage) }}</span></div>
-    <div class="stat-row"><span>Range</span><span>{{ tower.stats.range.toFixed(1) }}</span></div>
-    <div class="stat-row"><span>Targets</span><span>{{ targetLabel }}</span></div>
-    <div class="stat-row"><span>Fire Rate</span><span>{{ tower.stats.fireRate < 1 ? (1 / tower.stats.fireRate).toFixed(2) + ' s/shot' : tower.stats.fireRate.toFixed(2) + '/s' }}</span></div>
-    <div v-if="tower.stats.splash" class="stat-row"><span>Splash</span><span>{{ tower.stats.splash.toFixed(1) }}</span></div>
-    <div v-if="tower.stats.chain" class="stat-row"><span>Chain</span><span>{{ tower.stats.chain }}</span></div>
-    <div v-if="tower.stats.armorPierce" class="stat-row"><span>Armor Pierce</span><span>{{ Math.round(tower.stats.armorPierce * 100) }}%</span></div>
-    <div v-if="(tower.stats.shieldBreaker ?? 1) > 1" class="stat-row"><span>Vs Shields</span><span>×{{ tower.stats.shieldBreaker }}</span></div>
-    <div v-if="tower.stats.shieldPiercing" class="stat-row"><span>Shields</span><span>Ignored</span></div>
-    <div v-if="tower.stats.executeThreshold" class="stat-row"><span>Executes</span><span>&lt; {{ Math.round(tower.stats.executeThreshold * 100) }}% hp</span></div>
+    <template v-if="stats">
+      <div class="stat-row"><span>Damage</span><span>{{ Math.round(stats.damage) }}</span></div>
+      <div class="stat-row"><span>Range</span><span>{{ stats.range.toFixed(1) }}</span></div>
+      <div class="stat-row"><span>Targets</span><span>{{ targetLabel }}</span></div>
+      <div class="stat-row"><span>Fire Rate</span><span>{{ stats.fireRate < 1 ? (1 / stats.fireRate).toFixed(2) + ' s/shot' : stats.fireRate.toFixed(2) + '/s' }}</span></div>
+      <div v-if="stats.splash" class="stat-row"><span>Splash</span><span>{{ stats.splash.toFixed(1) }}</span></div>
+      <div v-if="stats.chain" class="stat-row"><span>Chain</span><span>{{ stats.chain }}</span></div>
+      <div v-if="stats.armorPierce" class="stat-row"><span>Armor Pierce</span><span>{{ Math.round(stats.armorPierce * 100) }}%</span></div>
+      <div v-if="(stats.shieldBreaker ?? 1) > 1" class="stat-row"><span>Vs Shields</span><span>×{{ stats.shieldBreaker }}</span></div>
+      <div v-if="stats.shieldPiercing" class="stat-row"><span>Shields</span><span>Ignored</span></div>
+      <div v-if="stats.executeThreshold" class="stat-row"><span>Executes</span><span>&lt; {{ Math.round(stats.executeThreshold * 100) }}% hp</span></div>
+    </template>
     <div class="stat-row"><span>Total Damage</span><span>{{ damageStats?.total?.toLocaleString() ?? 0 }}</span></div>
     <div class="stat-row"><span>Wave Damage</span><span>{{ damageStats?.wave?.toLocaleString() ?? 0 }}</span></div>
     <div class="stat-row"><span>Previous Wave</span><span>{{ damageStats?.previousWave?.toLocaleString() ?? 0 }}</span></div>

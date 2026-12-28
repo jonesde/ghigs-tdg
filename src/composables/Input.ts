@@ -515,8 +515,7 @@ function handleSpecializeKey(
 ): void {
   const tower = gameStore.selectedTower;
   if (!tower) return;
-  const check = (tower as unknown as { canUpgrade?: { needVariant?: boolean } }).canUpgrade;
-  if (!check?.needVariant) return;
+  if (!tower.canUpgrade?.needVariant) return;
   const unlocked = usePersistStore().unlocked[tower.type];
   if (!unlocked) return;
   const unlockedVariant = variant === "A" ? !!unlocked.variantA[0] : !!unlocked.variantB[0];
