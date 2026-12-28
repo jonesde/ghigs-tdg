@@ -148,7 +148,7 @@ export interface MapThemeLoader {
 }
 
 // The menu card preview source: a theme's sidecar file carrying only its
-// menuBackground, so painting a card background does not pull the theme's ~480 KB
+// menuBackground, so painting a card background does not pull the theme's 700 to 900 KB
 // of sprites, tiles and maps. The theme JSON still carries its own
 // menuBackground; the sidecar is a duplicate the generators write together.
 export interface MenuBackgroundSource {

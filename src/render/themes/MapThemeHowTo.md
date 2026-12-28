@@ -71,7 +71,8 @@ from the side. The owner wants restraint: no red hit flash, small glows, no text
   `unlocked`, `broken`.
 - `defs` holds the gradients and shapes that all pictures of one unit share. `normalize.ts` puts a copy in front of each
   frame, so the file carries them once.
-- `animation: null` is allowed only for `sturdyWall`, which never aims. It then needs a mount.
+- `animation: null` is allowed only for `sturdyWall`, which never aims. Every tower needs a mount.
+- Every tower needs a `shot`, except `lightning`, which fires a bolt, and `sturdyWall`. The theme needs `effects`.
 - `name`, `icon`, `shape`, `id`, `label`, `maps`, `mapLayout` and the clip durations belong to the file. The toolkit never
   writes them. `RawMapThemeSchema` in `src/content/schemas/theme.ts` checks the whole file.
 

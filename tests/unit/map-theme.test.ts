@@ -1085,6 +1085,23 @@ describe("Theme art", () => {
     withShortColor.regions[0]!.ground.void = "#000";
     expect(RawMapThemeSchema.safeParse(withShortColor).success).toBe(false);
   });
+
+  it("rejects a theme without effect art, and a tower without a mount", () => {
+    const withoutEffects = structuredClone(defaultTheme) as { effects?: unknown };
+    delete withoutEffects.effects;
+    expect(RawMapThemeSchema.safeParse(withoutEffects).success).toBe(false);
+    const withoutMount = structuredClone(defaultTheme) as { towers: { basic: { mount?: string } } };
+    delete withoutMount.towers.basic.mount;
+    expect(RawMapThemeSchema.safeParse(withoutMount).success).toBe(false);
+  });
+
+  it("ships a shot for every tower that fires a projectile", () => {
+    for (const rawTheme of [defaultTheme, aftermathTheme, chrithmathTheme]) {
+      const { towers } = RawMapThemeSchema.parse(rawTheme);
+      const withoutShot = Object.keys(towers).filter((towerType) => !towers[towerType]!.shot);
+      expect(withoutShot.sort(), rawTheme.label).toEqual(["lightning", "sturdyWall"]);
+    }
+  });
 });
 
 describe("Entity symbol frames carry no injected ground shadow", () => {

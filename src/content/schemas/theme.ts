@@ -7,20 +7,17 @@ const AnimationSchema = z.object({ duration: z.number(), frames: z.array(Animati
 
 // `mount` is authored in 0 0 36 36, fills the tile, and never rotates. `animation` is the
 // rotating turret in -16 -16 32 32, facing +X: rest, discharge, settle. `shot` shares the
-// turret box. `defs` holds gradients every frame of the unit shares.
-const TowerVisualSchema = z
-  .object({
-    name: z.string(),
-    color: z.string(),
-    icon: z.string(),
-    defs: z.string().optional(),
-    mount: z.string().optional(),
-    animation: AnimationSchema.nullable(),
-    shot: z.string().optional(),
-  })
-  .refine((visual) => visual.animation !== null || visual.mount !== undefined, {
-    message: "A tower without a turret animation needs a mount",
-  });
+// turret box, and a tower that fires bolts or never aims has none. `defs` holds gradients every
+// frame of the unit shares.
+const TowerVisualSchema = z.object({
+  name: z.string(),
+  color: z.string(),
+  icon: z.string(),
+  defs: z.string().optional(),
+  mount: z.string(),
+  animation: AnimationSchema.nullable(),
+  shot: z.string().optional(),
+});
 
 const EnemyVisualSchema = z.object({
   name: z.string(),
@@ -153,7 +150,7 @@ export const RawMapThemeSchema = z.object({
   regions: z.array(RegionVisualSchema),
   spawns: SpawnPointVisualSchema.optional(),
   sites: SiteArtSchema.optional(),
-  effects: EffectArtSchema.optional(),
+  effects: EffectArtSchema,
   maps: ThemeMapsOverrideSchema.optional(),
 });
 

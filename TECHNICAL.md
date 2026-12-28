@@ -329,8 +329,8 @@ spacing ladder; progressive boards roll at most one building and one cache per s
 rises with blocks placed.
 
 Building kinds are listed in four places that must agree by hand: `buildingKinds` in `mapSites.ts`, `SiteArtSchema`
-in `content/schemas/theme.ts`, `SiteArtMeta` in `render/themes/index.ts`, and `BUILDING_KINDS` in each Python art
-generator (which refuse to write a theme whose building keys differ).
+in `content/schemas/theme.ts`, `SiteArtMeta` in `render/themes/index.ts`, and `BUILDINGS` in
+`render/themes/scripts/theme_art/worlds.py`.
 
 ### Bosses
 
@@ -466,8 +466,8 @@ and acks. A frame that throws is logged once and still acks, so the run goes on.
   aged after, because one 8× step is longer than a muzzle flash.
 - **Textures.** `themeTextures.ts` rasterizes theme SVG frames with mipmaps after resolving `currentColor` and CSS
   variables (an `<img>` sees neither): 256 px, mounts, turrets, the boss, and death frames 512 px on a dense display,
-  shots and chips 128 px. A type without art draws a tinted dot, a theme without effect art the old glow, particles, and
-  death ring.
+  shots and chips 128 px. A picture that fails to decode is left out: a type then draws a tinted dot, effects
+  the plain glow, particles, and death ring.
 - **Visual restraint** (the owner's direction): no red hit flash, bars only when damaged or shielded, small additive
   glows, a base-hit shake of at most 2.5 px on the WebGL layer only.
 - **Fallback.** If WebGL init or building the theme textures fails, or `?renderer=svg` was seen this session (`render/rendererChoice.ts`), the SVG
