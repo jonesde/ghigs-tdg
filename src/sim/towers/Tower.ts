@@ -409,10 +409,9 @@ export class Tower {
     this._gameSeconds = 0;
     this.variant = null;
     this.fixedAimDir = null;
-    this.addons = save?.unlocked[type]
-      ? save.unlocked[type].addons.map((unlocked, i) => (unlocked ? i : null)).filter((x) => x !== null)
-      : [];
     this.save = save;
+    this.addons = [];
+    this.readUnlockedAddons();
     this._statsCache = null;
     this._statsCacheKey = "";
     this.chargeShotCount = 0;
@@ -433,6 +432,13 @@ export class Tower {
     }
     this.maxHealth = this.computeMaxHealth();
     this.health = this.maxHealth;
+  }
+
+  // Add-ons apply to every tower of the type, so one bought mid-run reaches the towers
+  // already standing. The caller recomputes health and bonuses.
+  readUnlockedAddons(): void {
+    const unlocked = this.save?.unlocked[this.type]?.addons ?? [];
+    this.addons = unlocked.flatMap((isUnlocked, index) => (isUnlocked ? [index] : []));
   }
 
   get stats(): TowerStats {
@@ -461,8 +467,6 @@ export class Tower {
     const h = typeof heightTier === "number" ? heightTier : -1;
     const r = typeof rangeTier === "number" ? rangeTier : -1;
     const m = typeof milestoneTier === "number" ? milestoneTier : -1;
-    // addons are fixed at construction today; joining them keeps the key correct
-    // if addon membership ever becomes runtime-mutable, at negligible cost.
     return `${h}|${r}|${m}|${milestoneLevels}|${this.level}|${this.variant ?? ""}|${this.addons.join(",")}|${this.runDamageMult}|${this.runFireRateMult}|${this.runHealthMult}|${this.runRangeMult}|${this.runSlowMult}|${this.siteDamageMult}|${this.siteFireRateMult}|${this.siteRangeMult}|${this.siteFlyingDamageMult}|${this.keystoneRamparts}`;
   }
 

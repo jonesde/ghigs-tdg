@@ -606,6 +606,26 @@ describe("GameEngine", () => {
       expect(engine.runState.gold).toBe(goldBefore - lv5Cost);
     });
 
+    it("syncPersist gives a tower add-on bought mid-run to the towers already standing", () => {
+      const { towers } = getGameContent();
+      const wall = engine.towerManager!.build("sturdyWall", 0, 0, engine.persistState, engine.grid!);
+      const sniper = engine.towerManager!.build("sniper", 1, 0, engine.persistState, engine.grid!);
+      const wallHealth = wall!.maxHealth;
+      const sniperRange = sniper!.stats.range;
+      wall!.health = wallHealth / 2;
+      const syncedUnlocked = structuredClone(engine.persistState.unlocked);
+      syncedUnlocked.sturdyWall.addons[0] = true;
+      syncedUnlocked.sniper.addons[2] = true;
+
+      engine.syncPersist(syncedUnlocked, engine.persistState.generalAddons);
+
+      expect(wall!.maxHealth).toBeCloseTo(wallHealth * towers.addonEffects.sturdyWall[0]!.healthMult!, 0);
+      expect(wall!.health).toBeCloseTo(wall!.maxHealth / 2);
+      expect(sniper!.stats.range).toBeCloseTo(sniperRange + towers.addonEffects.sniper[2]!.rangeAdd!);
+      const builtLater = engine.towerManager!.build("sniper", 2, 0, engine.persistState, engine.grid!);
+      expect(sniper!.addons).toEqual(builtLater!.addons);
+    });
+
     it("syncPersist applies a skill-tree gem delta onto the worker persist copy", () => {
       engine.persistState.gems = 206;
       engine.persistDirty = false;

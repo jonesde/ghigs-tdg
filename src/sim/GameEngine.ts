@@ -1368,6 +1368,8 @@ export class GameEngine {
     // Anti-Arms changes what every live enemy deals, so a mid-run purchase has to
     // re-price the current field rather than only the enemies spawned after it.
     this.enemyManager?.setWoundDamageReductionPct(this.woundDamageReductionPct());
+    for (const tower of this.towerManager?.towers ?? []) tower.readUnlockedAddons();
+    this.refreshAllTowerBonuses();
     // baseUnlocks is main-thread-owned. Copying it here raises the live gold cap
     // after a mid-run gem purchase; omitting it leaves the worker copy unchanged.
     if (baseUnlocks) this.persistState.baseUnlocks = baseUnlocks;

@@ -1217,15 +1217,8 @@ export class ProjectileManager {
     if (tower) {
       tower.totalDamageDealt += amount;
       tower.waveDamage += amount;
-      // Intentionally do NOT clearStatsCache here. Tower.stats is keyed by
-      // _computeCacheKey, which already encodes every runtime-mutable input:
-      // totalDamageDealt (milestone tier), level, and variant. The other inputs
-      // (general addons, terrain height, tower addons) are fixed for the run, so
-      // the cache recomputes exactly when damage crosses a milestone threshold.
-      // The previous per-hit clear forced a redundant _computeStats on the next
-      // stats read (which, post-Finding 1, happens every frame for the selected
-      // tower). doUpgrade/specialize still clear the cache where level/variant
-      // change.
+      // No clearStatsCache here: Tower._computeCacheKey encodes the milestone tier, so
+      // the stats recompute exactly when this damage crosses a threshold.
     }
   }
 
