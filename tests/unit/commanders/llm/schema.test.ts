@@ -82,6 +82,20 @@ describe("validateLlmResponse", () => {
     expect(validateLlmResponse(null, config).error).toBeDefined();
   });
 
+  it("accepts a chat with no commands", () => {
+    expect(validateLlmResponse({ chat: "hello" }, config)).toEqual({ commands: [], chat: "hello", error: undefined });
+    expect(validateLlmResponse({}, config).error).toBeDefined();
+  });
+
+  it("reports a malformed release and an unknown spawn-order targeting mode", () => {
+    expect(validateLlmResponse([{ type: "llm:releaseHeld", wave: "3" }], config).error).toContain("releaseHeld");
+    const order = { type: "llm:setSpawnOrder", hold: true, targetingMode: "sneaky" };
+    expect(validateLlmResponse([order], config)).toMatchObject({
+      commands: [],
+      error: expect.stringContaining("sneaky"),
+    });
+  });
+
   it("preserves hold + holdTile on routeGroup", () => {
     const result = validateLlmResponse(
       [{ type: "llm:routeGroup", enemyIds: [1], hold: true, holdTile: { x: 2, y: 3 }, waypoints: [] }],

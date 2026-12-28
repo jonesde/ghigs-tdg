@@ -71,7 +71,6 @@ function makeMemory(): CommanderMemory {
     conversation: [],
     tokenCount: 0,
     lastObservation: null,
-    commanderInstructions: "",
     pendingPlayerMessages: [],
     isCompressing: false,
     rejectionNote: null,
@@ -268,6 +267,28 @@ describe("Integration: LLM commander worker pause + relay", () => {
     const thirdUsers = thirdMessages.filter((message) => message.role === "user");
     expect(thirdUsers).toHaveLength(1);
     expect(thirdUsers[0]?.content).toContain('"kind":"snapshot"');
+  });
+
+  it("drops the instructions the commander started with once the player clears them", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(0);
+    const fetchFn = vi.fn(async () => responseWithContent("[]"));
+    gw.fetch = fetchFn as unknown as typeof fetch;
+    gw.self = mockSelf;
+    await import("@/commanders/CommanderWorker.js");
+    const config = { ...makeConfig(), commanderInstructions: "hold the north gate" };
+    await deliver({ type: "start", kind: "llm", config });
+    setup();
+    vi.advanceTimersByTime(1000);
+    await deliver({ type: "observation", slice: snapshotWithState(GameState.PLAYING) });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(messagesFromCall(fetchFn, 0)[0]?.content).toContain("hold the north gate");
+
+    vi.advanceTimersByTime(1000);
+    await deliver({ type: "updateInstructions", text: "" });
+    await deliver({ type: "observation", slice: snapshotWithState(GameState.PLAYING) });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(messagesFromCall(fetchFn, 1)[0]?.content).not.toContain("hold the north gate");
   });
 
   it("rebuilds a full snapshot after a progressive placement changes the layout generation", async () => {
@@ -650,6 +671,28 @@ describe("Unit: LLM brain round-trip + malformed", () => {
     const brain = createLlmBrain(makeConfig(), { fetchFn, onChat: chat });
     await brain.decide(makeObservation(), makeMemory());
     expect(chat).toHaveBeenCalledWith("greetings");
+  });
+
+  it("passes on a reply that only chats", async () => {
+    const chat = vi.fn();
+    const notify = vi.fn();
+    const fetchFn = vi.fn(async () => responseWithContent('{ "chat": "I see you" }')) as unknown as typeof fetch;
+    const brain = createLlmBrain(makeConfig(), { fetchFn, onChat: chat, onNotify: notify });
+    expect(await brain.decide(makeObservation(), makeMemory())).toEqual([]);
+    expect(chat).toHaveBeenCalledWith("I see you");
+    expect(notify).not.toHaveBeenCalled();
+  });
+
+  it("translates a standing-order clear, for one spawn or for all", async () => {
+    const clears = [
+      { type: "llm:setSpawnOrder", clear: true },
+      { type: "llm:setSpawnOrder", clear: true, spawnIndex: 1 },
+    ];
+    const fetchFn = vi.fn(async () => responseWithContent(JSON.stringify(clears))) as unknown as typeof fetch;
+    const brain = createLlmBrain(makeConfig(), { fetchFn });
+    expect(await brain.decide(makeObservation(), makeMemory())).toEqual(
+      clears.map((clear) => ({ commandId: 0, ...clear })),
+    );
   });
 
   it("resends the transcript, deltas changes and removals, and coalesces player text", async () => {

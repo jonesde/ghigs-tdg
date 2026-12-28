@@ -22,25 +22,42 @@ const BASE_BACKOFF_MS = 3000;
 const MAX_BACKOFF_MS = 30000;
 const REQUEST_TIMEOUT_MS = 30000;
 
-export function normalizeEndpointUrl(raw: string): string {
-  const trimmed = raw.trim();
-  const stripped = trimmed.replace(/\/+$/, "");
-  if (/\/chat\/completions$/i.test(stripped)) {
-    if (stripped.startsWith("http://") || stripped.startsWith("https://")) return stripped;
-    return `http://${stripped}`;
+const privateHostPatterns = [
+  /^(.+\.)?localhost$/,
+  /\.local$/,
+  /^[^.:]+$/,
+  /^(127|10)(\.\d+){3}$/,
+  /^(192\.168|169\.254|172\.(1[6-9]|2\d|3[01]))(\.\d+){2}$/,
+  /^\[::1\]$/,
+  /^\[f[cd]/,
+  /^\[fe[89ab]/,
+];
+
+// The request carries the API key, so an address typed without a scheme goes over https
+// unless it can only name a machine on this computer or network, which rarely has a certificate.
+function withDefaultScheme(address: string): string {
+  if (/^https?:\/\//i.test(address)) return address;
+  let hostName = "";
+  try {
+    hostName = new URL(`http://${address}`).hostname;
+  } catch {
+    return `https://${address}`;
   }
-  if (stripped.startsWith("http://") || stripped.startsWith("https://")) {
-    if (/\/v1$/i.test(stripped)) return stripped;
-    try {
-      const parsedUrl = new URL(stripped);
-      if (parsedUrl.pathname === "" || parsedUrl.pathname === "/") return `${stripped}/v1`;
-    } catch {
-      return stripped;
-    }
+  return `${privateHostPatterns.some((pattern) => pattern.test(hostName)) ? "http" : "https"}://${address}`;
+}
+
+export function normalizeEndpointUrl(raw: string): string {
+  const typed = raw.trim().replace(/\/+$/, "");
+  const stripped = withDefaultScheme(typed);
+  if (/\/(chat\/completions|v1)$/i.test(stripped)) return stripped;
+  if (stripped !== typed) return `${stripped}/v1`;
+  try {
+    const parsedUrl = new URL(stripped);
+    if (parsedUrl.pathname === "" || parsedUrl.pathname === "/") return `${stripped}/v1`;
+  } catch {
     return stripped;
   }
-  if (/\/v1$/i.test(stripped)) return `http://${stripped}`;
-  return `http://${stripped}/v1`;
+  return stripped;
 }
 
 export function buildChatCompletionsUrl(baseUrl: string): string {
@@ -134,24 +151,23 @@ export function createApiClient(fetchFn: typeof fetch = globalThis.fetch): ApiCl
         const controller = new AbortController();
         const timeoutMs = config.requestTimeoutMs ?? REQUEST_TIMEOUT_MS;
         const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
-        let response: Response;
+        let text: string;
         try {
-          response = await fetchFn(url, {
+          const response = await fetchFn(url, {
             method: "POST",
             headers,
             body: JSON.stringify(body),
             signal: controller.signal,
           });
+          if (!response.ok) {
+            escalateBackoff();
+            return { error: `status ${response.status}` };
+          }
+          // Still under the timeout: a server can send its headers and then stall.
+          text = await response.text();
         } finally {
           clearTimeout(timeoutId);
         }
-
-        if (!response.ok) {
-          escalateBackoff();
-          return { error: `status ${response.status}` };
-        }
-
-        const text = await response.text();
         if (!text) {
           escalateBackoff();
           return { empty: true };

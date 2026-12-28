@@ -32,10 +32,7 @@ function describeTowerTypes(): string {
 // Assembles the system prompt at runtime from real constants so the numbers the
 // model sees can never drift from the engine. The data-stream + command sections
 // describe the exact JSON the brain sends/accepts.
-export function buildSystemPrompt(config: LlmCommanderConfig, instructionsOverride?: string): string {
-  const commanderInstructions =
-    instructionsOverride && instructionsOverride.length > 0 ? instructionsOverride : config.commanderInstructions;
-
+export function buildSystemPrompt(config: LlmCommanderConfig): string {
   const prompt = `${config.systemPrompt}
 
 # World
@@ -77,10 +74,11 @@ Enemies spawn from a QUEUE. Between waves there is a ${getGameContent().economy.
 Each request resends the transcript. The first user message (and the first message after a context rebuild) is a FULL snapshot. Later user messages are DELTAS against that transcript. The map and the spawns list are only in a full snapshot. spawns is [{ spawnIndex, x, y }] using the same index as setSpawnOrder.
 
 - Enemy fields: id, type, x, y, level, hp, maxHp, wave, spawnIndex, routingMode (default | hold | route | siege), attackingBase, blockedByTowerTile, distanceToBase, flyingHeight, targetingMode (null when unset, otherwise one of the setTargeting modes). flyingHeight does not change, so it is not by itself a reason for a delta.
-- heights is stored tile height, included on the full snapshot and repeated on later deltas from the cached map. It is not resent by the simulation after the layout feed turns off.
+- heights is stored tile height. It is sent with the full snapshot and is in a delta only when the earlier message lacked it.
 - Tower fields: type, x, y, level, hp, maxHp, distanceToBase. distanceToBase is the nav distance of the nearest path, spawn, or base tile; a terrain tower is snapped to that tile. -1 means no walkable tile. Towers with hp <= 0 are omitted. A tower that drops to 0 hp is listed in removedTowers.
 - A delta contains newEnemies (full entry), changedEnemies (same fields; emitted when tile, hp, maxHp, routingMode, attackingBase, blockedByTowerTile, targetingMode, or distanceToBase changed), removedEnemyIds, newTowers, changedTowers (hp, maxHp, level, or distanceToBase), removedTowers ({x, y}), and the wave summary.
-- Wave summary fields: currentWave, pendingEnemyCount, remainingScheduledSpawns, active, baseHp, maxBaseHp, countdownSeconds (inter-wave seconds remaining, or null while a wave is spawning), spawnOrders.
+- Wave summary fields: currentWave, pendingEnemyCount, remainingScheduledSpawns, active, baseHp, maxBaseHp, countdownSeconds (inter-wave seconds remaining, or null while a wave is spawning), spawnOrders, commandReceipt.
+- commandReceipt describes the last tick in which the engine took commands, yours or the player's: commandId is the last one it applied, applied counts the listed enemies that were alive (1 for an order without enemyIds), skipped counts those that were not, and failedCommandId is the last command it refused, 0 when none was.
 - spawnOrders lists the latched standing orders. An entry with no spawnIndex is the default. hold true without holdTile means park on that unit's own spawn tile. An empty array means nothing is latched.
 - Your own prior replies stay in the transcript as assistant messages until a context rebuild replaces the transcript with a new full snapshot.
 
@@ -88,7 +86,7 @@ Each request resends the transcript. The first user message (and the first messa
 
 The command rules in this section override any shorter command list in the preface above.
 
-You may emit ONLY the following commands as a JSON array (or { "commands": [...], "chat": "..." }). Coordinates are TILE coordinates. Commands in one array apply in order. You MUST NOT emit llm:gridLayoutToggle or any other command type.
+You may emit ONLY the following commands as a JSON array (or { "commands": [...], "chat": "..." }, where either field may be left out). Coordinates are TILE coordinates. Commands in one array apply in order. You MUST NOT emit llm:gridLayoutToggle or any other command type.
 
 1. routeGroup — route a group of enemies:
    { "type": "llm:routeGroup", "enemyIds": [number], "hold": boolean, "holdTile": { "x": number, "y": number }, "waypoints": [ { "x": number, "y": number } ] }
@@ -105,11 +103,12 @@ You may emit ONLY the following commands as a JSON array (or { "commands": [...]
    - strongest: siege the live tower with the highest current health (ties use the nearest rule).
    - weakest: siege the live tower with the lowest current health (ties use the nearest rule).
    - strongestAhead: siege the highest-health live tower whose snapped distanceToBase is strictly smaller than the enemy's. For flyingHeight 0 the snap is the nearest path, spawn, or base tile. For flyingHeight above 0 both distances are tile steps on that enemy's height graph, and a tower on a tile the enemy cannot enter is not ahead. -1 means no walkable tile, and that tower is not ahead. If none qualify, behave as base.
-   - Any other mode string is stored and does not change engagement.
+   - Any other mode string is rejected.
 4. setSpawnOrder — standing order applied to each enemy as it emerges:
    { "type": "llm:setSpawnOrder", "spawnIndex": number, "clear": boolean, "hold": boolean, "holdTile": { "x": number, "y": number }, "waypoints": [ { "x": number, "y": number } ], "targetingMode": string, "towerTile": { "x": number, "y": number } }
    - Omit spawnIndex to set the default for every spawn that has no order of its own. A spawnIndex replaces the whole default for that spawn.
    - Exactly one movement: hold true (park; omit holdTile to use that unit's own spawn tile), or waypoints (route through them to the base; an empty waypoints array emerges on default pathing), or towerTile (siege that tower if it is live). targetingMode may accompany that one movement, or stand alone.
+   - targetingMode takes the same mode strings as setTargeting; any other is rejected.
    - hold false is not a hold. Two movements, or no movement and no targetingMode, are rejected. clear combined with any other order field is rejected.
    - targetingMode on a hold or a route is stored and does nothing until the enemy is released. A towerTile order clears targeting at spawn. A missing tower leaves that unit on default pathing; the order stays for the next unit.
    - The order does not move enemies already alive. Use routeGroup for those.
@@ -122,12 +121,12 @@ You may emit ONLY the following commands as a JSON array (or { "commands": [...]
 
 Return ONLY the JSON command block (optionally with a "chat" field for a short message to the player).`;
 
-  if (commanderInstructions && commanderInstructions.length > 0) {
+  if (config.commanderInstructions) {
     return `${prompt}
 
 # Commander Instructions
 
-${commanderInstructions}`;
+${config.commanderInstructions}`;
   }
   return prompt;
 }

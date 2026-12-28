@@ -52,6 +52,8 @@ describe("buildSystemPrompt", () => {
     expect(prompt).toContain("baseHp");
     expect(prompt).toContain("countdownSeconds");
     expect(prompt).toContain("snapped distanceToBase");
+    expect(prompt).toContain("commandReceipt");
+    expect(prompt).not.toContain("mode string is stored");
     expect(prompt).toContain("flyingHeight=2");
     expect(prompt).toContain("flyingHeight=3");
     expect(prompt).toContain("flyingHeight=5");

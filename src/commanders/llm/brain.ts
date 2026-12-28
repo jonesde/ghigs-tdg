@@ -80,6 +80,10 @@ function liveTowers(observation: CommanderObservation): ObservationTower[] {
   return observation.towers.filter((tower) => tower.hp > 0);
 }
 
+function sameHeights(current: number[][] | undefined, previous: number[][] | undefined): boolean {
+  return JSON.stringify(current) === JSON.stringify(previous);
+}
+
 function waveSummary(observation: CommanderObservation): unknown {
   const countdownRemaining = observation.wave.countdownRemaining;
   const countdownSeconds = countdownRemaining === null ? null : Math.round(countdownRemaining * 10) / 10;
@@ -145,6 +149,8 @@ function towerChanged(
   );
 }
 
+// The map only changes with the layout, which starts a new transcript, so a delta repeats
+// the heights only when the message before it did not have them yet.
 function buildDeltaMessage(observation: CommanderObservation, last: CommanderObservation): string {
   const lastEnemyById = new Map(last.enemies.map((enemy) => [enemy.id, enemy]));
   const currentEnemyIds = new Set(observation.enemies.map((enemy) => enemy.id));
@@ -181,7 +187,7 @@ function buildDeltaMessage(observation: CommanderObservation, last: CommanderObs
 
   return JSON.stringify({
     kind: "delta",
-    heights: observation.heights ?? null,
+    ...(sameHeights(observation.heights, last.heights) ? {} : { heights: observation.heights }),
     newEnemies,
     changedEnemies,
     removedEnemyIds,
@@ -345,6 +351,8 @@ function filterSemanticCommands(
         continue;
       }
       filteredCommands.push({ type: "llm:setTargeting", enemyIds: liveIds, mode: command.mode });
+    } else if (command.type === "llm:setSpawnOrder" && command.clear) {
+      filteredCommands.push(command);
     } else if (command.type === "llm:setSpawnOrder") {
       let validHoldTile = command.holdTile;
       if (validHoldTile && !isTileValid(validHoldTile)) {
@@ -371,7 +379,6 @@ function filterSemanticCommands(
       }
       const filteredSpawnOrder: ParsedLlmCommand = { type: "llm:setSpawnOrder" };
       if (command.spawnIndex !== undefined) filteredSpawnOrder.spawnIndex = command.spawnIndex;
-      if (command.clear) filteredSpawnOrder.clear = true;
       if (command.hold !== undefined) filteredSpawnOrder.hold = command.hold;
       if (validHoldTile) filteredSpawnOrder.holdTile = validHoldTile;
       if (validWaypoints) filteredSpawnOrder.waypoints = validWaypoints;
@@ -451,8 +458,7 @@ export function createLlmBrain(config: LlmCommanderConfig, callbacks: LlmBrainCa
       const rebuildFull = memory.conversation.length === 0 || memory.isCompressing;
 
       if (rebuildFull) {
-        const instructions = memory.commanderInstructions || config.commanderInstructions;
-        const systemPrompt = buildSystemPrompt(config, instructions);
+        const systemPrompt = buildSystemPrompt(config);
         memory.conversation = [{ role: "system", content: systemPrompt }];
         memory.isCompressing = false;
         memory.lastObservation = null;
@@ -467,7 +473,7 @@ export function createLlmBrain(config: LlmCommanderConfig, callbacks: LlmBrainCa
         memory.conversation.push({ role: "user", content: `Player message:\n${pendingMessage}` });
       }
 
-      const systemPrompt = memory.conversation[0]?.content ?? buildSystemPrompt(config, memory.commanderInstructions);
+      const systemPrompt = memory.conversation[0]?.content ?? buildSystemPrompt(config);
       const transcript = coalesceRoles(memory.conversation.slice(1));
       // Array identity of the transcript this turn was built on. The worker drops the
       // transcript mid-request on a run restart or a progressive placement (layout

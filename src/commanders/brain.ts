@@ -21,7 +21,6 @@ export interface CommanderMemory {
   conversation: { role: "user" | "assistant" | "system"; content: string }[];
   tokenCount: number;
   lastObservation: import("./observation.js").CommanderObservation | null;
-  commanderInstructions: string;
   pendingPlayerMessages: string[];
   isCompressing: boolean;
   // Why the previous model reply was dropped. Cleared when a reply is accepted.

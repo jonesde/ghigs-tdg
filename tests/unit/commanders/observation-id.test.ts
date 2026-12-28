@@ -69,7 +69,6 @@ function makeMemory(): CommanderMemory {
     conversation: [],
     tokenCount: 0,
     lastObservation: null,
-    commanderInstructions: "",
     pendingPlayerMessages: [],
     isCompressing: false,
     rejectionNote: null,
@@ -287,7 +286,7 @@ describe("worker observationId echo + hold-during-backoff", () => {
     expect(batches[0]?.observationId).toBe(9);
   });
 
-  it("keeps cached heights on a later observation after the layout feed turns off", async () => {
+  it("sends the cached heights with a full snapshot and leaves them out of a delta", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(0);
     const fetchFn = vi.fn(async () => responseWithContent("[]"));
@@ -326,7 +325,14 @@ describe("worker observationId echo + hold-during-backoff", () => {
       return payload.heights ?? null;
     };
     expect(heightsFromCall(0)).toEqual(heights);
-    expect(heightsFromCall(1)).toEqual(heights);
+    expect(heightsFromCall(1)).toBeNull();
+
+    // New instructions rebuild the transcript, long after the layout feed turned off.
+    await deliver({ type: "updateInstructions", text: "attack" });
+    vi.advanceTimersByTime(1000);
+    await deliver({ type: "observation", slice: makeSlice(5) });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(heightsFromCall(2)).toEqual(heights);
   });
 
   it("withholds hold until the backoff wait elapses", async () => {

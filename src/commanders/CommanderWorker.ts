@@ -38,7 +38,6 @@ const memory: CommanderMemory = {
   conversation: [],
   tokenCount: 0,
   lastObservation: null,
-  commanderInstructions: "",
   pendingPlayerMessages: [],
   isCompressing: false,
   rejectionNote: null,
@@ -84,7 +83,6 @@ function resetMemory(): void {
   memory.conversation = [];
   memory.tokenCount = 0;
   memory.lastObservation = null;
-  memory.commanderInstructions = "";
   memory.pendingPlayerMessages = [];
   memory.isCompressing = false;
   memory.rejectionNote = null;
@@ -199,8 +197,9 @@ async function dispatchCommanderMessage(message: MainToCommanderMessage): Promis
       break;
     }
     case "updateInstructions": {
-      if (message.text === memory.commanderInstructions) break;
-      memory.commanderInstructions = message.text;
+      if (!activeLlmConfig || message.text === activeLlmConfig.commanderInstructions) break;
+      // The brain closes over this config; the rebuilt transcript opens with the new prompt.
+      activeLlmConfig.commanderInstructions = message.text;
       memory.isCompressing = true;
       break;
     }

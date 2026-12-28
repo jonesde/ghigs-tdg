@@ -44,6 +44,28 @@ describe("normalizeEndpointUrl", () => {
     expect(normalizeEndpointUrl("localhost:1234")).toBe("http://localhost:1234/v1");
     expect(normalizeEndpointUrl("ollama")).toBe("http://ollama/v1");
   });
+  it("sends an address without a scheme over https unless it names a local machine", () => {
+    for (const publicHost of ["api.example.com", "api.example.com:8443", "8.8.8.8", "172.32.0.1", "10.example.com"]) {
+      expect(normalizeEndpointUrl(publicHost)).toBe(`https://${publicHost}/v1`);
+    }
+    for (const localHost of [
+      "127.0.0.1:11434",
+      "192.168.1.20:8080",
+      "10.0.0.5",
+      "172.16.0.9:1234",
+      "169.254.3.4",
+      "[::1]:1234",
+      "[fd00::5]:1234",
+      "gpu-box:1234",
+      "gpu-box.local:1234",
+    ]) {
+      expect(normalizeEndpointUrl(localHost)).toBe(`http://${localHost}/v1`);
+    }
+    expect(normalizeEndpointUrl("api.example.com/v1/chat/completions")).toBe(
+      "https://api.example.com/v1/chat/completions",
+    );
+    expect(normalizeEndpointUrl("api.example.com/v1")).toBe("https://api.example.com/v1");
+  });
   it("does not append a second /v1 when the bare path already ends in /v1", () => {
     expect(normalizeEndpointUrl("localhost:1234/v1")).toBe("http://localhost:1234/v1");
     expect(normalizeEndpointUrl("localhost:1234/v1/")).toBe("http://localhost:1234/v1");
@@ -258,6 +280,25 @@ describe("createApiClient.complete", () => {
     expect(settled).toBe(false);
     await vi.advanceTimersByTimeAsync(1);
     await expect(pending).resolves.toEqual({ error: "timeout" });
+  });
+
+  it("aborts a reply whose body never finishes after its headers arrived", async () => {
+    vi.useFakeTimers();
+    const fetchFn = vi.fn(async (_url: string, init?: RequestInit) => ({
+      ok: true,
+      status: 200,
+      text: () =>
+        new Promise((_resolve, reject) => {
+          init?.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")));
+        }),
+    }));
+    const client = createApiClient(fetchFn as unknown as typeof fetch);
+    const settled = vi.fn();
+    void client.complete("sys", [], makeConfig({ requestTimeoutMs: 50 })).then(settled);
+    await vi.advanceTimersByTimeAsync(49);
+    expect(settled).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(settled).toHaveBeenCalledWith({ error: "timeout" });
   });
 
   it("aborts a hanging fetch at the default timeout", async () => {

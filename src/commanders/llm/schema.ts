@@ -76,6 +76,9 @@ function rejectSpawnOrder(command: {
     if (hasOrderField) return "setSpawnOrder clear combined with an order";
     return null;
   }
+  if (command.targetingMode !== undefined && !SET_TARGETING_MODE_SET.has(command.targetingMode)) {
+    return `setSpawnOrder unknown targetingMode: ${command.targetingMode}`;
+  }
   let movements = 0;
   if (command.hold === true) movements += 1;
   if (command.waypoints !== undefined) movements += 1;
@@ -123,11 +126,9 @@ export function validateLlmResponse(raw: unknown, _config: LlmCommanderConfig): 
   if (Array.isArray(body)) {
     commandArray = body;
   } else {
-    if (!Array.isArray(body.commands)) {
-      return { commands: [], error: "commands field is not an array" };
-    }
-    commandArray = body.commands;
-    if (typeof body.chat === "string" && body.chat.length > 0) chat = body.chat;
+    if (body.chat) chat = body.chat;
+    if (!body.commands && !chat) return { commands: [], error: "commands field is not an array" };
+    commandArray = body.commands ?? [];
   }
 
   const commands: ParsedLlmCommand[] = [];
@@ -161,6 +162,8 @@ export function validateLlmResponse(raw: unknown, _config: LlmCommanderConfig): 
         error = error ?? "setSpawnOrder is invalid";
       } else if (type === "llm:routeGroup") {
         error = error ?? "routeGroup is invalid";
+      } else if (type === "llm:releaseHeld") {
+        error = error ?? "releaseHeld is invalid";
       }
       continue;
     }

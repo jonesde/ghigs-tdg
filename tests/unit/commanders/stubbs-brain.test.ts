@@ -72,7 +72,6 @@ function freshMemory(): CommanderMemory {
     conversation: [],
     tokenCount: 0,
     lastObservation: null,
-    commanderInstructions: "",
     pendingPlayerMessages: [],
     isCompressing: false,
     rejectionNote: null,
