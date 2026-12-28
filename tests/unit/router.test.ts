@@ -1,5 +1,6 @@
 import { createPinia, setActivePinia } from "pinia";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { saveAndQuit } from "@/composables/saveAndQuit.js";
 import router from "@/router/index.js";
 import { GameState } from "@/sim/GameRunState.js";
 import type { GeneratedMap } from "@/sim/grid/Map.js";
@@ -90,6 +91,21 @@ describe("Router — navigation guards", () => {
       expect(worker.postMessage).toHaveBeenCalledWith({ type: "dispose" });
       expect(worker.terminate).toHaveBeenCalled();
       expect(gameStore.worker).toBeNull();
+    });
+
+    it("tells the worker to keep the run only for Save and Quit, and forgets the run's map", async () => {
+      const worker = makeMockWorker();
+      gameStore.worker = worker;
+      gameStore.map = { name: "Test Map", regionId: 0 } as unknown as GeneratedMap;
+      gameStore.mapIndex = 0;
+      await router.push("/game");
+      await saveAndQuit(router);
+      expect(worker.postMessage).toHaveBeenCalledExactlyOnceWith({ type: "dispose", keepRun: true });
+      expect(router.currentRoute.value.path).toBe("/");
+      expect(gameStore.keepRunOnLeave).toBe(false);
+      // Forward in the browser would otherwise start a new run on it.
+      await router.push("/game");
+      expect(router.currentRoute.value.path).toBe("/map-select");
     });
 
     it("calls persistStore.save() when leaving game route", async () => {

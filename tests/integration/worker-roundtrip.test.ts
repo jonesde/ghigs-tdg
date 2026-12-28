@@ -511,6 +511,38 @@ describe("worker round-trip", () => {
     sendDispose();
   });
 
+  it("saves the run's gems on dispose, and ends the run unless it is to be kept", async () => {
+    await import("@/sim/WorkerEntry.js");
+    const saved = freshEngine(0);
+    const checkpoint = { ...saved.captureCheckpoint()!, wave: 12 };
+    saved.dispose();
+
+    async function postedByDispose(keepRun: boolean): Promise<WorkerToMainMessage[]> {
+      posted.length = 0;
+      const persistState = createTestPersistState();
+      const gemsBefore = persistState.gems;
+      mockSelf.onmessage!({
+        data: { type: "init", persistState, themeBundle: createTestThemeBundle(), mapIndex: 0, checkpoint },
+      });
+      expect(await waitFor(() => posted.some((message) => message.type === "workerReady"))).toBe(true);
+      posted.length = 0;
+      sendCommand({ commandId: 1, type: "action:debug", kind: "addGems", amount: 7 });
+      mockSelf.onmessage!({ data: { type: "dispose", ...(keepRun && { keepRun }) } });
+      expect(posted[posted.length - 1]).toEqual({ type: "disposed" });
+      const saves = posted.flatMap((message) => (message.type === "schedulePersistSave" ? [message.state] : []));
+      expect(saves).toHaveLength(1);
+      expect(saves[0]!.runHistory).toHaveLength(keepRun ? 0 : 1);
+      if (keepRun) expect(saves[0]!.gems).toBe(gemsBefore + 7);
+      else expect(saves[0]!.gems).toBeGreaterThan(gemsBefore + 7);
+      return posted.filter((message) => message.type === "checkpoint" || message.type === "notifyUi");
+    }
+
+    expect(await postedByDispose(true)).toEqual([]);
+    const ended = await postedByDispose(false);
+    expect(ended).toContainEqual({ type: "checkpoint", checkpoint: null });
+    expect(ended).toContainEqual({ type: "notifyUi", event: expect.objectContaining({ type: "endGame" }) });
+  });
+
   it("reports an init that failed, and can start the next run", async () => {
     posted.length = 0;
     await import("@/sim/WorkerEntry.js");

@@ -613,7 +613,7 @@ self.onmessage = async (event: MessageEvent<MainToWorkerMessage>) => {
       if (engine) {
         // Safety net: bare navigation away without action:endRun still awards
         // wave-completion gems / history / endScreenData (guarded by gameEnded).
-        if (!engine.gameEnded) {
+        if (!engine.gameEnded && !msg.keepRun) {
           engine.endGame(false);
         }
         if (engine.runState.endScreenData) {

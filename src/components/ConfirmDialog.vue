@@ -14,6 +14,13 @@ const uiStore = useUiStore();
           <button class="confirm-btn cancel" @click="uiStore.hideConfirm()">
             {{ uiStore.confirmDialog.cancelLabel }}
           </button>
+          <button
+            v-if="uiStore.confirmDialog.alternative"
+            class="confirm-btn alternative"
+            @click="uiStore.chooseConfirmAlternative()"
+          >
+            {{ uiStore.confirmDialog.alternative.label }}
+          </button>
           <button class="confirm-btn confirm" @click="uiStore.executeConfirm()">
             {{ uiStore.confirmDialog.confirmLabel }}
           </button>
@@ -59,6 +66,7 @@ const uiStore = useUiStore();
 
 .confirm-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   justify-content: flex-end;
 }
@@ -72,12 +80,14 @@ const uiStore = useUiStore();
   transition: background 0.15s;
 }
 
-.confirm-btn.cancel {
+.confirm-btn.cancel,
+.confirm-btn.alternative {
   background: var(--color-surface);
   color: var(--color-text);
 }
 
-.confirm-btn.cancel:hover {
+.confirm-btn.cancel:hover,
+.confirm-btn.alternative:hover {
   background: var(--color-surface-hover);
 }
 

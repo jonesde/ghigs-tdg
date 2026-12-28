@@ -2,6 +2,7 @@
 import { mount } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { nextTick } from "vue";
 import ConfirmDialog from "@/components/ConfirmDialog.vue";
 
 import { useGameStore } from "@/stores/game.js";
@@ -92,6 +93,26 @@ describe("ConfirmDialog", () => {
     const confirmBtn = document.querySelector(".confirm-overlay .confirm-btn.confirm")! as HTMLButtonElement;
     await confirmBtn.click();
     expect(onConfirm).toHaveBeenCalled();
+    expect(uiStore.confirmDialog).toBeNull();
+  });
+
+  it("offers a third answer only when one is given, and takes it alone", async () => {
+    const { pinia, uiStore } = mountConfirmDialog();
+    mount(ConfirmDialog, { global: { plugins: [pinia] } });
+    uiStore.showConfirm({ title: "Test" });
+    await nextTick();
+    expect(document.querySelectorAll(".confirm-btn")).toHaveLength(2);
+    const onConfirm = vi.fn();
+    const onCancel = vi.fn();
+    const onChoose = vi.fn();
+    uiStore.showConfirm({ onConfirm, onCancel, alternative: { label: "End Run", onChoose } });
+    await nextTick();
+    const button = document.querySelector(".confirm-actions .alternative") as HTMLButtonElement;
+    expect(button.textContent.trim()).toBe("End Run");
+    button.click();
+    expect(onChoose).toHaveBeenCalledOnce();
+    expect(onConfirm).not.toHaveBeenCalled();
+    expect(onCancel).not.toHaveBeenCalled();
     expect(uiStore.confirmDialog).toBeNull();
   });
 

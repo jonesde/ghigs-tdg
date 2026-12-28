@@ -133,9 +133,10 @@ params, and an optional run checkpoint). Each run has a new worker, so `runId` a
 cannot tell two runs apart; `resetSnapshotMirror()` clears the main-thread copies when the worker is created and on
 unmount, and `forgetRelayRun()` does the same for the commander relay. `uiStore.initForRun` runs there too, before the
 worker loads; it keeps the commander selection, which can be made before the run. Disposal has one owner per leave:
-the router guard in `router/index.ts` posts `dispose`, waits for `disposed` (with a timeout), terminates, and clears
+the router guard in `router/index.ts` posts `dispose` (with `keepRun` for Save and Quit), waits for `disposed` (with a timeout), terminates, and clears
 `gameStore.worker`. `SvgGameRoot.onUnmounted` repeats that only while `gameStore.worker` still names its worker.
-`GameScreen` never disposes.
+`GameScreen` never disposes. `dispose` ends a run still going, with its history entry and end-of-run gems, unless it
+carries `keepRun`.
 
 ## Source Layout
 
@@ -344,8 +345,9 @@ run-time code never needs the index.
 
 `onWaveCleared` sends `captureCheckpoint()` through `host.saveCheckpoint`; the main thread keeps one in localStorage
 (`ghigs_checkpoint_1`). The engine flushes the persist save first, because the checkpoint counts the run's rewards as
-paid. `endGame` sends null. `MainThreadHostBindings` knows whether the stored checkpoint is this run's (it was resumed,
-or a write succeeded), and leaves another run's alone. After a save that storage refused it stores no checkpoint
+paid. `endGame` sends null. `gameStore.resumeWave`, which `MainThreadHostBindings` writes, is the wave after the stored
+checkpoint's when that checkpoint is this run's (it was resumed, or a write succeeded); otherwise it is null, and the
+host leaves the other run's checkpoint alone. After a save that storage refused it stores no checkpoint
 until a save succeeds. A `RunCheckpoint`
 (`src/sim/runCheckpoint.ts`) holds only what the player built and earned at a wave boundary: towers with paid level
 costs, base level costs, gold, health, run cards, sites, milestone and boss counters, and for a progressive board its
@@ -358,6 +360,11 @@ board is not the one the map has now, is dropped with a notice; one whose world 
 A run starts only in its own world: `loadSelectedWorld` (`composables/selectedWorld.ts`) goes before any code that
 generates a map to play, and tells the player when the world's theme does not load. `replayRun.ts` and `resumeRun.ts`
 load the world of their run instead, and compare it with `activeTheme`.
+
+Save and Quit (`composables/saveAndQuit.ts`), in the pause menu and in the dialog that browser Back opens, leaves the
+run without ending it, so the checkpoint stays: `gameStore.keepRunOnLeave` lets the leave guard through and makes the
+router send `keepRun`. The run comes back as it was at the last cleared wave, not as it was when the player left. While
+`resumeWave` is null there is nothing to come back to, and only End Run is offered.
 
 Continue on the main menu (`composables/resumeRun.ts`) restores the world and difficulty, starts the map as a fresh
 run would, and passes the checkpoint in the worker `init` message. `restoreCheckpoint` replays the progressive

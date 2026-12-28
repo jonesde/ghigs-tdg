@@ -2,13 +2,16 @@
 import { computed } from "vue";
 import { useRouter } from "vue-router";
 import { BUILTIN_STUBBS, BUILTIN_STUBBY } from "@/commanders/index.js";
+import { saveAndQuit } from "@/composables/saveAndQuit.js";
 import { maxDifficultyTick } from "@/content/difficulty.js";
 import { getGameContent } from "@/content/gameContent.js";
 import { dispatchCommand } from "@/sim/commandBus.js";
+import { useGameStore } from "@/stores/game.js";
 import { usePersistStore } from "@/stores/persist.js";
 import { useUiStore } from "@/stores/ui.js";
 
 const router = useRouter();
+const gameStore = useGameStore();
 const persistStore = usePersistStore();
 const uiStore = useUiStore();
 
@@ -51,6 +54,12 @@ function handleCommanderChange(event: Event) {
       <div class="menu-buttons">
         <button class="menu-btn primary" @click="closeMenu()">
           Resume
+        </button>
+        <button class="menu-btn" :disabled="gameStore.resumeWave === null" @click="saveAndQuit(router)">
+          Save and Quit
+          <span class="menu-btn-detail">{{
+            gameStore.resumeWave === null ? "Clear a wave first" : `Resumes at wave ${gameStore.resumeWave}`
+          }}</span>
         </button>
         <button class="menu-btn" @click="endRun()">
           End Run
@@ -140,7 +149,18 @@ function handleCommanderChange(event: Event) {
   transition: all 0.15s;
 }
 
-.menu-btn:hover {
+.menu-btn:disabled {
+  color: var(--color-text-dim);
+  cursor: not-allowed;
+}
+
+.menu-btn-detail {
+  display: block;
+  font-size: var(--font-xs);
+  color: var(--color-text-dim);
+}
+
+.menu-btn:hover:not(:disabled) {
   background: var(--color-surface-hover);
 }
 

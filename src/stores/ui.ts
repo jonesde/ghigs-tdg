@@ -43,6 +43,13 @@ interface ConfirmDialogConfig {
   onCancel?: () => void;
   confirmLabel?: string;
   cancelLabel?: string;
+  alternative?: ConfirmDialogAlternative;
+}
+
+// A second answer next to the confirm button. Enter confirms and never takes it.
+interface ConfirmDialogAlternative {
+  label: string;
+  onChoose: () => void;
 }
 
 interface ConfirmDialogState {
@@ -52,6 +59,7 @@ interface ConfirmDialogState {
   onCancel?: () => void;
   confirmLabel: string;
   cancelLabel: string;
+  alternative?: ConfirmDialogAlternative;
 }
 
 interface NotificationState {
@@ -121,6 +129,7 @@ export const useUiStore = defineStore("ui", {
         ...(config.message !== undefined && { message: config.message }),
         ...(config.onConfirm && { onConfirm: config.onConfirm }),
         ...(config.onCancel && { onCancel: config.onCancel }),
+        ...(config.alternative && { alternative: config.alternative }),
         confirmLabel: config.confirmLabel || "Confirm",
         cancelLabel: config.cancelLabel || "Cancel",
       };
@@ -144,7 +153,7 @@ export const useUiStore = defineStore("ui", {
       this.notification = next ? { message: next.message, expires: Date.now() + next.duration } : null;
     },
 
-    // Both clear the dialog first, so a callback can open the next one.
+    // These clear the dialog first, so a callback can open the next one.
     hideConfirm() {
       const dialog = this.confirmDialog;
       this.confirmDialog = null;
@@ -155,6 +164,12 @@ export const useUiStore = defineStore("ui", {
       const dialog = this.confirmDialog;
       this.confirmDialog = null;
       dialog?.onConfirm?.();
+    },
+
+    chooseConfirmAlternative() {
+      const dialog = this.confirmDialog;
+      this.confirmDialog = null;
+      dialog?.alternative?.onChoose();
     },
 
     // Single owner for the pause an overlay takes: the first overlay that opens

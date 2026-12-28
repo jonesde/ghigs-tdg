@@ -55,7 +55,7 @@ router.beforeEach(async (to: RouteLocationNormalized, from: RouteLocationNormali
   // Leaving /game — dispose the worker, wait for the "disposed" ack so the
   // final persist flush is not dropped, then terminate and save progress (fix #3).
   if (from.name === "game" && to.name !== "game" && gameStore.worker) {
-    await awaitDisposeWorker(gameStore.worker);
+    await awaitDisposeWorker(gameStore.worker, gameStore.keepRunOnLeave);
   }
 
   if (prevState === GameState.GAME_OVER && to.name !== "game-over" && to.name !== "victory") {
@@ -76,7 +76,7 @@ export default router;
 // router guard is the only caller. SvgGameRoot.onUnmounted is the fallback
 // owner for unmounts this guard does not see; it skips dispose when this
 // function has already cleared gameStore.worker.
-async function awaitDisposeWorker(worker: Worker): Promise<void> {
+async function awaitDisposeWorker(worker: Worker, keepRun: boolean): Promise<void> {
   await new Promise<void>((resolve) => {
     const onDisposed = (event: MessageEvent): void => {
       const data = event.data as WorkerToMainMessage | null;
@@ -86,7 +86,7 @@ async function awaitDisposeWorker(worker: Worker): Promise<void> {
       }
     };
     worker.addEventListener("message", onDisposed);
-    worker.postMessage({ type: "dispose" });
+    worker.postMessage({ type: "dispose", ...(keepRun && { keepRun }) });
     setTimeout(resolve, 500);
   });
   worker.terminate();

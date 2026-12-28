@@ -282,6 +282,10 @@ interface GameStateShape {
   lastStandCooldown: number;
   // Set by Continue on the menus, read once when the game screen starts its worker.
   pendingCheckpoint: RunCheckpoint | null;
+  // The wave Continue would start this run at. Null while storage holds no checkpoint of it.
+  resumeWave: number | null;
+  // Set by Save and Quit: the worker is stopped without ending the run.
+  keepRunOnLeave: boolean;
   supplyDrops: SupplyDropSnapshot[];
   mapCaches: MapCacheSnapshot[];
   mapBuildings: MapBuildingSnapshot[];
@@ -345,6 +349,8 @@ export const useGameStore = defineStore("game", {
     earlyCallGold: null,
     lastStandCooldown: 0,
     pendingCheckpoint: null,
+    resumeWave: null,
+    keepRunOnLeave: false,
     supplyDrops: [],
     mapCaches: [],
     mapBuildings: [],
@@ -652,6 +658,7 @@ export const useGameStore = defineStore("game", {
 
     clearWorker() {
       this.worker = null;
+      this.keepRunOnLeave = false;
     },
 
     triggerEnd(victoryFlag: boolean, data: Omit<EndScreenPayload, "victory">) {

@@ -2,6 +2,7 @@
 import { computed, onMounted, onUnmounted, watch } from "vue";
 import { onBeforeRouteLeave, useRouter } from "vue-router";
 import { modalDialogOpen } from "@/composables/Input.js";
+import { saveAndQuit } from "@/composables/saveAndQuit.js";
 import { dispatchCommand } from "@/sim/commandBus.js";
 import { GameState } from "@/sim/GameRunState.js";
 import { useGameStore } from "@/stores/game.js";
@@ -43,7 +44,8 @@ watch(
 // A browser may skip the extra history entry on Back, because no click followed it, and
 // go straight to the screen before the run. The end screens are the only regular way out.
 onBeforeRouteLeave((to) => {
-  if (!gameStore.isInGame || to.path === "/game-over" || to.path === "/victory") return true;
+  if (!gameStore.isInGame || gameStore.keepRunOnLeave) return true;
+  if (to.path === "/game-over" || to.path === "/victory") return true;
   askToLeave();
   return false;
 });
@@ -58,21 +60,43 @@ function onPopState() {
 
 function askToLeave() {
   if (leaveDialogOpen) return;
-  uiStore.showConfirm({
-    title: "End Game",
-    message: "Are you sure you want to leave? Your progress in this run will be lost.",
-    confirmLabel: "End Game",
+  // The next wave clear would move the wave this dialog names, so the run waits for the answer.
+  uiStore.beginOverlayPause();
+  const { resumeWave } = gameStore;
+  const answers = {
+    title: "Leave Run",
     cancelLabel: "Stay",
-    onConfirm() {
-      leaveDialogOpen = false;
-      dispatchCommand({ commandId: 0, type: "action:endRun" });
-      router.push("/game-over");
-    },
     onCancel() {
       leaveDialogOpen = false;
+      uiStore.endOverlayPause();
     },
-  });
+  };
+  if (resumeWave === null) {
+    uiStore.showConfirm({
+      ...answers,
+      message: "No wave is cleared yet, so there is nothing to resume later. Leaving ends the run.",
+      confirmLabel: "End Run",
+      onConfirm: endRun,
+    });
+  } else {
+    uiStore.showConfirm({
+      ...answers,
+      message: `Save and Quit keeps the run as it was after the last cleared wave: Continue resumes at wave ${resumeWave}.`,
+      confirmLabel: "Save and Quit",
+      onConfirm() {
+        leaveDialogOpen = false;
+        saveAndQuit(router);
+      },
+      alternative: { label: "End Run", onChoose: endRun },
+    });
+  }
   leaveDialogOpen = true;
+}
+
+function endRun() {
+  leaveDialogOpen = false;
+  dispatchCommand({ commandId: 0, type: "action:endRun" });
+  router.push("/game-over");
 }
 
 onMounted(() => {

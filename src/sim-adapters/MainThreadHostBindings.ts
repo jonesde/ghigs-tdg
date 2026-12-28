@@ -11,14 +11,14 @@ import { useUiStore } from "@/stores/ui.js";
 
 export class MainThreadHostBindings implements HostBindings {
   private sound: SoundManager;
-  // Whether the one stored checkpoint is this run's: it was resumed, or a wave clear stored it.
-  private ownsStoredCheckpoint: boolean;
   private lastSaveRefused = false;
 
   // One instance serves one run, and is made before the run takes the checkpoint to resume.
   constructor(sound: SoundManager) {
     this.sound = sound;
-    this.ownsStoredCheckpoint = useGameStore().pendingCheckpoint !== null;
+    // The one stored checkpoint is this run's when it was resumed, and once a wave clear stores it.
+    const gameStore = useGameStore();
+    gameStore.resumeWave = gameStore.pendingCheckpoint ? gameStore.pendingCheckpoint.wave + 1 : null;
   }
 
   playSound(name: SoundName): void {
@@ -43,15 +43,16 @@ export class MainThreadHostBindings implements HostBindings {
   syncGridTower(_x: number, _y: number, _placed: boolean): void {}
 
   saveCheckpoint(checkpoint: RunCheckpoint | null): void {
+    const gameStore = useGameStore();
     if (checkpoint) {
       // It counts the run's rewards as paid. After a refused save the stored one stays, and
       // resuming from there pays what the save never got.
       if (this.lastSaveRefused) return;
-      if (storeRunCheckpoint(checkpoint)) this.ownsStoredCheckpoint = true;
+      if (storeRunCheckpoint(checkpoint)) gameStore.resumeWave = checkpoint.wave + 1;
       return;
     }
-    if (this.ownsStoredCheckpoint) storeRunCheckpoint(null);
-    this.ownsStoredCheckpoint = false;
+    if (gameStore.resumeWave !== null) storeRunCheckpoint(null);
+    gameStore.resumeWave = null;
   }
 
   schedulePersistSave(state: PersistStateSlice): void {
@@ -72,7 +73,7 @@ export class MainThreadHostBindings implements HostBindings {
     // clobber mid-run unlocks/addon changes with its stale init-time copy.
     persistStore.runHistory = [...state.runHistory];
     this.lastSaveRefused = !persistStore.save();
-    if (!this.lastSaveRefused && this.ownsStoredCheckpoint) recordBankedRewards(state.bankedRewards);
+    if (!this.lastSaveRefused && useGameStore().resumeWave !== null) recordBankedRewards(state.bankedRewards);
   }
 
   requestConfirm(payload: ConfirmPayload): Promise<boolean> {

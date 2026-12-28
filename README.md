@@ -26,7 +26,7 @@ Defend your base against 100 waves of enemies across 36 procedurally-generated m
 - **Next-wave preview** with traits, and **call the next wave early** for bonus gold
 - **Last Stand**: a base shockwave on a long cooldown for the moment a wave breaks through
 - **Keystone cards**: rare boss-drop cards that change how towers combine (Shatterpoint, Static Chill, Spotters, Ramparts, Bounty Hunter)
-- **Save and resume** at every cleared wave (Continue on the main menu)
+- **Save and resume** at every cleared wave (Save and Quit in the pause menu, Continue on the main menu)
 - **Gem economy** with milestone rewards, first-time bonuses, and difficulty scaling
 - **General add-ons** for starting gold/health, upgrade cost reduction, terrain bonuses, experience bonuses, and Anti-Arms enemy damage reduction
 

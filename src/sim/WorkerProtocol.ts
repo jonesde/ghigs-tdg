@@ -39,7 +39,9 @@ export type MainToWorkerMessage =
     }
   | { type: "command"; command: Command }
   | { type: "confirmResult"; requestId: number; confirmed: boolean }
-  | { type: "dispose" }
+  // keepRun leaves the run unfinished, so its stored checkpoint can be resumed. Without it a
+  // run still going is ended, with its end-of-run gems and history entry.
+  | { type: "dispose"; keepRun?: boolean }
   // Main thread consumed the snapshot with this frameId; the worker may post the
   // next one. Stale acks (frameId < lastPostedFrameId, e.g. a duplicate render or
   // an ack from before an init) are ignored.

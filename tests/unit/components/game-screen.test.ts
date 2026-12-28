@@ -5,7 +5,7 @@ import { ref } from "vue";
 import { createMemoryHistory, createRouter, matchedRouteKey, type Router, type RouterHistory } from "vue-router";
 import GameScreen from "@/components/GameScreen.vue";
 import type { Command } from "@/sim/Command.js";
-import { setCommandDispatcher } from "@/sim/commandBus.js";
+import { resetCommandBusForTests, setCommandDispatcher } from "@/sim/commandBus.js";
 import { GameState } from "@/sim/GameRunState.js";
 import { baseSelectionId } from "@/sim/towers/BaseDefense.js";
 import { useGameStore } from "@/stores/game.js";
@@ -275,7 +275,7 @@ describe("GameScreen", () => {
       window.dispatchEvent(new PopStateEvent("popstate"));
       await wrapper.vm.$nextTick();
 
-      expect(harness.uiStore.confirmDialog?.title).toBe("End Game");
+      expect(harness.uiStore.confirmDialog?.title).toBe("Leave Run");
       wrapper.unmount();
     });
 
@@ -300,22 +300,65 @@ describe("GameScreen", () => {
       window.dispatchEvent(new PopStateEvent("popstate"));
       harness.uiStore.hideConfirm();
       window.dispatchEvent(new PopStateEvent("popstate"));
-      expect(harness.uiStore.confirmDialog?.title).toBe("End Game");
+      expect(harness.uiStore.confirmDialog?.title).toBe("Leave Run");
       wrapper.unmount();
     });
 
-    it("ends the run when the player confirms", () => {
-      const commands: Command[] = [];
-      setCommandDispatcher({ dispatch: (command) => commands.push(command) });
-      const harness = createHarness();
-      const push = vi.spyOn(harness.router, "push").mockResolvedValue(undefined);
-      const wrapper = mountScreen(harness);
-      window.dispatchEvent(new PopStateEvent("popstate"));
-      harness.uiStore.executeConfirm();
-      expect(commands.map((command) => command.type)).toEqual(["action:endRun"]);
-      expect(push).toHaveBeenCalledWith("/game-over");
-      wrapper.unmount();
-      setCommandDispatcher(null);
+    describe("answers", () => {
+      const commandTypes: string[] = [];
+
+      beforeEach(() => {
+        commandTypes.length = 0;
+        // The screens of earlier tests left their commands waiting for a dispatcher.
+        resetCommandBusForTests();
+        setCommandDispatcher({ dispatch: (command: Command) => commandTypes.push(command.type) });
+      });
+      afterEach(() => setCommandDispatcher(null));
+
+      function pressBack(resumeWave: number | null) {
+        const harness = createHarness();
+        const push = vi.spyOn(harness.router, "push").mockResolvedValue(undefined);
+        mountScreen(harness);
+        harness.gameStore.resumeWave = resumeWave;
+        window.dispatchEvent(new PopStateEvent("popstate"));
+        return { ...harness, push };
+      }
+
+      it("says there is nothing to resume before the first cleared wave, and ends the run", () => {
+        const { uiStore, push } = pressBack(null);
+        expect(uiStore.confirmDialog).toMatchObject({ confirmLabel: "End Run", cancelLabel: "Stay" });
+        expect(uiStore.confirmDialog?.message).toContain("nothing to resume");
+        expect(uiStore.confirmDialog?.alternative).toBeUndefined();
+        uiStore.executeConfirm();
+        expect(commandTypes).toEqual(["action:togglePause", "action:endRun"]);
+        expect(push).toHaveBeenCalledWith("/game-over");
+      });
+
+      it("keeps a run with a cleared wave, and names the wave it resumes at", () => {
+        const { gameStore, uiStore, push } = pressBack(8);
+        expect(uiStore.confirmDialog).toMatchObject({ confirmLabel: "Save and Quit", cancelLabel: "Stay" });
+        expect(uiStore.confirmDialog?.message).toContain("wave 8");
+        uiStore.executeConfirm();
+        expect(commandTypes).toEqual(["action:togglePause"]);
+        expect(gameStore.keepRunOnLeave).toBe(true);
+        expect(push).toHaveBeenCalledExactlyOnceWith("/");
+      });
+
+      it("still ends such a run on End Run", () => {
+        const { gameStore, uiStore, push } = pressBack(8);
+        expect(uiStore.confirmDialog?.alternative?.label).toBe("End Run");
+        uiStore.chooseConfirmAlternative();
+        expect(commandTypes).toEqual(["action:togglePause", "action:endRun"]);
+        expect(gameStore.keepRunOnLeave).toBe(false);
+        expect(push).toHaveBeenCalledWith("/game-over");
+      });
+
+      it("pauses a running game for the question, and resumes it on Stay", () => {
+        const { uiStore } = pressBack(8);
+        expect(commandTypes).toEqual(["action:togglePause"]);
+        uiStore.hideConfirm();
+        expect(commandTypes).toEqual(["action:togglePause", "action:togglePause"]);
+      });
     });
 
     describe("on a route change", () => {
@@ -324,7 +367,7 @@ describe("GameScreen", () => {
         setActivePinia(pinia);
         const router = createRouter({
           history: createMemoryHistory(),
-          routes: ["/map-select", "/game", "/game-over"].map((path) => ({
+          routes: ["/", "/map-select", "/game", "/game-over"].map((path) => ({
             path,
             component: path === "/game" ? GameScreen : { template: "<div />" },
           })),
@@ -344,8 +387,20 @@ describe("GameScreen", () => {
           await flushPromises();
           expect(router.currentRoute.value.path).toBe("/game");
           expect(wrapper.find(".game-screen").exists()).toBe(true);
-          expect(uiStore.confirmDialog?.title).toBe("End Game");
+          expect(uiStore.confirmDialog?.title).toBe("Leave Run");
         }
+      });
+
+      it("lets Save and Quit through to the main menu without asking again", async () => {
+        const { router, uiStore } = await openGameRoute();
+        useGameStore().resumeWave = 8;
+        router.back();
+        await flushPromises();
+        uiStore.executeConfirm();
+        await flushPromises();
+        expect(router.currentRoute.value.path).toBe("/");
+        expect(uiStore.confirmDialog).toBeNull();
+        expect(useGameStore().state).toBe(GameState.MENU);
       });
 
       it("lets a confirmed exit through to the end screen", async () => {

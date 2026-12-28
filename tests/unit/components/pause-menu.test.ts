@@ -8,6 +8,7 @@ import PauseMenu from "@/components/PauseMenu.vue";
 import { useGameStore } from "@/stores/game.js";
 import { usePersistStore } from "@/stores/persist.js";
 import { useUiStore } from "@/stores/ui.js";
+import { waitForPath } from "../../helpers/navigation.js";
 
 interface MountResult {
   pinia: ReturnType<typeof createPinia>;
@@ -137,6 +138,24 @@ describe("PauseMenu", () => {
     await endRunBtn.trigger("click");
     expect(uiStore.confirmDialog).not.toBeNull();
     expect(uiStore.confirmDialog!.title).toBe("End Run");
+  });
+
+  it("names the wave Save and Quit resumes at, and offers it only once a wave is cleared", async () => {
+    const { pinia, gameStore, uiStore, router } = mountPauseMenu();
+    await router.push("/map-select");
+    const wrapper = mount(PauseMenu, { global: { plugins: [router, pinia] } });
+    const saveButton = wrapper.findAll("button").find((button) => button.text().includes("Save and Quit"))!;
+    expect(saveButton.attributes("disabled")).toBeDefined();
+    expect(saveButton.text()).toContain("Clear a wave first");
+
+    gameStore.resumeWave = 8;
+    await wrapper.vm.$nextTick();
+    expect(saveButton.attributes("disabled")).toBeUndefined();
+    expect(saveButton.text()).toContain("Resumes at wave 8");
+    await saveButton.trigger("click");
+    expect(gameStore.keepRunOnLeave).toBe(true);
+    await waitForPath(router, "/");
+    expect(uiStore.confirmDialog).toBeNull();
   });
 
   it("Upgrades! button calls openSkillTreeFromGame", async () => {

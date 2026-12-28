@@ -173,6 +173,40 @@ describe("rewards when storage is full or the tab is hidden", () => {
   });
 });
 
+describe("the wave a run can be resumed at", () => {
+  beforeEach(() => {
+    localStorage.clear();
+    setActivePinia(createPinia());
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("follows the stored checkpoint of this run, not the wave being played", () => {
+    let engine = startEngine();
+    expect(useGameStore().resumeWave).toBeNull();
+    clearWave(engine, 2);
+    expect(useGameStore().resumeWave).toBe(3);
+    engine.waveManager!.startNextWave();
+    engine.onWaveExpired(3);
+    expect(useGameStore().resumeWave).toBe(3);
+
+    const acceptWrites = refuseWrites(checkpointStorageKey);
+    clearWave(engine, 4);
+    acceptWrites();
+    expect(useGameStore().resumeWave).toBe(3);
+
+    engine = resumeAfterReload();
+    expect(useGameStore().resumeWave).toBe(3);
+    engine.endGame(false);
+    expect(useGameStore().resumeWave).toBeNull();
+  });
+
+  it("is not that of another run", () => {
+    clearWave(startEngine(), 2);
+    startEngine(1);
+    expect(useGameStore().resumeWave).toBeNull();
+  });
+});
+
 describe("the stored checkpoint of an older run", () => {
   beforeEach(() => {
     localStorage.clear();
