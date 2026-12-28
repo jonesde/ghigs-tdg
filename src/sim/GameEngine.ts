@@ -689,10 +689,8 @@ export class GameEngine {
         if (enemy.flyingHeight > 0) enemy.clearFlightPolyline();
       }
       if (!towersConverged) {
-        // Obstacle sync did not converge (add failed or update queue stuck): force a
-        // second distance-field refresh and re-request crowd corridors instead of
-        // routing on a half-applied obstacle set.
-        this.navDistanceField?.ensureUpToDate(true);
+        // Obstacle sync did not converge (add failed or update queue stuck): re-request
+        // crowd corridors instead of routing on a half-applied obstacle set.
         // Reuses the Block B cached move targets (no recompute): reissuing the last
         // target per enemy is what keeps 8x-16x step bursts from compounding lag.
         if (this.crowdManager && this.enemyManager) {

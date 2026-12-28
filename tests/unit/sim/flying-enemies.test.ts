@@ -577,8 +577,8 @@ describe("flight distance", () => {
     const last = TowerEntity.prototype.selectTarget.call(selector as unknown as TowerEntity, [minion, flyer]);
     expect(last?.id).toBe(flyer.id);
 
-    const openTower = { tileX: 1, tileY: 1, health: 10 };
-    const closedTower = { tileX: 2, tileY: 1, health: 80 };
+    const openTower = { tileX: 1, tileY: 1, health: 10, enemyAttackImmune: false };
+    const closedTower = { tileX: 2, tileY: 1, health: 80, enemyAttackImmune: false };
     const distanceAt = (tileX: number) => (tileX === 2 ? -1 : 3);
     expect(selectTargetingTower("strongestAhead", 4, 1, 6, [openTower, closedTower], distanceAt)).toBe(openTower);
     expect(selectTargetingTower("strongestAhead", 4, 1, 6, [closedTower], distanceAt)).toBeNull();

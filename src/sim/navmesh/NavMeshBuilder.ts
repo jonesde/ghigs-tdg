@@ -125,10 +125,6 @@ export class NavMeshBuilder {
     return this.navMesh;
   }
 
-  getTileCache(): TileCache | null {
-    return this.tileCache;
-  }
-
   isSuccess(): boolean {
     return this.buildSuccess;
   }

@@ -25,10 +25,6 @@ export class ContactProcessor {
     this.hooks = hooks;
   }
 
-  setHooks(hooks: ContactProcessorHooks): void {
-    this.hooks = hooks;
-  }
-
   clear(): void {
     this.enemyBaseContact.clear();
     this.enemyTowerContact.clear();

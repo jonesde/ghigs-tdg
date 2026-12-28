@@ -195,11 +195,12 @@ A blocked enemy compares breaching the blocking tower against the detour (`navme
 until the tower falls to a ghost, then repaths. A besieger walks to the tower face on its own side and parks and
 attacks only on contact with that tower; it walks past any other. The breach decision keeps running during the
 sieges it started, so a new wall in front becomes the target, but it never overrides a siege from a commander order
-or a targeting policy. `TowerManager.removeTower` is the one way a tower leaves the board, and its `onTowerRemoved`
-callback releases the besiegers. Ghost towers restore after a delay. Terrain towers do not block and are immune to
-contact attacks (boss Bombard still hits them). Flyers follow `flightDistanceField`, blocked only by height. A flyer
-whose every route is shut by towers sieges the first one it can damage on the shortest flight to the base.
-`NavDistanceField` gives tower-aware distance to base for commanders, spawn weighting, and UI.
+or a targeting policy. Policies never pick a terrain tower. `TowerManager.removeTower` is the one way a tower leaves
+the board, and its `onTowerRemoved` callback releases the besiegers. Ghost towers restore after a delay. Terrain
+towers do not block and are immune to contact attacks (boss Bombard still hits them). Flyers follow
+`flightDistanceField`, blocked only by height. A flyer whose every route is shut by towers sieges the first one it
+can damage on the shortest flight to the base. `NavDistanceField` gives tower-aware distance to base for commanders,
+spawn weighting, and UI.
 
 ### Enemies and waves
 

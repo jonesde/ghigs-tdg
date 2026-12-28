@@ -188,20 +188,6 @@ export class CrowdManager {
         enemy.motionLock = "none";
       }
 
-      // Siege contact park is set by ContactProcessor / Enemy.postPhysics.
-      // Read motionLock into a local so control-flow narrowing from the hold
-      // branch above does not collapse the comparison.
-      const motionLock = enemy.motionLock as Enemy["motionLock"];
-      const siegeParked =
-        enemy.routingMode === "siege" &&
-        enemy.blockedByTower !== null &&
-        !enemy.blockedByTower.isGhost &&
-        motionLock === "park";
-      if (siegeParked) {
-        enemy.body.setLinvel({ x: 0, y: 0 }, true);
-        continue;
-      }
-
       const velocity = agent.velocity();
       let velocityX = velocity.x;
       let velocityY = velocity.z;

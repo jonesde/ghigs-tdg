@@ -11,7 +11,7 @@ interface FakeTower extends TargetingTower {
 }
 
 function tower(tileX: number, tileY: number, health: number, isGhost = false): FakeTower {
-  return { tileX, tileY, health, isGhost };
+  return { tileX, tileY, health, isGhost, enemyAttackImmune: false };
 }
 
 function distanceByColumn(tileX: number): number {
@@ -103,18 +103,18 @@ describe("Enemy computeIntent engagement policy", () => {
     expect(enemy.siegeTower).toBeNull();
   });
 
-  it("snaps a terrain tower onto a closer path tile for strongestAhead", () => {
-    const ahead = tower(5, 1, 40);
-    enemy.targetingMode = "strongestAhead";
-    enemy.computeIntent(0.016, policyManager([ahead]));
-    expect(enemy.routingMode).toBe("siege");
-    expect(enemy.siegeTower).toBe(ahead);
-  });
-
-  it("rejects a terrain tower whose snapped distance is not closer", () => {
-    const notAhead = tower(1, 1, 80);
-    enemy.targetingMode = "strongestAhead";
-    enemy.computeIntent(0.016, policyManager([notAhead]));
+  it.each([
+    "nearest",
+    "strongest",
+    "weakest",
+    "strongestAhead",
+  ])("passes over a terrain tower, which it could never destroy, for %s", (mode) => {
+    const pathTower = tower(5, 3, 40);
+    const terrainTowers = [tower(5, 1, 80), tower(5, 1, 10)].map((entry) => ({ ...entry, enemyAttackImmune: true }));
+    enemy.targetingMode = mode;
+    enemy.computeIntent(0.016, policyManager([...terrainTowers, pathTower]));
+    expect(enemy.siegeTower).toBe(pathTower);
+    enemy.computeIntent(0.016, policyManager(terrainTowers));
     expect(enemy.routingMode).toBe("default");
     expect(enemy.siegeTower).toBeNull();
   });

@@ -2,6 +2,7 @@ export interface TargetingTower {
   tileX: number;
   tileY: number;
   health: number;
+  enemyAttackImmune: boolean;
 }
 
 const ENGAGEMENT_POLICIES = new Set(["base", "nearest", "strongest", "weakest", "strongestAhead"]);
@@ -34,6 +35,7 @@ function isNearerTieBreak<T extends TargetingTower>(
 // Picks the live tower an engagement policy sieges. "base", "default", and unknown modes return null
 // (the caller paths to the base). strongestAhead requires both distances >= 0 and a tower strictly
 // closer to the base. A distance of -1 is not ahead; the caller snaps terrain tiles before the call.
+// A terrain tower is immune to contact attacks, so sieging one would never end.
 export function selectTargetingTower<T extends TargetingTower>(
   mode: string | null,
   enemyTileX: number,
@@ -47,6 +49,7 @@ export function selectTargetingTower<T extends TargetingTower>(
   }
   let chosen: T | null = null;
   for (const tower of towers) {
+    if (tower.enemyAttackImmune) continue;
     if (mode === "strongestAhead") {
       const towerDistance = distanceAt(tower.tileX, tower.tileY);
       if (towerDistance < 0 || enemyDistanceToBase < 0 || !(towerDistance < enemyDistanceToBase)) continue;
