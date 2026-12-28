@@ -1107,9 +1107,7 @@ export class GameEngine {
     this.enemyManager!.clear();
 
     const finalWave = this.waveManager!.currentWave;
-    const lastLevel = Math.floor(finalWave / 10);
-    const perWaveRate = Math.floor(getGameContent().economy.bonusGemBase ** lastLevel);
-    const totalBonus = Math.floor((finalWave * perWaveRate) / 10);
+    const totalBonus = Math.floor((finalWave / 10) * getGameContent().economy.bonusGemBase ** (finalWave / 10));
 
     if (totalBonus > 0) {
       const gemMult = this.gemDifficultyMultiplier();

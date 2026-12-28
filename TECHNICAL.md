@@ -282,9 +282,10 @@ Mechanisms here; numbers and reasons in `plans/BalanceNotes.md`.
   the wave timer left; between waves it is a free countdown skip. Unavailable during holds and
   their undo window, the picker, the victory wave, or while the wave is still emitting.
 - Build surcharge: each owned non-wall tower adds `buildCostEscalation.goldPerTower` to the next build.
-- Gems: milestones (waves 15/30/50, doubled the first time per map), boss kills, and the end-of-run bonus, all scaled
-  by the map gem multiplier and difficulty. The difficulty that counts is the lowest one an enemy of the run spawned
-  at (`lowestDifficultyTick`, saved in the checkpoint), or the current one when that is lower. Wave clears pay no gems.
+- Gems: milestones (waves 15/30/50, doubled the first time per map), boss kills, and the end-of-run bonus
+  (`wave / 10 × bonusGemBase ^ (wave / 10)`, rounded down), all scaled by the map gem multiplier and difficulty. The
+  difficulty that counts is the lowest one an enemy of the run spawned at (`lowestDifficultyTick`, saved in the
+  checkpoint), or the current one when that is lower. Wave clears pay no gems.
 
 ### Map sites
 

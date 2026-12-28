@@ -65,6 +65,24 @@ describe("wave clear gem income", () => {
   });
 });
 
+describe("end-of-run gem bonus", () => {
+  it.each([
+    [9, 0],
+    [15, 1],
+    [50, 7],
+    [70, 12],
+    [80, 15],
+    [89, 19],
+    [90, 19],
+    [100, 23],
+  ])("for a run that ends on wave %i is %i gems before multipliers", (wave, gems) => {
+    const engine = initEngine(0);
+    engine.waveManager.currentWave = wave;
+    engine.endGame(false);
+    expect(engine.runState.gemBreakdown.waveCompletion.base).toBe(gems);
+  });
+});
+
 describe("milestone gem payout table", () => {
   it("rejects a milestoneWaves entry with no milestoneGems key at load time", () => {
     // GameEngine reads milestoneGems[String(wave)] ?? 0, so a missing key pays
