@@ -1234,11 +1234,6 @@ export class GameEngine {
     return applyUpgradeCostReduction(check.cost ?? 0, tier);
   }
 
-  canAffordUpgrade(tower: Tower): boolean {
-    if (!tower) return false;
-    return this.runState.gold >= this.getUpgradeCost(tower);
-  }
-
   private reducedUpgradeCost(rawCost: number): number {
     return applyUpgradeCostReduction(rawCost, this.persistState.generalAddons.upgradeCostReduction);
   }

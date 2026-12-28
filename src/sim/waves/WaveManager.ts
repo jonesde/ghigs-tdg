@@ -186,8 +186,8 @@ export class WaveManager {
   }
 
   // Generates the wave after the current one on first request and keeps it until it
-  // starts. Waves are always generated in order, so the composition stream draws the
-  // same values whenever the preview is first read.
+  // starts. The composition stream is seeded per wave, so reading the preview early,
+  // late, or never does not change what the wave holds.
   upcomingWave(): { wave: number; entries: WaveEntry[]; composition: Record<string, number> } | null {
     const wave = this.currentWave + 1;
     if (wave > this.maxWaves) return null;

@@ -299,10 +299,6 @@ export function runBonusSummaryParts(bonuses: RunBonuses): string[] {
   return parts;
 }
 
-export function formatRunBonusSummary(bonuses: RunBonuses): string {
-  return runBonusSummaryParts(bonuses).join("  ");
-}
-
 // The whole-board half of every powered building, as its own entries. Separate
 // from runBonusSummaryParts because these factors come from the board, not from a
 // card, and the HUD lists them together.

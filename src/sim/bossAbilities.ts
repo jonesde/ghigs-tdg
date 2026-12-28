@@ -1,8 +1,8 @@
 import type { Enemy } from "@/sim/enemies/Enemy.js";
 import { mulberry32 } from "@/sim/grid/Map.js";
 
-// Separate from WaveManager's mulberry32(map.seed) stream. Drawing an ability
-// must not change which units a wave rolls.
+// Rolled from its own stream, apart from the per-wave stream WaveManager draws a
+// wave's composition from. Drawing an ability must not change which units a wave rolls.
 export const BOSS_ABILITY_IDS = ["none", "spawnMinions", "healAura", "speedAura", "shieldPulse", "towerShot"] as const;
 
 export type BossAbilityId = (typeof BOSS_ABILITY_IDS)[number];

@@ -155,24 +155,12 @@ export function setGameState(state: GameRunState, newState: GameStateValue): voi
   state.state = newState;
 }
 
-export function claimMilestoneRun(state: GameRunState, wave: number): void {
-  state.milestoneRewardsClaimed[wave] = true;
-}
-
 export function hasClaimedMilestoneRun(state: GameRunState, wave: number): boolean {
   return !!state.milestoneRewardsClaimed[wave];
 }
 
-export function selectBuildType(state: GameRunState, type: TowerId | null): void {
-  state.selectedTowerType = type;
-}
-
 export function setHoverTile(state: GameRunState, tile: { tileX: number; tileY: number } | null): void {
   state.hoverTile = tile;
-}
-
-export function setHoverUpgradeBtn(state: GameRunState, active: boolean): void {
-  state.hoverUpgradeBtn = active;
 }
 
 export function createFreshGemBreakdown(): GemBreakdown {
