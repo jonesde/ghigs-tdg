@@ -2,7 +2,7 @@
 /** @vitest-environment node */
 
 import { createPinia, setActivePinia } from "pinia";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { getGameContent } from "@/content/gameContent.js";
 import { resetEnemyId } from "@/sim/enemies/Enemy.js";
 import { EnemyManager } from "@/sim/enemies/EnemyManager.js";
@@ -408,6 +408,36 @@ describe("WaveManager", () => {
         expect(entry.delay).toBeDefined();
         expect(typeof entry.delay).toBe("number");
       }
+    });
+  });
+
+  describe("time a wave takes to spawn", () => {
+    const { maxWaveSpawnSeconds } = getGameContent().enemies;
+    const spawnSeconds = (entries) => entries.slice(0, -1).reduce((sum, entry) => sum + entry.delay, 0);
+
+    function unfittedWave(waveManager, wave) {
+      const fitting = vi.spyOn(waveManager, "fitSpawnSeconds").mockImplementation(() => {});
+      const entries = waveManager.generateWave(wave);
+      fitting.mockRestore();
+      return entries;
+    }
+
+    it("fits long waves into the cap by one factor, bosses included, and leaves the others alone", () => {
+      const waveManager = makeWaveManager(makeBastionMap());
+      const lastWave = unfittedWave(waveManager, victoryWave);
+      expect(lastWave.at(-1).type).toBe("boss");
+      expect(spawnSeconds(lastWave)).toBeGreaterThan(preEmptiveWaveTimer);
+      let fittedWaves = 0;
+      for (let wave = 1; wave <= victoryWave; wave++) {
+        const before = unfittedWave(waveManager, wave);
+        const factor = Math.min(1, maxWaveSpawnSeconds / spawnSeconds(before));
+        if (factor < 1) fittedWaves++;
+        const after = waveManager.generateWave(wave);
+        expect(after).toEqual(before.map((entry) => ({ ...entry, delay: entry.delay * factor })));
+        expect(spawnSeconds(after)).toBeLessThanOrEqual(maxWaveSpawnSeconds + 1e-9);
+      }
+      expect(fittedWaves).toBeGreaterThan(0);
+      expect(fittedWaves).toBeLessThan(victoryWave / 2);
     });
   });
 

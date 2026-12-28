@@ -51,6 +51,9 @@ export const EnemiesContentSchema = z
     breachReevalSeconds: z.number(),
     waveCountBase: z.number(),
     waveCountScale: z.number(),
+    // The longest a wave may take from its first enemy to its last. Kept well under
+    // economy.preEmptiveWaveTimer, so the last bosses can still be killed for a full clear.
+    maxWaveSpawnSeconds: z.number().positive(),
     tierThresholds: z.array(
       z.object({
         minWave: z.number(),

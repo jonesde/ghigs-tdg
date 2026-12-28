@@ -104,6 +104,7 @@
   "breachReevalSeconds": 0.5,
   "waveCountBase": 4,
   "waveCountScale": 1.2,
+  "maxWaveSpawnSeconds": 60,
   "tierThresholds": [
     { "minWave": 42, "threshold": 0.05, "rampPerWave": 0.0033, "maxThreshold": 0.24, "type": "mender" },
     { "minWave": 52, "threshold": 0.04, "rampPerWave": 0.0034, "maxThreshold": 0.2, "type": "skyhold" },

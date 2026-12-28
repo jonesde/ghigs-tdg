@@ -22,6 +22,7 @@ describe("victory wave", () => {
   it("emits every boss past the wave timer before the run is won, and reports its end once", () => {
     const engine = startVictoryWave();
     const waveManager = engine.waveManager!;
+    for (const entry of waveManager.queue) entry.delay *= 2;
     const bossCount = waveManager.bossesThisWave;
     expect(bossCount).toBeGreaterThan(0);
     const waveCleared = vi.spyOn(engine, "onWaveCleared");

@@ -223,6 +223,8 @@ spawn weighting, and UI.
   counts and sends no boss through wave 15) are in `boardUnitCount` and `boardBossCount`; call those, not the raw
   formulas. Enemy level is `floor(wave / 3)` plus the map level, which `rampedEnemyLevel` eases in from 1 over waves
   1–15 on every board.
+- A wave whose enemies would take longer than `enemies.maxWaveSpawnSeconds` to spawn (from about wave 60) gets all its
+  delays scaled down to fit, so there is time left for a full clear before the wave timer.
 - The late HP factor is `1 + lateWaveHpGrowth·p + lateWaveHpGrowthQuadratic·p²`, `p = wave − lateWaveStartWave`.
 - `gameplayEnemyCap` (100 live) and `maxPendingPerSpawn` (`enemyCaps.ts`) bound the field; overflow waits in a
   per-spawn pending queue.

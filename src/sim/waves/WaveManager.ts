@@ -347,7 +347,16 @@ export class WaveManager {
     for (let i = 0; i < bossCount; i++) {
       out.push({ type: "boss", level: enemyLevel, delay: 2 + i * 2 });
     }
+    this.fitSpawnSeconds(out);
     return out;
+  }
+
+  // A delay is the wait after its own enemy, so the last one does not hold anything back.
+  private fitSpawnSeconds(entries: WaveEntry[]): void {
+    const spawnSeconds = entries.slice(0, -1).reduce((sum, entry) => sum + entry.delay, 0);
+    const { maxWaveSpawnSeconds } = getGameContent().enemies;
+    if (spawnSeconds <= maxWaveSpawnSeconds) return;
+    for (const entry of entries) entry.delay *= maxWaveSpawnSeconds / spawnSeconds;
   }
 
   private rollType(rng: () => number, wave: number, excludeTypes: readonly string[] = []): string {
@@ -425,8 +434,8 @@ export class WaveManager {
     // differently without touching this call site. Today expiry pays the same
     // progress rewards (milestones, best-wave, map unlock track waves survived,
     // not kills), which is why GameEngine.onWaveExpired shares that path.
-    // The victory wave has no next wave to carry its queue, and it takes longer than
-    // the timer to emit with its bosses last, so its expiry waits for the last spawn.
+    // The victory wave has no next wave to carry its queue, and enemies held back by the
+    // field cap can outlast the timer, so its expiry waits for the last spawn.
     const onVictoryWave = this.currentWave >= victoryWave;
     const timerExpired = this._waveGameTime >= getGameContent().economy.preEmptiveWaveTimer;
     if (timerExpired && (!onVictoryWave || this.waveFullyEmitted())) {
