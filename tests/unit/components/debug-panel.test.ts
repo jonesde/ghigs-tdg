@@ -130,4 +130,12 @@ describe("DebugPanel", () => {
     await clickButton(wrapper, "Kill All");
     expect(commands).toContainEqual(expect.objectContaining({ type: "action:debug", kind: "killAll" }));
   });
+
+  it("asks the worker to unlock all maps, because its save copy replaces the main thread's", async () => {
+    const { pinia } = mountDebugPanel();
+    const commands = recordCommands();
+    const wrapper = mount(DebugPanel, { global: { plugins: [pinia] } });
+    await clickButton(wrapper, "Unlock All Maps");
+    expect(commands).toContainEqual(expect.objectContaining({ type: "action:debug", kind: "unlockAllMaps" }));
+  });
 });

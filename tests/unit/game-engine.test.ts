@@ -3,6 +3,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { getGameContent } from "@/content/gameContent.js";
 import { DEFAULT_THEME_ID } from "@/render/themes/index.js";
+import { applyCommand } from "@/sim/applyCommand.js";
 import { Enemy } from "@/sim/enemies/Enemy.js";
 import { GameEngine } from "@/sim/GameEngine.js";
 import { GameState } from "@/sim/GameRunState.js";
@@ -686,6 +687,16 @@ describe("GameEngine", () => {
       expect(engine.runState.currentWave).toBe(50);
       expect(engine.waveManager!.currentWave).toBe(50);
       expect(engine.runState.timeScale).toBe(8);
+      expect(engine.persistDirty).toBe(true);
+    });
+
+    it("debug unlockAllMaps opens the last campaign map in the world being played, and saves it", () => {
+      engine.persistDirty = false;
+      const lastMapIndex = getGameContent().maps.levels.length - 1;
+      expect(engine.persistState.themeProgress[engine.themeId]?.highestUnlockedMap ?? 0).toBeLessThan(lastMapIndex);
+      const applied = applyCommand(engine, { commandId: 1, type: "action:debug", kind: "unlockAllMaps" });
+      expect(applied).toBe(true);
+      expect(engine.persistState.themeProgress[engine.themeId]?.highestUnlockedMap).toBe(lastMapIndex);
       expect(engine.persistDirty).toBe(true);
     });
 

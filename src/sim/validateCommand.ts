@@ -114,6 +114,7 @@ function debugReason(kind: string, amount: number | undefined): string | null {
       return null;
     case "skipWave":
     case "killAll":
+    case "unlockAllMaps":
       return null;
     default:
       return `action:debug unknown kind ${kind}`;

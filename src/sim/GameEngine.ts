@@ -86,6 +86,7 @@ import { NoopParticleSpawner } from "@/sim/ParticleSystem.js";
 import type { PersistState } from "@/sim/PersistState.js";
 import {
   cloneThemeProgress,
+  ensureThemeProgress,
   difficultyMultiplier as getDifficultyMultiplier,
   getDifficultyTick,
   addRunToHistory as persistAddRunToHistory,
@@ -1482,6 +1483,11 @@ export class GameEngine {
         this.syncEnemyCcdToTimeScale();
         break;
       }
+      case "unlockAllMaps":
+        ensureThemeProgress(this.persistState, this.themeId).highestUnlockedMap =
+          getGameContent().maps.levels.length - 1;
+        this.persistDirty = true;
+        break;
       case "skipWave":
         this.skipWave();
         break;

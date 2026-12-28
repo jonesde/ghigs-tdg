@@ -1,15 +1,12 @@
 <script setup lang="ts">
 import { ref } from "vue";
 import { usePanelDrag } from "@/composables/usePanelDrag.js";
-import { getGameContent } from "@/content/gameContent.js";
 import { dispatchCommand } from "@/sim/commandBus.js";
 import { nextTimeScale } from "@/sim/GameRunState.js";
 import { useGameStore } from "@/stores/game.js";
-import { usePersistStore } from "@/stores/persist.js";
 import { useUiStore } from "@/stores/ui.js";
 
 const gameStore = useGameStore();
-const persistStore = usePersistStore();
 const uiStore = useUiStore();
 
 const panelPos = ref({ x: 8, y: 48 });
@@ -49,8 +46,7 @@ function dbgWave() {
 }
 
 function dbgUnlockAll() {
-  // Unlock applies to the selected world's progress bucket.
-  persistStore.setHighestUnlockedMap(persistStore.lastSelectedThemeId, getGameContent().maps.levels.length - 1);
+  dispatchCommand({ commandId: 0, type: "action:debug", kind: "unlockAllMaps" });
 }
 
 function dbgSpeed() {

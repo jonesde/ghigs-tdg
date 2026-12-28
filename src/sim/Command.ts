@@ -12,6 +12,7 @@ export type DebugKind =
   | "setWave"
   | "skipWave"
   | "killAll"
+  | "unlockAllMaps"
   | "setTimeScale"
   | "setDebugPhysics";
 
