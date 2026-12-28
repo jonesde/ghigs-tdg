@@ -53,7 +53,7 @@
     ],
     "cannon": [
       { "name": "Wide Blast", "desc": "Increases splash radius by 50%." },
-      { "name": "Stun Shell", "desc": "Splash damage applies a 0.3s stun effect." },
+      { "name": "Stun Shell", "desc": "Shells stun the enemy they hit and every enemy in the splash for 0.3s." },
       { "name": "Anti-Air", "desc": "Shots can target and hit flying enemies." }
     ],
     "lightning": [

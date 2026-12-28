@@ -898,7 +898,9 @@ export class ProjectileManager {
       enemy.applySlow(projectile.slowFactor, projectile.slowDuration);
     }
 
-    if (projectile.stunDuration > 0) enemy.applyStun?.(projectile.stunDuration);
+    // Stun Shell stuns the hit enemy and the splash alike; the splash scan below skips the hit enemy.
+    const stunDuration = projectile.splashStun > 0 ? projectile.splashStun : projectile.stunDuration;
+    if (stunDuration > 0) enemy.applyStun?.(stunDuration);
 
     // Knockback distance is per tower in tiles; each enemy type's knockResist is
     // the only thing that shortens it, so it stays useful at every wave.
@@ -963,11 +965,7 @@ export class ProjectileManager {
         if (projectile.knockback > 0 && splashEnemy.applyKnockback) {
           splashEnemy.applyKnockback(projectile.knockback * tileSize);
         }
-        // Stun Shell uses splashStun; otherwise projectile stun applies to splash too.
-        const splashStunDuration = projectile.splashStun > 0 ? projectile.splashStun : projectile.stunDuration;
-        if (splashStunDuration > 0 && splashEnemy.applyStun) {
-          splashEnemy.applyStun(splashStunDuration);
-        }
+        if (stunDuration > 0) splashEnemy.applyStun?.(stunDuration);
       });
     }
 
