@@ -3,7 +3,7 @@
   "addonCosts": [100, 300, 500],
   "variantInfo": {
     "basic": {
-      "A": { "name": "Rapid Fire", "desc": "Fires 2× faster at 60% damage per shot; shreds shields 2.5× faster." },
+      "A": { "name": "Rapid Fire", "desc": "Fires 2× faster at half damage per shot; shreds shields 2.5× faster." },
       "B": { "name": "Heavy Shot", "desc": "Fires half as fast, each round deals double damage and ignores a third of enemy armor." }
     },
     "ice": {

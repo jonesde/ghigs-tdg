@@ -123,6 +123,8 @@ describe("computeTowerCoreStats", () => {
   });
 
   describe("closed-form progression", () => {
+    const rapidDamageFactor = 0.5;
+
     it("scales basic damage, fire rate, and range by the level multipliers", () => {
       for (let level = 1; level <= 7; level++) {
         const core = computeTowerCoreStats(towerBase.basic, "basic", level, null);
@@ -141,13 +143,13 @@ describe("computeTowerCoreStats", () => {
       const level4 = computeTowerCoreStats(towerBase.basic, "basic", 4, "A");
       expect(level4.damage).toBeCloseTo(baseDamage * levelDmgMult ** 3, 10);
       const level5 = computeTowerCoreStats(towerBase.basic, "basic", 5, "A");
-      expect(level5.damage).toBeCloseTo(baseDamage * levelDmgMult ** 4 * 0.6, 10);
+      expect(level5.damage).toBeCloseTo(baseDamage * levelDmgMult ** 4 * rapidDamageFactor, 10);
       expect(level5.fireRate).toBeCloseTo(
         towerBase.basic.fireRate * getGameContent().towers.tuning.levelRateMult ** 4 * 2,
         10,
       );
       const level7 = computeTowerCoreStats(towerBase.basic, "basic", 7, "A");
-      expect(level7.damage).toBeCloseTo(baseDamage * levelDmgMult ** 6 * 0.6, 10);
+      expect(level7.damage).toBeCloseTo(baseDamage * levelDmgMult ** 6 * rapidDamageFactor, 10);
       const levelRateMult = getGameContent().towers.tuning.levelRateMult;
       expect(level7.fireRate).toBeCloseTo(towerBase.basic.fireRate * levelRateMult ** 6 * 2, 10);
       expect(level7.fireRate).toBeLessThan(getGameContent().towers.tuning.maxFireRate);
@@ -158,7 +160,7 @@ describe("computeTowerCoreStats", () => {
       const level = 30;
       const capped = computeTowerCoreStats(towerBase.basic, "basic", level, "A");
       const rawRate = towerBase.basic.fireRate * tuning.levelRateMult ** (level - 1) * 2;
-      const rawDamage = towerBase.basic.damage * tuning.levelDmgMult ** (level - 1) * 0.6;
+      const rawDamage = towerBase.basic.damage * tuning.levelDmgMult ** (level - 1) * rapidDamageFactor;
       expect(capped.fireRate).toBe(tuning.maxFireRate);
       expect(capped.damage * capped.fireRate).toBeCloseTo(rawDamage * rawRate, 0);
     });

@@ -79,7 +79,7 @@
         "name": "Rapid",
         "statOps": [
           { "op": "mul", "field": "fireRate", "factor": 2 },
-          { "op": "mul", "field": "damage", "factor": 0.6 },
+          { "op": "mul", "field": "damage", "factor": 0.5 },
           { "op": "set", "field": "shieldBreaker", "value": 2.5 }
         ]
       },

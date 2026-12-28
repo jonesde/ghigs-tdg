@@ -315,13 +315,13 @@ describe("Tower", () => {
   });
 
   describe("variant modifications", () => {
-    it("Variant A (Rapid) increases fireRate by 3x and reduces damage to 0.6x", () => {
+    it("Variant A (Rapid) doubles fireRate and halves damage", () => {
       const tower = new Tower("basic", 0, 0, makeSave(), makeMockGrid());
       tower.level = 5;
       tower.variant = "A";
       const towerStats = tower.stats;
       const expectedRate = towerBase.basic.fireRate * levelRateMult ** 4 * 2;
-      const expectedDamage = towerBase.basic.damage * levelDmgMult ** 4 * 0.6;
+      const expectedDamage = towerBase.basic.damage * levelDmgMult ** 4 * 0.5;
       expect(towerStats.fireRate).toBeCloseTo(expectedRate, 4);
       expect(towerStats.damage).toBeCloseTo(expectedDamage, 4);
     });
