@@ -10,6 +10,7 @@ import type {
   SnapshotMeta,
   SupplyDropSnapshot,
 } from "@/sim/SimulationSnapshot.js";
+import { SVG_NS } from "./types.js";
 
 // Site art is authored in a 36x36 box (the tile size) and drawn smaller so a
 // building or cache sits inside its cell with a margin.
@@ -36,47 +37,54 @@ export function siteGlyphMarkup(
 }
 
 export class MapSiteLayer {
-  private layer: SVGGElement | null = null;
+  // Two groups, because boss rings and bombard shots change on every snapshot while the
+  // site glyphs carry a running CSS pulse that restarts whenever its node is replaced.
+  private siteGroup: SVGGElement | null = null;
+  private overlayGroup: SVGGElement | null = null;
   private siteArt: SiteArtMeta | null = null;
-  private lastMarkup = "";
   private siteSignature = "";
   private siteMarkup = "";
+  private overlayMarkup = "";
 
   init(layer: SVGGElement, siteArt: SiteArtMeta | null): void {
-    this.layer = layer;
+    this.siteGroup = document.createElementNS(SVG_NS, "g");
+    this.overlayGroup = document.createElementNS(SVG_NS, "g");
+    layer.append(this.siteGroup, this.overlayGroup);
     this.siteArt = siteArt;
-    this.siteSignature = "";
   }
 
   sync(snapshot: SimulationSnapshot): void {
     const meta = snapshot.meta;
-    // Site glyphs carry tooltips and HP bars, so they dominate this layer's string
-    // cost. A cheap signature keeps them out of the per-frame path; aura rings and
-    // bombard shots are rebuilt every call because they move every frame.
+    // Site glyphs carry labels and HP bars, so they dominate this layer's string cost.
+    // A cheap signature keeps them out of the per-frame path; aura rings and bombard
+    // shots are rebuilt every call because they move every frame.
     const signature = siteSignature(meta, this.siteArt != null);
     if (signature !== this.siteSignature) {
       this.siteSignature = signature;
-      this.siteMarkup = siteGlyphMarkup(
+      const siteMarkup = siteGlyphMarkup(
         meta.supplyDrops ?? [],
         meta.mapCaches ?? [],
         meta.mapBuildings ?? [],
         meta.currentWave,
         this.siteArt,
       );
+      if (siteMarkup !== this.siteMarkup && this.siteGroup) this.siteGroup.innerHTML = siteMarkup;
+      this.siteMarkup = siteMarkup;
     }
-    const markup = this.siteMarkup + overlayMarkup(snapshot);
-    if (markup === this.lastMarkup) return;
-    this.lastMarkup = markup;
-    if (this.layer) this.layer.innerHTML = markup;
+    const overlayMarkup = buildOverlayMarkup(snapshot);
+    if (overlayMarkup !== this.overlayMarkup && this.overlayGroup) this.overlayGroup.innerHTML = overlayMarkup;
+    this.overlayMarkup = overlayMarkup;
   }
 
   dispose(): void {
-    if (this.layer) this.layer.innerHTML = "";
-    this.layer = null;
+    this.siteGroup?.remove();
+    this.overlayGroup?.remove();
+    this.siteGroup = null;
+    this.overlayGroup = null;
     this.siteArt = null;
-    this.lastMarkup = "";
     this.siteSignature = "";
     this.siteMarkup = "";
+    this.overlayMarkup = "";
   }
 }
 
@@ -95,7 +103,7 @@ function siteSignature(meta: SnapshotMeta, hasSiteArt: boolean): string {
   return signature;
 }
 
-function overlayMarkup(snapshot: SimulationSnapshot): string {
+function buildOverlayMarkup(snapshot: SimulationSnapshot): string {
   const meta = snapshot.meta;
   const tileSize = meta.tileSize ?? 36;
   const parts: string[] = [];

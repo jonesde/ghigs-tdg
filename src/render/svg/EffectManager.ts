@@ -99,6 +99,9 @@ export class EffectManager {
   private baseRangeCirclePool: SVGCircleElement[] = [];
   private buildRangeCircleEl: SVGCircleElement | null = null;
   private buildBaseRangeCircleEl: SVGCircleElement | null = null;
+  // The preview and the selection show at the same time in the normal build flow, so
+  // each has its own splash circle, like the range circles.
+  private buildSplashCircleEl: SVGCircleElement | null = null;
   private splashCircleEl: SVGCircleElement | null = null;
   private upgradeButtonEl: SVGGElement | null = null;
   private upgradeButtonBgEl: SVGRectElement | null = null;
@@ -126,7 +129,6 @@ export class EffectManager {
   private lastSelectedTowerId: string | null = null;
   private lastSelectedTowerLevel: number = 0;
   private lastSelectedTowerRange: number = Number.NaN;
-  private buildSplashVisible = false;
 
   init(layer: SVGGElement): void {
     for (let i = 0; i < LIGHTNING_POOL_SIZE; i++) {
@@ -195,13 +197,8 @@ export class EffectManager {
     this.buildBaseRangeCircleEl.style.visibility = "hidden";
     layer.appendChild(this.buildBaseRangeCircleEl);
 
-    this.splashCircleEl = document.createElementNS(SVG_NS, "circle");
-    this.splashCircleEl.setAttribute("fill", "none");
-    this.splashCircleEl.setAttribute("stroke", "rgba(255,180,40,0.75)");
-    this.splashCircleEl.setAttribute("stroke-width", "1.5");
-    this.splashCircleEl.setAttribute("stroke-dasharray", "3,3");
-    this.splashCircleEl.style.visibility = "hidden";
-    layer.appendChild(this.splashCircleEl);
+    this.buildSplashCircleEl = this.createSplashCircle(layer);
+    this.splashCircleEl = this.createSplashCircle(layer);
 
     this.upgradeButtonEl = document.createElementNS(SVG_NS, "g");
     this.upgradeButtonEl.style.visibility = "hidden";
@@ -233,6 +230,17 @@ export class EffectManager {
     this.selectedTileRectEl.setAttribute("stroke-width", "2");
     this.selectedTileRectEl.style.visibility = "hidden";
     layer.appendChild(this.selectedTileRectEl);
+  }
+
+  private createSplashCircle(layer: SVGGElement): SVGCircleElement {
+    const circle = document.createElementNS(SVG_NS, "circle");
+    circle.setAttribute("fill", "none");
+    circle.setAttribute("stroke", "rgba(255,180,40,0.75)");
+    circle.setAttribute("stroke-width", "1.5");
+    circle.setAttribute("stroke-dasharray", "3,3");
+    circle.style.visibility = "hidden";
+    layer.appendChild(circle);
+    return circle;
   }
 
   // `life` is what remains of the effect, so a caller that already spent part of
@@ -642,21 +650,19 @@ export class EffectManager {
       }
 
       const splashTiles = towerBase[selectedTowerType]?.splash ?? 0;
-      this.buildSplashVisible = splashTiles > 0;
-      if (this.splashCircleEl) {
+      if (this.buildSplashCircleEl) {
         if (splashTiles > 0) {
-          this.splashCircleEl.style.visibility = "visible";
+          this.buildSplashCircleEl.style.visibility = "visible";
           // Splash circle sits one tile above the preview so it does not overlap
           // the centered range circle, keeping the two radii visually distinct.
-          this.splashCircleEl.setAttribute("transform", `translate(${centerX}, ${centerY - TILE_SIZE})`);
-          this.splashCircleEl.setAttribute("r", String(splashTiles * TILE_SIZE));
-          this.splashCircleEl.setAttribute("stroke", buildValid ? "rgba(255,180,40,0.75)" : "rgba(255,0,0,0.6)");
+          this.buildSplashCircleEl.setAttribute("transform", `translate(${centerX}, ${centerY - TILE_SIZE})`);
+          this.buildSplashCircleEl.setAttribute("r", String(splashTiles * TILE_SIZE));
+          this.buildSplashCircleEl.setAttribute("stroke", buildValid ? "rgba(255,180,40,0.75)" : "rgba(255,0,0,0.6)");
         } else {
-          this.splashCircleEl.style.visibility = "hidden";
+          this.buildSplashCircleEl.style.visibility = "hidden";
         }
       }
     } else {
-      this.buildSplashVisible = false;
       if (this.buildPreviewEl) {
         this.buildPreviewEl.style.visibility = "hidden";
       }
@@ -669,8 +675,8 @@ export class EffectManager {
       if (this.buildBaseRangeCircleEl) {
         this.buildBaseRangeCircleEl.style.visibility = "hidden";
       }
-      if (this.splashCircleEl) {
-        this.splashCircleEl.style.visibility = "hidden";
+      if (this.buildSplashCircleEl) {
+        this.buildSplashCircleEl.style.visibility = "hidden";
       }
     }
   }
@@ -758,8 +764,7 @@ export class EffectManager {
       if (this.rangeCircleEl) {
         this.rangeCircleEl.style.visibility = "hidden";
       }
-      // The build preview uses this same circle. Leave it up when that preview is showing one.
-      if (this.splashCircleEl && !this.buildSplashVisible) {
+      if (this.splashCircleEl) {
         this.splashCircleEl.style.visibility = "hidden";
       }
     }
@@ -860,6 +865,9 @@ export class EffectManager {
     }
     if (this.buildBaseRangeCircleEl?.parentNode) {
       this.buildBaseRangeCircleEl.parentNode.removeChild(this.buildBaseRangeCircleEl);
+    }
+    if (this.buildSplashCircleEl?.parentNode) {
+      this.buildSplashCircleEl.parentNode.removeChild(this.buildSplashCircleEl);
     }
     if (this.splashCircleEl?.parentNode) {
       this.splashCircleEl.parentNode.removeChild(this.splashCircleEl);

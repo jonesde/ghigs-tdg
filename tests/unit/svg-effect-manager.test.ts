@@ -2,7 +2,9 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { EffectManager } from "@/render/svg/EffectManager.js";
 import { LIGHTNING_POOL_SIZE, STUN_POOL_SIZE } from "@/render/svg/types.js";
+import { buildSnapshot } from "@/sim/SnapshotSerializer.js";
 import { fixedDeltaSeconds } from "@/sim/stepBudget.js";
+import { buildTestTower, createTestEngine, selectTestTower } from "../helpers/engine-snapshot.js";
 
 // Matches lightningLifeSeconds / stunMarkSeconds on the manager side.
 const LIGHTNING_LIFE = 1 / 3;
@@ -384,31 +386,32 @@ describe("EffectManager", () => {
   });
 
   describe("splash damage circle", () => {
-    function splashCircle(): SVGCircleElement {
-      const circles = Array.from(layer.querySelectorAll("circle")) as SVGCircleElement[];
-      return circles.find((circle) => circle.getAttribute("stroke-dasharray") === "3,3")!;
+    // Init order: the build preview's circle, then the selected tower's.
+    function splashCircles(): SVGCircleElement[] {
+      return Array.from(layer.querySelectorAll('circle[stroke-dasharray="3,3"]')) as SVGCircleElement[];
     }
+    const buildSplash = () => splashCircles()[0]!;
+    const selectionSplash = () => splashCircles()[1]!;
 
     function makeGrid(opts: { isPath: (x: number, y: number) => boolean; blocked?: Set<string> }): unknown {
       return { isPath: opts.isPath, inBounds: () => true, blocked: opts.blocked ?? new Set<string>() };
     }
 
-    it("creates a hidden dotted splash circle on init", () => {
-      const splash = splashCircle();
-      expect(splash).toBeTruthy();
-      expect(splash.style.visibility).toBe("hidden");
-      expect(splash.getAttribute("stroke-dasharray")).toBe("3,3");
+    it("creates hidden dotted splash circles for the preview and the selection on init", () => {
+      expect(splashCircles()).toHaveLength(2);
+      for (const splash of splashCircles()) expect(splash.style.visibility).toBe("hidden");
     });
 
     it("hides the splash circle when nothing is selected or building", () => {
       manager.syncFromGameEngine(null, null, null, null, false, fixedDeltaSeconds);
-      expect(splashCircle().style.visibility).toBe("hidden");
+      expect(buildSplash().style.visibility).toBe("hidden");
+      expect(selectionSplash().style.visibility).toBe("hidden");
     });
 
     it("draws the splash circle one tile above the preview in build mode (cannon)", () => {
       const buildTilePos = { tileX: 2, tileY: 3 };
       manager.syncFromGameEngine(buildTilePos, "cannon", null, null, true, fixedDeltaSeconds);
-      const splash = splashCircle();
+      const splash = buildSplash();
       expect(splash.style.visibility).toBe("visible");
       // center of tile (2,3) is (90,126); splash sits one tile (36px) above -> y=90
       expect(splash.getAttribute("transform")).toBe("translate(90, 90)");
@@ -419,7 +422,7 @@ describe("EffectManager", () => {
     it("hides the splash circle in build mode for a no-splash tower", () => {
       const buildTilePos = { tileX: 2, tileY: 3 };
       manager.syncFromGameEngine(buildTilePos, "basic", null, null, true, fixedDeltaSeconds);
-      expect(splashCircle().style.visibility).toBe("hidden");
+      expect(buildSplash().style.visibility).toBe("hidden");
     });
 
     it("anchors the splash circle on the nearest unoccupied path tile for a selected tower", () => {
@@ -435,7 +438,7 @@ describe("EffectManager", () => {
         stats: { splash: 0.5 },
       };
       manager.syncFromGameEngine(null, null, null, selectedTower, false, fixedDeltaSeconds, grid as never);
-      const splash = splashCircle();
+      const splash = selectionSplash();
       expect(splash.style.visibility).toBe("visible");
       // nearest path tile is (3,2) -> center (126,90); tower tile (2,2) is avoided
       expect(splash.getAttribute("transform")).toBe("translate(126, 90)");
@@ -455,7 +458,7 @@ describe("EffectManager", () => {
         stats: { splash: 0.5 },
       };
       manager.syncFromGameEngine(null, null, null, selectedTower, false, fixedDeltaSeconds, grid as never);
-      const splash = splashCircle();
+      const splash = selectionSplash();
       expect(splash.style.visibility).toBe("visible");
       expect(splash.getAttribute("transform")).toBe("translate(90, 90)");
     });
@@ -473,7 +476,7 @@ describe("EffectManager", () => {
         stats: { splash: 0 },
       };
       manager.syncFromGameEngine(null, null, null, selectedTower, false, fixedDeltaSeconds, grid as never);
-      expect(splashCircle().style.visibility).toBe("hidden");
+      expect(selectionSplash().style.visibility).toBe("hidden");
     });
 
     it("hides the selected splash circle on deselect and keeps a later cannon preview", () => {
@@ -489,12 +492,26 @@ describe("EffectManager", () => {
         stats: { splash: 0.5 },
       };
       manager.syncFromGameEngine(null, null, null, selectedTower, false, fixedDeltaSeconds);
-      expect(splashCircle().style.visibility).toBe("visible");
+      expect(selectionSplash().style.visibility).toBe("visible");
       manager.syncFromGameEngine(null, null, null, null, false, fixedDeltaSeconds);
-      expect(splashCircle().style.visibility).toBe("hidden");
+      expect(selectionSplash().style.visibility).toBe("hidden");
       manager.syncFromGameEngine({ tileX: 2, tileY: 3 }, "cannon", null, null, true, fixedDeltaSeconds);
-      expect(splashCircle().style.visibility).toBe("visible");
-      expect(splashCircle().getAttribute("stroke-dasharray")).toBe("3,3");
+      expect(buildSplash().style.visibility).toBe("visible");
+      expect(buildSplash().getAttribute("stroke-dasharray")).toBe("3,3");
+    });
+
+    it.each(["basic", "cannon"])("previews a cannon's splash while a %s tower stays selected", (selectedType) => {
+      const engine = createTestEngine();
+      const tower = buildTestTower(engine, selectedType);
+      selectTestTower(engine, tower);
+      const selected = buildSnapshot(engine, 0).towers.find((entry) => entry.id === String(tower.id))!;
+      const sync = () =>
+        manager.syncFromGameEngine({ tileX: 9, tileY: 9 }, "cannon", null, selected, true, 0, engine.grid);
+      sync();
+      sync();
+      expect(buildSplash().style.visibility).toBe("visible");
+      expect(buildSplash().getAttribute("transform")).toBe(`translate(${9.5 * 36}, ${8.5 * 36})`);
+      expect(selectionSplash().style.visibility).toBe(selectedType === "cannon" ? "visible" : "hidden");
     });
 
     it("does not crash when grid is null for a selected tower", () => {
@@ -509,7 +526,7 @@ describe("EffectManager", () => {
         stats: { splash: 0.5 },
       };
       manager.syncFromGameEngine(null, null, null, selectedTower, false, fixedDeltaSeconds, null);
-      const splash = splashCircle();
+      const splash = selectionSplash();
       expect(splash.style.visibility).toBe("visible");
       expect(splash.getAttribute("transform")).toBe("translate(90, 90)");
     });

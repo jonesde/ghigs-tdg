@@ -25,6 +25,7 @@ export class UiOverlayManager {
   private hpBarPool: SVGRectElement[] = [];
   private shieldBarPool: SVGRectElement[] = [];
   private bossTextPool: SVGTextElement[] = [];
+  private pendingLabelLayer: SVGGElement | null = null;
   private pendingTextPool: SVGTextElement[] = [];
   // Dirty-check caches: parallel arrays indexed by bar group (every 3 elements = 1 bar)
   private hpLastTransform: string[] = [];
@@ -36,7 +37,6 @@ export class UiOverlayManager {
   private bossLastText: string[] = [];
   private pendingLastTransform: string[] = [];
   private pendingLastText: string[] = [];
-  private pendingLastCounts: number[] = [];
   private baseHealthBarPool: SVGRectElement[] = [];
   private baseHealthLastTransform: string = "";
   private baseHealthLastWidth: string = "";
@@ -112,20 +112,8 @@ export class UiOverlayManager {
       this.bossLastText.push("");
     }
 
-    for (let i = 0; i < 4; i++) {
-      const text = document.createElementNS(SVG_NS, "text");
-      text.style.visibility = "hidden";
-      text.setAttribute("fill", "#ffff00");
-      text.setAttribute("font-size", "8");
-      text.setAttribute("font-weight", "bold");
-      text.setAttribute("font-family", "sans-serif");
-      text.setAttribute("text-anchor", "middle");
-      text.setAttribute("dominant-baseline", "central");
-      layer.appendChild(text);
-      this.pendingTextPool.push(text);
-      this.pendingLastTransform.push("");
-      this.pendingLastText.push("");
-    }
+    this.pendingLabelLayer = document.createElementNS(SVG_NS, "g");
+    layer.appendChild(this.pendingLabelLayer);
 
     const baseBg = document.createElementNS(SVG_NS, "rect");
     baseBg.style.visibility = "hidden";
@@ -380,29 +368,29 @@ export class UiOverlayManager {
     }
   }
 
-  syncPendingQueueOverlays(grid: Grid, spawnStates: SpawnStateSnapshot[]): void {
-    const spawnCount = grid.spawns.length;
-    if (spawnCount === this.pendingLastCounts.length) {
-      let countsUnchanged = true;
-      for (let spawnIndex = 0; spawnIndex < spawnCount; spawnIndex++) {
-        const pendingCount = spawnStates[spawnIndex]?.pendingCount ?? 0;
-        if (pendingCount !== this.pendingLastCounts[spawnIndex]) {
-          countsUnchanged = false;
-          break;
-        }
-      }
-      if (countsUnchanged) return;
-    } else {
-      this.pendingLastCounts = new Array(spawnCount).fill(0);
-    }
+  // A progressive board gains spawns and moves their tiles as it grows, so the pool
+  // follows the number of waiting spawns.
+  private addPendingLabel(): void {
+    const text = document.createElementNS(SVG_NS, "text");
+    text.setAttribute("fill", "#ffff00");
+    text.setAttribute("font-size", "8");
+    text.setAttribute("font-weight", "bold");
+    text.setAttribute("font-family", "sans-serif");
+    text.setAttribute("text-anchor", "middle");
+    text.setAttribute("dominant-baseline", "central");
+    this.pendingLabelLayer?.appendChild(text);
+    this.pendingTextPool.push(text);
+    this.pendingLastTransform.push("");
+    this.pendingLastText.push("");
+  }
 
+  syncPendingQueueOverlays(grid: Grid, spawnStates: SpawnStateSnapshot[]): void {
     let textIndex = 0;
     for (let spawnIndex = 0; spawnIndex < grid.spawns.length; spawnIndex++) {
       const spawnState = spawnStates[spawnIndex];
       const pendingCount = spawnState?.pendingCount ?? 0;
-      this.pendingLastCounts[spawnIndex] = pendingCount;
       if (pendingCount <= 0) continue;
-      if (textIndex >= this.pendingTextPool.length) break;
+      if (textIndex >= this.pendingTextPool.length) this.addPendingLabel();
 
       const text = this.pendingTextPool[textIndex]!;
       const spawnTile = grid.spawns[spawnIndex]!;
@@ -483,11 +471,8 @@ export class UiOverlayManager {
     }
     this.bossLastTransform = [];
     this.bossLastText = [];
-    for (const el of this.pendingTextPool) {
-      if (el.parentNode) {
-        el.parentNode.removeChild(el);
-      }
-    }
+    this.pendingLabelLayer?.remove();
+    this.pendingLabelLayer = null;
     this.pendingLastTransform = [];
     this.pendingLastText = [];
     this.hpBarPool = [];

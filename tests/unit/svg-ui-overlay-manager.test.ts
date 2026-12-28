@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { HP_BAR_POOL_SIZE, SHIELD_BAR_POOL_SIZE, SVG_NS, TOWER_HP_BAR_POOL_SIZE } from "@/render/svg/types.js";
 import { UiOverlayManager } from "@/render/svg/UiOverlayManager.js";
+import { Grid } from "@/sim/grid/Grid.js";
+import type { SpawnStateSnapshot } from "@/sim/SimulationSnapshot.js";
 import { buildSnapshot } from "@/sim/SnapshotSerializer.js";
 import { buildTestTower, createTestEngine } from "../helpers/engine-snapshot.js";
 
@@ -316,5 +318,52 @@ describe("UiOverlayManager base health bar", () => {
     expect(baseBarRects()[2]!.getAttribute("fill")).toBe("#ffd84d");
     manager.syncBaseHealthBar(fakeGrid, 10, 100);
     expect(baseBarRects()[2]!.getAttribute("fill")).toBe("#e05548");
+  });
+});
+
+describe("UiOverlayManager pending spawn labels", () => {
+  function gridWithSpawns(spawnTiles: number[]): Grid {
+    const map = {
+      width: 20,
+      height: 1,
+      tiles: [Array.from({ length: 20 }, () => ({ type: "path", height: 0 }))],
+      spawns: spawnTiles.map((x) => ({ x, y: 0 })),
+      base: { x: 0, y: 0 },
+    };
+    return new Grid(map);
+  }
+
+  function waiting(...counts: number[]): SpawnStateSnapshot[] {
+    return counts.map((pendingCount) => ({ pendingCount }) as SpawnStateSnapshot);
+  }
+
+  function visibleLabels(layer: SVGGElement): { text: string | null; transform: string | null }[] {
+    return Array.from(layer.querySelectorAll("text"))
+      .filter((element) => element.style.visibility === "visible")
+      .map((element) => ({ text: element.textContent, transform: element.getAttribute("transform") }));
+  }
+
+  let manager: UiOverlayManager;
+  let layer: SVGGElement;
+
+  beforeEach(() => {
+    layer = makeLayer();
+    manager = new UiOverlayManager();
+    manager.init(layer);
+  });
+
+  it("follows a spawn whose tile moved while its count stayed the same", () => {
+    manager.syncPendingQueueOverlays(gridWithSpawns([2]), waiting(5));
+    expect(visibleLabels(layer)).toEqual([{ text: "+5", transform: "translate(90, 18)" }]);
+    manager.syncPendingQueueOverlays(gridWithSpawns([8]), waiting(5));
+    expect(visibleLabels(layer)).toEqual([{ text: "+5", transform: "translate(306, 18)" }]);
+  });
+
+  it("labels every waiting spawn and hides the labels that empty", () => {
+    const grid = gridWithSpawns([1, 3, 5, 7, 9, 11, 13]);
+    manager.syncPendingQueueOverlays(grid, waiting(1, 2, 3, 4, 5, 6, 7));
+    expect(visibleLabels(layer).map((label) => label.text)).toEqual(["+1", "+2", "+3", "+4", "+5", "+6", "+7"]);
+    manager.syncPendingQueueOverlays(grid, waiting(0, 0, 3, 0, 0, 0, 0));
+    expect(visibleLabels(layer)).toEqual([{ text: "+3", transform: "translate(198, 18)" }]);
   });
 });

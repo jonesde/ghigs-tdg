@@ -31,23 +31,32 @@ function siteArt(): SiteArtMeta {
 
 function makeLayer(siteArtMeta: SiteArtMeta | null = null): {
   layer: MapSiteLayer;
+  group: SVGGElement;
   readMarkup: () => string;
-  writeCount: () => number;
+  writeCounts: () => { sites: number; overlay: number };
 } {
   const layer = new MapSiteLayer();
   const group = document.createElementNS(SVG_NS, "g");
-  let markup = "";
-  let writes = 0;
-  Object.defineProperty(group, "innerHTML", {
-    configurable: true,
-    get: () => markup,
-    set: (value: string) => {
-      markup = value;
-      writes++;
-    },
-  });
   layer.init(group, siteArtMeta);
-  return { layer, readMarkup: () => markup, writeCount: () => writes };
+  // The site glyphs and the moving overlay each own one child group.
+  const recorders = Array.from(group.children, (child) => {
+    const recorder = { markup: "", writes: 0 };
+    Object.defineProperty(child, "innerHTML", {
+      configurable: true,
+      get: () => recorder.markup,
+      set: (value: string) => {
+        recorder.markup = value;
+        recorder.writes++;
+      },
+    });
+    return recorder;
+  });
+  return {
+    layer,
+    group,
+    readMarkup: () => recorders.map((recorder) => recorder.markup).join(""),
+    writeCounts: () => ({ sites: recorders[0]!.writes, overlay: recorders[1]!.writes }),
+  };
 }
 
 function engineWithSites(): ReturnType<typeof createTestEngine> {
@@ -69,10 +78,10 @@ describe("map site layer", () => {
     if (!auraBoss) throw new Error("no boss");
     auraBoss.bossAbility = "speedAura";
 
-    const { layer, readMarkup, writeCount } = makeLayer();
+    const { layer, group, readMarkup, writeCounts } = makeLayer();
     const snapshot = buildSnapshot(engine, 0);
     layer.sync(snapshot);
-    expect(writeCount()).toBe(1);
+    expect(writeCounts()).toEqual({ sites: 1, overlay: 1 });
     const first = readMarkup();
     expect(first).toContain('aria-label="Boss package');
     expect(first).toContain('class="site-pulse"');
@@ -90,7 +99,7 @@ describe("map site layer", () => {
     expect(first).not.toContain("<title>");
 
     layer.sync(buildSnapshot(engine, 1));
-    expect(writeCount()).toBe(1);
+    expect(writeCounts()).toEqual({ sites: 1, overlay: 1 });
 
     const changed = buildSnapshot(engine, 2);
     const cache = changed.meta.mapCaches?.[0];
@@ -98,7 +107,7 @@ describe("map site layer", () => {
     changed.meta.currentWave = 7;
     cache.hp = Math.max(1, cache.hp - 1);
     layer.sync(changed);
-    expect(writeCount()).toBe(2);
+    expect(writeCounts()).toEqual({ sites: 2, overlay: 1 });
     const updated = readMarkup();
     expect(updated).toContain(`unlock for ${cacheOpenGold(7)} gold`);
     expect(updated).toContain(`Cache ${Math.ceil(cache.hp)}/`);
@@ -108,12 +117,30 @@ describe("map site layer", () => {
     // Unlocking without touching hp changes the label, so it has to rewrite too.
     cache.unlocked = true;
     layer.sync(changed);
-    expect(writeCount()).toBe(3);
+    expect(writeCounts()).toEqual({ sites: 3, overlay: 1 });
     expect(readMarkup()).toContain("Cache unlocked");
 
     layer.dispose();
-    expect(readMarkup()).toBe("");
-    expect(writeCount()).toBe(4);
+    expect(group.childNodes).toHaveLength(0);
+  });
+
+  it("keeps the pulse node, and so its CSS animation, while a boss aura moves", () => {
+    const engine = engineWithSites();
+    const auraBoss = engine.enemyManager!.spawn("boss", 1, 0, 10)!;
+    auraBoss.bossAbility = "speedAura";
+    const layer = new MapSiteLayer();
+    const group = document.createElementNS(SVG_NS, "g");
+    layer.init(group, null);
+    layer.sync(buildSnapshot(engine, 0));
+    const pulse = group.querySelector(".site-pulse");
+    const ringMarkup = () => group.querySelector('[stroke="#c98aff"]')!.outerHTML;
+    const firstRing = ringMarkup();
+    expect(pulse).not.toBeNull();
+
+    auraBoss.x += 5;
+    layer.sync(buildSnapshot(engine, 1));
+    expect(ringMarkup()).not.toBe(firstRing);
+    expect(group.querySelector(".site-pulse")).toBe(pulse);
   });
 
   it("draws theme site art as 26px symbol references instead of rects and icon text", () => {
