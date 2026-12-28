@@ -54,6 +54,7 @@
     "staticFieldSlowAmt": 0.15,
     "staticFieldSlowDur": 0.5,
     "staticFieldRange": 2,
+    "doubleDischargeDamageMult": 0.5,
     "burnCircuitDmgMult": 1.2,
     "burnCircuitDuration": 2,
     "markTargetDuration": 3,

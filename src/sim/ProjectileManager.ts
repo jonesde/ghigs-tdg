@@ -1192,7 +1192,8 @@ export class ProjectileManager {
       phaseEnd(activePerfSink(), "lightningSearchMs", dischargeSearchStartedAt);
       if (secondTarget) {
         const secondIsCrit = critChance > 0 && this.rng() < critChance;
-        const secondDamage = finalDamage * 0.5 * (secondIsCrit ? 2 : 1);
+        const dischargeDamage = finalDamage * getGameContent().towers.tuning.doubleDischargeDamageMult;
+        const secondDamage = dischargeDamage * (secondIsCrit ? 2 : 1);
         const secondDealt =
           secondTarget.takeDamage(
             damageAgainstFlying(secondDamage, flyingDamageMult, secondTarget.flyingHeight),

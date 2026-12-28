@@ -1,5 +1,6 @@
 /** @vitest-environment node */
 import { describe, expect, it, vi } from "vitest";
+import { getGameContent } from "@/content/gameContent.js";
 import { EnemyManager } from "@/sim/enemies/EnemyManager.js";
 import { Grid } from "@/sim/grid/Grid.js";
 import { NoopParticleSpawner } from "@/sim/ParticleSystem.js";
@@ -193,6 +194,29 @@ describe("Shatterpoint with lightning", () => {
     expect(withKeystone).toEqual(hitPointsLost(armor / 2, false));
     const withoutKeystone = hitPointsLost(armor, false);
     for (const [index, lost] of withKeystone.entries()) expect(lost).toBeGreaterThan(withoutKeystone[index]!);
+  });
+});
+
+describe("Double Discharge", () => {
+  it("strikes a second enemy for the damage share in the pack", () => {
+    const grid = new Grid(makeBastionMap());
+    const enemyManager = new EnemyManager(grid, new NoopParticleSpawner(), 0);
+    const [first, second] = [60, 80].map((offsetX) =>
+      Object.assign(enemyManager.spawn("minion", 1, 0, 1)!, { x: offsetX, y: 0, hp: 1e6, maxHp: 1e6 }),
+    );
+    const manager = new ProjectileManager(enemyManager, null, null, grid);
+    manager.fireLightning({
+      originX: 0,
+      originY: 0,
+      damage: 100,
+      towerLevel: 1,
+      targetId: first!.id,
+      stunDuration: 0,
+      chain: 0,
+      doubleDischarge: 1,
+      range: 10,
+    });
+    expect(1e6 - second!.hp).toBeCloseTo((1e6 - first!.hp) * getGameContent().towers.tuning.doubleDischargeDamageMult);
   });
 });
 

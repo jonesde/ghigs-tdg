@@ -58,7 +58,7 @@
     ],
     "lightning": [
       { "name": "Static Field", "desc": "Tower emits a field that slows nearby enemies by 15%." },
-      { "name": "Double Discharge", "desc": "10% chance to fire a second bolt instantly." },
+      { "name": "Double Discharge", "desc": "10% chance to fire a second bolt instantly for half damage." },
       { "name": "Burn Circuit", "desc": "Chained enemies are burned for chain damage x 1.2 DPS over 2 seconds." }
     ],
     "railgun": [

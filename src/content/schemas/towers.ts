@@ -83,6 +83,7 @@ export const TowerTuningSchema = z.object({
   staticFieldSlowAmt: z.number(),
   staticFieldSlowDur: z.number(),
   staticFieldRange: z.number(),
+  doubleDischargeDamageMult: z.number(),
   burnCircuitDmgMult: z.number(),
   burnCircuitDuration: z.number(),
   markTargetDuration: z.number(),
