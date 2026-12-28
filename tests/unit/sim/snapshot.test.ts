@@ -150,6 +150,8 @@ describe("SnapshotSerializer (Phase 5)", () => {
     // Finding 1a: derived fields are shipped only for the selected tower.
     engine.runState.selectedTowerId = String(tower.id);
     const enemy = new Enemy("boss", 2, 0, grid, 1, 0, engine.themeBundle.active, null);
+    enemy.moveAngle = -2;
+    enemy.facingAngle = 1.25;
     engine.enemyManager.enemies.push(enemy);
 
     const snap = buildSnapshot(engine, 0);
@@ -158,7 +160,7 @@ describe("SnapshotSerializer (Phase 5)", () => {
     expect(e.isBoss).toBe(true);
     expect(e.radius).toBeGreaterThan(0);
     expect(e.x).toBe(enemy.x);
-    expect(e.angle).toBe(enemy.moveAngle);
+    expect(e.angle).toBe(1.25);
     expect(e.statusEffects).toBeInstanceOf(Array);
     // Animation shipping (Block D2): frame payloads are no longer serialized;
     // the render resolves timing from the active theme by type.

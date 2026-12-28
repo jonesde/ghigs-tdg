@@ -1,17 +1,17 @@
 import type { MapsContent, ThemeMapsOverride } from "@/content/schemas/maps.js";
 import { resolveThemeMaps } from "@/content/themeMaps.js";
 import {
+  type EffectArtMeta,
   type EnemyVisualMeta,
   type MapThemeAnimation,
   type MapThemeData,
   type MapThemeFrame,
+  type RegionGroundMeta,
   type RegionMapLayout,
   type RegionVisualMeta,
   type SiteArtMeta,
   type SpawnPointVisualMeta,
   TILE_KINDS,
-  type TileKind,
-  type TileKindImages,
   type TowerVisualMeta,
 } from "./index.js";
 
@@ -51,19 +51,21 @@ async function resolveImage(image: string): Promise<string> {
   return image;
 }
 
-// Theme JSON may write one tile image or a list of variants; both normalize to
-// a non-empty list with the primary art first.
-type RawTileImages = Record<TileKind, string | string[]>;
+async function normalizeGroundImage(image: string): Promise<string> {
+  return stripSvgWrapper(await resolveImage(image));
+}
 
-async function resolveTileImages(rawTiles: RawTileImages): Promise<TileKindImages> {
-  const resolved = {} as TileKindImages;
+async function normalizeRegionGround(raw: RegionGroundMeta): Promise<RegionGroundMeta> {
+  const surfaces = {} as RegionGroundMeta["surfaces"];
   for (const kind of TILE_KINDS) {
-    const raw = rawTiles[kind];
-    const images = Array.isArray(raw) ? raw : [raw];
-    const stripped = await Promise.all(images.map((image) => resolveImage(image)));
-    resolved[kind] = stripped.map(stripSvgWrapper);
+    const { fill, detail, decorations } = raw.surfaces[kind];
+    surfaces[kind] = {
+      fill,
+      detail: await normalizeGroundImage(detail),
+      decorations: await Promise.all(decorations.map(normalizeGroundImage)),
+    };
   }
-  return resolved;
+  return { ...raw, surfaces, tone: await normalizeGroundImage(raw.tone) };
 }
 
 async function normalizeAnimation(raw: { duration: number; frames: { image: string }[] }): Promise<MapThemeAnimation> {
@@ -75,44 +77,81 @@ async function normalizeAnimation(raw: { duration: number; frames: { image: stri
   return { duration: raw.duration, referenceImages };
 }
 
+interface RawAnimation {
+  duration: number;
+  frames: { image: string }[];
+}
+
+// Shared gradients are authored once per unit. Each frame is decoded as its own document,
+// so every frame needs its own copy, placed inside the frame's <svg> wrapper when it has one.
+function withDefs(svgContent: string, defs: string | undefined): string {
+  if (!defs) return svgContent;
+  const openTag = svgContent.match(/^<svg[^>]*>/)?.[0] ?? "";
+  return `${openTag}<defs>${defs}</defs>${svgContent.slice(openTag.length)}`;
+}
+
+async function normalizeUnitAnimation(raw: RawAnimation, defs: string | undefined): Promise<MapThemeAnimation> {
+  const animation = await normalizeAnimation(raw);
+  return {
+    duration: animation.duration,
+    referenceImages: animation.referenceImages.map((frame) => ({ svg: withDefs(frame.svg, defs) })),
+  };
+}
+
+async function normalizeUnitImage(image: string, defs: string | undefined): Promise<string> {
+  return withDefs(stripSvgWrapper(await resolveImage(image)), defs);
+}
+
 async function normalizeTowerVisual(raw: {
   name: string;
   color: string;
   icon: string;
-  animation: { duration: number; frames: { image: string }[] } | null;
-  walking?: { duration: number; frames: { image: string }[] };
+  defs?: string;
+  mount?: string;
+  animation: RawAnimation | null;
+  shot?: string;
 }): Promise<TowerVisualMeta> {
-  const animation = raw.animation ? await normalizeAnimation(raw.animation) : null;
-  const walking = raw.walking ? await normalizeAnimation(raw.walking) : null;
-  return { name: raw.name, color: raw.color, icon: raw.icon, animation, walking };
+  const animation = raw.animation ? await normalizeUnitAnimation(raw.animation, raw.defs) : null;
+  const visual: TowerVisualMeta = { name: raw.name, color: raw.color, icon: raw.icon, animation };
+  if (raw.mount) visual.mount = await normalizeUnitImage(raw.mount, raw.defs);
+  if (raw.shot) visual.shot = await normalizeUnitImage(raw.shot, raw.defs);
+  return visual;
 }
 
 async function normalizeEnemyVisual(raw: {
   name: string;
   color: string;
   shape: string;
-  walking: { duration: number; frames: { image: string }[] };
-  hitReaction?: { duration: number; frames: { image: string }[] };
-  attack?: { duration: number; frames: { image: string }[] };
+  defs?: string;
+  walking: RawAnimation;
+  attack?: RawAnimation;
 }): Promise<EnemyVisualMeta> {
-  const walking = await normalizeAnimation(raw.walking);
-  const hitReaction = raw.hitReaction ? await normalizeAnimation(raw.hitReaction) : null;
-  const attack = raw.attack ? await normalizeAnimation(raw.attack) : null;
-  return { name: raw.name, color: raw.color, shape: raw.shape, walking, hitReaction, attack };
+  const walking = await normalizeUnitAnimation(raw.walking, raw.defs);
+  const attack = raw.attack ? await normalizeUnitAnimation(raw.attack, raw.defs) : null;
+  return { name: raw.name, color: raw.color, shape: raw.shape, walking, attack };
+}
+
+async function normalizeEffectArt(raw: {
+  defs?: string;
+  chips: string[];
+  death: RawAnimation;
+}): Promise<EffectArtMeta> {
+  const chips = await Promise.all(raw.chips.map((chip) => normalizeUnitImage(chip, raw.defs)));
+  return { chips, death: await normalizeUnitAnimation(raw.death, raw.defs) };
 }
 
 async function normalizeRegionVisual(raw: {
   id: number;
   name: string;
-  tiles: RawTileImages;
+  ground: RegionGroundMeta;
   base: string;
   mapImage: string;
   mapLayout: RegionMapLayout;
 }): Promise<RegionVisualMeta> {
-  const tiles = await resolveTileImages(raw.tiles);
+  const ground = await normalizeRegionGround(raw.ground);
   const base = stripSvgWrapper(await resolveImage(raw.base));
   const mapImage = stripSvgWrapper(await resolveImage(raw.mapImage));
-  return { id: raw.id, name: raw.name, tiles, base, mapImage, mapLayout: raw.mapLayout };
+  return { id: raw.id, name: raw.name, ground, base, mapImage, mapLayout: raw.mapLayout };
 }
 
 async function normalizeSiteArt(raw: {
@@ -161,25 +200,20 @@ export async function normalizeThemeImages(raw: {
       name: string;
       color: string;
       icon: string;
-      animation: { duration: number; frames: { image: string }[] } | null;
-      walking?: { duration: number; frames: { image: string }[] };
+      defs?: string;
+      mount?: string;
+      animation: RawAnimation | null;
+      shot?: string;
     }
   >;
   enemies: Record<
     string,
-    {
-      name: string;
-      color: string;
-      shape: string;
-      walking: { duration: number; frames: { image: string }[] };
-      hitReaction?: { duration: number; frames: { image: string }[] };
-      attack?: { duration: number; frames: { image: string }[] };
-    }
+    { name: string; color: string; shape: string; defs?: string; walking: RawAnimation; attack?: RawAnimation }
   >;
   regions: Array<{
     id: number;
     name: string;
-    tiles: RawTileImages;
+    ground: RegionGroundMeta;
     base: string;
     mapImage: string;
     mapLayout: RegionMapLayout;
@@ -190,6 +224,7 @@ export async function normalizeThemeImages(raw: {
     caches: Record<"sealed" | "unlocked" | "broken", string>;
     supplyDrop?: string;
   };
+  effects?: { defs?: string; chips: string[]; death: RawAnimation };
   maps?: ThemeMapsOverride;
 }): Promise<MapThemeData> {
   const normalizedTowers: Record<string, TowerVisualMeta> = {};
@@ -208,6 +243,8 @@ export async function normalizeThemeImages(raw: {
 
   const normalizedSites = raw.sites ? await normalizeSiteArt(raw.sites) : undefined;
 
+  const normalizedEffects = raw.effects ? await normalizeEffectArt(raw.effects) : undefined;
+
   const menuBackground = raw.menuBackground ? await normalizeMenuBackground(raw.menuBackground) : undefined;
 
   const result: {
@@ -219,6 +256,7 @@ export async function normalizeThemeImages(raw: {
     regions: RegionVisualMeta[];
     spawns?: SpawnPointVisualMeta;
     sites?: SiteArtMeta;
+    effects?: EffectArtMeta;
     maps?: MapsContent;
   } = {
     id: raw.id,
@@ -232,6 +270,9 @@ export async function normalizeThemeImages(raw: {
   }
   if (normalizedSites) {
     result.sites = normalizedSites;
+  }
+  if (normalizedEffects) {
+    result.effects = normalizedEffects;
   }
   if (menuBackground) {
     result.menuBackground = menuBackground;

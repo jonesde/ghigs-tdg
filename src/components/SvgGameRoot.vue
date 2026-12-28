@@ -1,11 +1,27 @@
 <template>
-  <div class="svg-wrapper">
-    <!-- Ground: static map art and sites, under the WebGL world. -->
-    <svg ref="groundSvg" class="game-svg ground-svg" xmlns="http://www.w3.org/2000/svg"
+  <div class="svg-wrapper" :style="{ backgroundColor: regionGround.void }">
+    <!-- Ground: terrain and path only. Nothing in it animates or follows towers and sites. -->
+    <svg class="ground-svg" xmlns="http://www.w3.org/2000/svg" :viewBox="mapViewBox" :style="groundStyle"
+         preserveAspectRatio="none" aria-hidden="true">
+      <defs v-html="groundDefsContent"></defs>
+      <g class="terrain-layer" v-html="groundContent"></g>
+    </svg>
+    <!-- Props on the ground, a painted layer the camera moves like the terrain. In the terrain SVG
+         a tower that hides a prop would repaint the textures under it. -->
+    <svg class="decoration-svg" xmlns="http://www.w3.org/2000/svg" :viewBox="mapViewBox" :style="groundStyle"
+         preserveAspectRatio="none" aria-hidden="true">
+      <g ref="decorationLayer" class="decoration-layer"></g>
+    </svg>
+    <div class="ground-vignette"></div>
+    <!-- Board objects: everything that stands on the ground under the WebGL world. Its own SVG,
+         so the pulsing spawn and site marks never repaint the terrain. -->
+    <svg ref="boardObjectsSvg" class="game-svg board-objects-svg" xmlns="http://www.w3.org/2000/svg"
          :viewBox="displayedViewBox" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
-      <defs ref="defsLayer"></defs>
+      <defs v-html="symbolDefsContent"></defs>
+      <defs v-html="svgUnitsDrawn ? unitSymbolsContent : ''"></defs>
       <g class="camera-wrapper">
-        <g class="grid-layer" v-html="gridContent"></g>
+        <g ref="buildMarkLayer" class="build-mark-layer"></g>
+        <g class="base-layer" v-html="baseContent"></g>
         <g ref="spawnLayer" class="spawn-layer"></g>
         <g ref="siteLayer" class="site-layer"></g>
         <g class="progressive-ghost" v-html="progressiveGhost"></g>
@@ -34,7 +50,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch } from "vue";
+import { computed, onMounted, onUnmounted, ref, shallowRef, toRaw, watch } from "vue";
 import { useRouter } from "vue-router";
 import { forgetRelayRun } from "@/commanders/relay.js";
 import { currentBuildTile } from "@/composables/buildTile.js";
@@ -57,6 +73,8 @@ import {
 } from "@/render/svg/clickHasEffect.js";
 import { EffectManager } from "@/render/svg/EffectManager.js";
 import { EnemyManager } from "@/render/svg/EnemyManager.js";
+import { GroundDecorationLayer } from "@/render/svg/GroundDecorationLayer.js";
+import { groundLayerStyle, groundRepaintDelayMs, needsRepaintAtOnce, viewScale } from "@/render/svg/groundPlacement.js";
 import { MapSiteLayer, siteGlyphMarkup } from "@/render/svg/MapSiteLayer.js";
 import { ParticleManager } from "@/render/svg/ParticleManager.js";
 import { ProjectileManager } from "@/render/svg/ProjectileManager.js";
@@ -80,6 +98,7 @@ import {
   type ViewRect,
 } from "@/render/svg/viewBoxTween.js";
 import type { EnemyVisualMeta, TowerVisualMeta } from "@/render/themes/index.js";
+import { buildSimThemeBundle, type ThemeBundle } from "@/render/themes/simThemeBundle.js";
 import { setCommandDispatcher } from "@/sim/commandBus.js";
 import { customProgressiveMapIndex, GameState } from "@/sim/GameRunState.js";
 import { Grid } from "@/sim/grid/Grid.js";
@@ -91,7 +110,6 @@ import {
   replayProgressiveBoard,
   sitesAtRotation,
 } from "@/sim/grid/ProgressiveMap.js";
-import type { ThemeBundle } from "@/sim/HostBindings.js";
 import {
   collectWorldKeys,
   packageClickRadiusTiles,
@@ -127,9 +145,10 @@ import { useUiStore } from "@/stores/ui.js";
 import { progressivePatternMarkup } from "./progressivePreview.js";
 
 const svgRoot = ref<SVGSVGElement | null>(null);
-const groundSvg = ref<SVGSVGElement | null>(null);
+const boardObjectsSvg = ref<SVGSVGElement | null>(null);
 const worldHost = ref<HTMLDivElement | null>(null);
-const defsLayer = ref<SVGDefsElement | null>(null);
+const decorationLayer = ref<SVGGElement | null>(null);
+const buildMarkLayer = ref<SVGGElement | null>(null);
 const worldLayer = ref<SVGGElement | null>(null);
 const spawnLayer = ref<SVGGElement | null>(null);
 const entityLayer = ref<SVGGElement | null>(null);
@@ -144,10 +163,11 @@ const router = useRouter();
 const uiStore = useUiStore();
 const themeStore = useMapThemeStore();
 
-const { staticDefsContent, mapDefsContent, gridContent } = useSvgStaticContent(
-  computed(() => gameStore.map),
-  computed(() => gameStore.grid),
-);
+const { symbolDefsContent, unitSymbolsContent, groundDefsContent, groundContent, baseContent, regionGround } =
+  useSvgStaticContent(
+    computed(() => gameStore.map),
+    computed(() => gameStore.grid),
+  );
 
 // Last pointer world position while over the SVG (null after mouseleave), so a
 // keyboard build-tile step can re-resolve the site tooltip at the pointer.
@@ -205,11 +225,6 @@ const buildPreviewValid = computed(() => {
   return (
     gameStore.grid.canBuild(pos.tileX, pos.tileY) && gameStore.gold >= currentBuildCost(gameStore.selectedTowerType)
   );
-});
-
-const buildPreviewColor = computed(() => {
-  if (!gameStore.selectedTowerType) return null;
-  return themeStore.getTowerVisual(gameStore.selectedTowerType)?.color ?? null;
 });
 
 const buildRangeTiles = computed((): number | null => {
@@ -315,6 +330,8 @@ function previewNewSites(
 // managers instead (no WebGL, or ?renderer=svg for comparison and debugging).
 let worldRenderer: PixiWorldRenderer | null = null;
 const forceSvgRenderer = svgRendererForced();
+// The SVG managers are the only users of the tower and enemy symbols, which are most of a theme.
+const svgUnitsDrawn = ref(forceSvgRenderer);
 let enemyManager!: EnemyManager;
 let towerManager!: TowerManager;
 let projectileManager!: ProjectileManager;
@@ -327,6 +344,7 @@ const mainParticleSystem = new ParticleSystem();
 let effectManager!: EffectManager;
 let uiOverlayManager!: UiOverlayManager;
 let spawnManager!: SpawnManager;
+let groundDecorationLayer: GroundDecorationLayer | null = null;
 let mapSiteLayer: MapSiteLayer | null = null;
 // Last (frameId, workerGeneration) pair rendered by the render loop. Animation
 // dt applies only when a new snapshot renders, because the ack gate can hold
@@ -379,7 +397,7 @@ const targetViewRect = computed((): ViewRect | null => {
   };
 });
 
-let displayedRect: ViewRect | null = null;
+const displayedRect = shallowRef<ViewRect | null>(null);
 let viewBoxFrame: number | null = null;
 let tweenStartedAt = 0;
 let tweenFrom: ViewRect | null = null;
@@ -390,15 +408,41 @@ let lastFitViewportWidth = 0;
 let lastFitViewportHeight = 0;
 
 function assignDisplayedRect(rect: ViewRect): void {
-  displayedRect = rect;
+  displayedRect.value = rect;
   const formatted = formatViewRect(rect);
   displayedViewBox.value = formatted;
   svgRoot.value?.setAttribute("viewBox", formatted);
-  groundSvg.value?.setAttribute("viewBox", formatted);
+  boardObjectsSvg.value?.setAttribute("viewBox", formatted);
   worldRenderer?.setViewRect(rect);
   cachedInverseCtm = null;
   cachedViewBox = formatted;
 }
+
+const mapViewBox = computed(() => (targetViewRect.value ? formatViewRect(targetViewRect.value) : undefined));
+const groundScale = computed(() => viewScale(displayedRect.value, gameStore.viewport.width, gameStore.viewport.height));
+const paintedGroundScale = ref(0);
+const groundStyle = computed(() =>
+  groundLayerStyle(
+    targetViewRect.value,
+    displayedRect.value,
+    gameStore.viewport.width,
+    gameStore.viewport.height,
+    paintedGroundScale.value,
+  ),
+);
+let groundRepaintTimer: ReturnType<typeof setTimeout> | undefined;
+
+// A zoom stretches the painted terrain first and sharpens it once the zoom rests.
+watch(
+  groundScale,
+  (scale) => {
+    clearTimeout(groundRepaintTimer);
+    if (scale <= 0) return;
+    if (needsRepaintAtOnce(scale, paintedGroundScale.value)) paintedGroundScale.value = scale;
+    else groundRepaintTimer = setTimeout(() => (paintedGroundScale.value = scale), groundRepaintDelayMs);
+  },
+  { immediate: true },
+);
 
 function cameraFrameRect(): ViewRect | null {
   const viewport = gameStore.viewport;
@@ -474,7 +518,7 @@ watch(
   (next) => {
     if (!next.rect) {
       cancelViewBoxTween();
-      displayedRect = null;
+      displayedRect.value = null;
       displayedViewBox.value = undefined;
       snappedMapIndex = null;
       lastFitMapRect = null;
@@ -833,8 +877,9 @@ let rightPressStart: { x: number; y: number } | null = null;
 
 function worldPerPixel(): { x: number; y: number } | null {
   const viewport = gameStore.viewport;
-  if (!displayedRect || viewport.width <= 0 || viewport.height <= 0) return null;
-  return { x: displayedRect.width / viewport.width, y: displayedRect.height / viewport.height };
+  const viewRect = displayedRect.value;
+  if (!viewRect || viewport.width <= 0 || viewport.height <= 0) return null;
+  return { x: viewRect.width / viewport.width, y: viewRect.height / viewport.height };
 }
 
 function clientToWorld(clientX: number, clientY: number): { x: number; y: number } | null {
@@ -977,26 +1022,18 @@ const onClick = (e: MouseEvent): void => {
 const resizeObserver = ref<ResizeObserver | null>(null);
 const soundManager = ref<SoundManager | null>(null);
 
-function buildDefsImperative(staticContent: string, mapContent: string): void {
-  if (!defsLayer.value) return;
-  while (defsLayer.value.firstChild) {
-    defsLayer.value.removeChild(defsLayer.value.firstChild);
-  }
-  defsLayer.value.innerHTML = staticContent + mapContent;
-}
-
 function buildThemeBundle(): ThemeBundle {
   const defaultTowerVisuals: Record<string, TowerVisualMeta> = {};
   for (const id of Object.values(TowerIds)) {
     const visual = themeStore.getDefaultTowerVisual(id);
-    if (visual) defaultTowerVisuals[id] = visual;
+    if (visual) defaultTowerVisuals[id] = toRaw(visual);
   }
   const defaultEnemyVisuals: Record<string, EnemyVisualMeta> = {};
   for (const type of Object.keys(getGameContent().enemies.types)) {
     const visual = themeStore.getDefaultEnemyVisual(type);
-    if (visual) defaultEnemyVisuals[type] = visual;
+    if (visual) defaultEnemyVisuals[type] = toRaw(visual);
   }
-  return { active: themeStore.activeTheme, defaultTowerVisuals, defaultEnemyVisuals };
+  return { active: toRaw(themeStore.activeTheme), defaultTowerVisuals, defaultEnemyVisuals };
 }
 
 // Wire worker → main messages. Snapshots are projected into the gameStore by
@@ -1172,7 +1209,7 @@ function drawSnapshot(snapshot: SimulationSnapshot, frameStartedAt: number, fram
   let particlesMs = 0;
   if (webglWorld) {
     const worldStartedAt = spanStart(perfEnabled);
-    worldRenderer!.setViewRect(displayedRect);
+    worldRenderer!.setViewRect(displayedRect.value);
     worldRenderer!.render({ snapshot, animDt, particles: mainParticleSystem.getRenderData(), baseCenter });
     // Aged after the draw: a burst this snapshot delivered would otherwise lose the
     // whole step before its first frame.
@@ -1244,7 +1281,6 @@ function drawSnapshot(snapshot: SimulationSnapshot, frameStartedAt: number, fram
   effectManager.syncFromGameEngine(
     buildPreviewTilePos.value,
     gameStore.selectedTowerType || null,
-    buildPreviewColor.value,
     selectedTower,
     buildPreviewValid.value,
     animDt,
@@ -1328,17 +1364,13 @@ onMounted(async () => {
   // so the lifecycle hook binds to the active component instance.
   useInput(gameStore, dispatcher, uiStore);
 
-  const themeBundle = JSON.parse(JSON.stringify(buildThemeBundle())) as unknown as ThemeBundle;
+  const themeBundle = buildThemeBundle();
   // A Continue from the menus parks the checkpoint here; it is consumed by this run only.
   const resumeCheckpoint = gameStore.takePendingCheckpoint();
   // The simulation has no use for the commander configs, which hold API keys. Its flushes
   // name the fields they replace, so leaving them out here does not clear them in the store.
   const { llmCommanders: _withheld, ...simulationState } = persistStore.$state;
   const persistState = JSON.parse(JSON.stringify(simulationState)) as PersistState;
-
-  const staticContent = staticDefsContent.value;
-  const mapContent = mapDefsContent.value;
-  buildDefsImperative(staticContent, mapContent);
 
   // Texture rasterizing runs while the worker builds the map; the render loop
   // waits for it so a run never switches renderers after its first frame.
@@ -1358,13 +1390,18 @@ onMounted(async () => {
   towerManager = new TowerManager(themeBundle.active);
   projectileManager = new ProjectileManager();
   particleManager = new ParticleManager();
-  effectManager = new EffectManager();
+  effectManager = new EffectManager(themeBundle.active);
   uiOverlayManager = new UiOverlayManager();
   spawnManager = new SpawnManager();
   mapSiteLayer = new MapSiteLayer();
+  groundDecorationLayer = new GroundDecorationLayer();
 
   enemyManager.init(el);
   if (siteLayer.value) mapSiteLayer.init(siteLayer.value, activeSiteArt.value);
+  if (decorationLayer.value && buildMarkLayer.value) {
+    groundDecorationLayer.init(decorationLayer.value, buildMarkLayer.value);
+    syncGroundDecorations();
+  }
   towerManager.init(el);
   uiOverlayManager.init(uol);
   projectileManager.init(pl);
@@ -1393,7 +1430,7 @@ onMounted(async () => {
   worker.postMessage({
     type: "init",
     persistState,
-    themeBundle,
+    themeBundle: buildSimThemeBundle(themeBundle),
     mapIndex: gameStore.mapIndex,
     // Drawn here because the simulation must not use Math.random: its runs replay from their seeds.
     runSeed: Math.floor(Math.random() * 2 ** 32),
@@ -1442,9 +1479,10 @@ async function startWorldRenderer(host: HTMLElement, themeBundle: ThemeBundle): 
   if (!ready) {
     renderer.dispose();
     if (worldRenderer === renderer) worldRenderer = null;
+    svgUnitsDrawn.value = true;
     return false;
   }
-  if (displayedRect) renderer.setViewRect(displayedRect);
+  if (displayedRect.value) renderer.setViewRect(displayedRect.value);
   return true;
 }
 
@@ -1461,6 +1499,29 @@ watch(
   },
 );
 
+// Building, selling, and losing a tower bump pathVersion, and a changed set of buildings,
+// caches, or drops replaces reservedTerrain. The layer reads the cells from the raw grid.
+function syncGroundDecorations(): void {
+  groundDecorationLayer?.sync({
+    map: toRaw(gameStore.map),
+    grid: toRaw(gameStore.grid),
+    ground: regionGround.value,
+    buildMode: gameStore.selectedTowerType !== null,
+  });
+}
+
+watch(
+  () => [
+    gameStore.map,
+    gameStore.grid,
+    gameStore.grid?.pathVersion,
+    gameStore.grid?.reservedTerrain,
+    gameStore.selectedTowerType !== null,
+    regionGround.value,
+  ],
+  syncGroundDecorations,
+);
+
 // The HUD sound button flips the persisted preference mid-run; mirror it onto
 // the live manager so the next playSound respects the toggle.
 watch(
@@ -1474,6 +1535,7 @@ onUnmounted(() => {
   pendingHoverScheduled = false;
   stopPan();
   cancelViewBoxTween();
+  clearTimeout(groundRepaintTimer);
   disposed = true;
   renderLoop.stop();
   // Ask the worker to flush any dirty persist state and dispose, then wait for
@@ -1520,6 +1582,8 @@ onUnmounted(() => {
   resizeObserver.value = null;
 
   mapSiteLayer?.dispose();
+  groundDecorationLayer?.dispose();
+  groundDecorationLayer = null;
   worldRenderer?.dispose();
   worldRenderer = null;
   enemyManager.dispose();
@@ -1556,8 +1620,27 @@ onUnmounted(() => {
   user-select: none;
 }
 
-.ground-svg {
+/* A compositor layer each, so a pan moves the painted ground instead of painting it again. */
+.ground-svg,
+.decoration-svg {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: block;
   pointer-events: none;
+  transform-origin: 0 0;
+  will-change: transform;
+}
+
+.board-objects-svg {
+  pointer-events: none;
+}
+
+.ground-vignette {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse 75% 75% at center, rgba(0, 0, 0, 0) 55%, rgba(0, 0, 0, 0.26) 100%);
 }
 
 .world-host {

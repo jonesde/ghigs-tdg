@@ -143,7 +143,7 @@ describe("map site layer", () => {
     expect(group.querySelector(".site-pulse")).toBe(pulse);
   });
 
-  it("draws theme site art as 26px symbol references instead of rects and icon text", () => {
+  it("draws theme site art as 30-unit symbol references instead of rects and icon text", () => {
     const engine = engineWithSites();
     const { layer, readMarkup } = makeLayer(siteArt());
     const snapshot = buildSnapshot(engine, 0);
@@ -153,8 +153,8 @@ describe("map site layer", () => {
     const cache = snapshot.meta.mapCaches?.[0];
     if (!cache) throw new Error("no cache");
     expect(markup).toContain(
-      `<use href="#site-cache-sealed" x="${cache.worldX - 13}" y="${cache.worldY - 13}" ` +
-        `width="26" height="26" aria-label="Cache `,
+      `<use href="#site-cache-sealed" x="${cache.worldX - 15}" y="${cache.worldY - 15}" ` +
+        `width="30" height="30" aria-label="Cache `,
     );
     for (const building of snapshot.meta.mapBuildings ?? []) {
       expect(markup).toContain(`<use href="#site-building-${building.kind}"`);
@@ -234,8 +234,8 @@ describe("siteGlyphMarkup", () => {
     const withArt = siteGlyphMarkup([drop], [cache], [building], 3, siteArt());
     const withoutArt = siteGlyphMarkup([drop], [cache], [building], 3, null);
 
-    expect(withArt).toContain('<use href="#site-supply-drop" x="77" y="113" width="26" height="26"');
-    expect(withArt).toContain('<use href="#site-building-beacon" x="185" y="221"');
+    expect(withArt).toContain('<use href="#site-supply-drop" x="75" y="111" width="30" height="30"');
+    expect(withArt).toContain('<use href="#site-building-beacon" x="183" y="219"');
     expect(withoutArt).toContain("<polygon points=");
     expect(withoutArt).toContain(`>${cacheIcon}</text>`);
     expect(withoutArt).toContain(`>${buildingIcons.beacon}</text>`);
@@ -243,25 +243,33 @@ describe("siteGlyphMarkup", () => {
       expect(markup).toContain('aria-label="Boss package');
       expect(markup).toContain('aria-label="Beacon: Adjacent towers have');
       expect(markup).toContain("Cache 40/40");
-      expect(markup).not.toContain('opacity="0.45"');
+      expect(markup).not.toContain("saturate(");
     }
   });
 
-  it("wraps an unpowered building at reduced opacity on both the art and procedural paths", () => {
+  it("draws an unpowered building pale but clearly visible on both the art and procedural paths", () => {
+    const paleGroup = '<g opacity="0.75" style="filter: saturate(0.3)">';
     const withArt = siteGlyphMarkup([], [], [unpoweredBuilding], 3, siteArt());
-    expect(withArt).toContain('<g opacity="0.45"><use href="#site-building-beacon" x="185" y="221"');
+    expect(withArt).toContain(`${paleGroup}<use href="#site-building-beacon" x="183" y="219"`);
     expect(withArt).toContain("</use></g>");
 
     const withoutArt = siteGlyphMarkup([], [], [unpoweredBuilding], 3, null);
     expect(withoutArt).toContain(
-      `<g opacity="0.45"><rect x="185" y="221" width="26" height="26" fill="${buildingColors.beacon}"`,
+      `${paleGroup}<rect x="183" y="219" width="30" height="30" fill="${buildingColors.beacon}"`,
     );
     expect(withoutArt).toContain(`>${buildingIcons.beacon}</text></g>`);
 
     for (const markup of [withArt, withoutArt]) {
       expect(markup).toContain("Inactive — no tower beside it.");
       // Exactly one glyph, so the wrapper is not double-applied.
-      expect(markup.match(/opacity="0.45"/g)).toHaveLength(1);
+      expect(markup.match(/saturate\(/g)).toHaveLength(1);
     }
+  });
+
+  it("keeps the bar of a damaged cache inside its tile, above the box", () => {
+    const damaged = siteGlyphMarkup([], [{ ...cache, hp: 20 }], [], 3, siteArt());
+    // Half of the 30-unit width; the tile's top edge is at y 36.
+    expect(damaged).toContain('<rect x="39" y="37" width="15" height="2" fill="#d0d0d0"/>');
+    expect(siteGlyphMarkup([], [cache], [], 3, siteArt())).not.toContain("#d0d0d0");
   });
 });

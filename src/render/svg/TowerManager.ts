@@ -1,9 +1,12 @@
 import { getGameContent } from "@/content/gameContent.js";
-import type { MapThemeAnimation, MapThemeData } from "@/render/themes/index.js";
+import { fireClipFrameIndex } from "@/render/fireClip.js";
+import type { MapThemeAnimation, MapThemeData, TowerVisualMeta } from "@/render/themes/index.js";
 import type { BaseSentrySnapshot, TowerSnapshot } from "../../sim/SimulationSnapshot.js";
-import { GRID_TILE_SIZE, SVG_NS, TOWER_SCALED_SIZE } from "./types.js";
+import { GRID_TILE_SIZE, SVG_NS } from "./types.js";
 
-const sentryScaledSize = GRID_TILE_SIZE * 0.5;
+// Puts the muzzle, at the edge of the turret's box, where the sim starts the shot.
+const turretDrawSize = GRID_TILE_SIZE * 0.9;
+const sentryDrawSize = GRID_TILE_SIZE * 0.5;
 
 const pipSilverFill = "#c0c0c0";
 const pipGoldFill = "#ffd84d";
@@ -21,10 +24,11 @@ export interface SentryVisual {
 
 export class TowerManager {
   private layer: SVGGElement | null = null;
+  private mountGroup: SVGGElement | null = null;
   private towerMap: Map<string, TowerRenderProxy> = new Map();
   private pipMap: Map<string, SVGCircleElement[]> = new Map();
   private activeIds: Set<string> = new Set();
-  private sentryProxies: SentryRenderProxy[] = [];
+  private sentryTurrets: TurretElement[] = [];
   private basePipEls: SVGCircleElement[] = [];
   // Fire animation timing is resolved by tower type from the run theme, the same
   // object the <defs> symbols are built from, so the snapshot carries no frame payload.
@@ -34,12 +38,16 @@ export class TowerManager {
     this.theme = theme;
   }
 
-  init(layer: SVGGElement): void {
-    this.layer = layer;
+  // The caller's layer also holds the enemies. Both groups go in front of the existing
+  // children, because towers paint under enemies, and all mounts paint under all turrets.
+  init(entityLayer: SVGGElement): void {
+    this.mountGroup = document.createElementNS(SVG_NS, "g") as SVGGElement;
+    this.layer = document.createElementNS(SVG_NS, "g") as SVGGElement;
+    entityLayer.prepend(this.mountGroup, this.layer);
   }
 
   syncFromGameEngine(towers: TowerSnapshot[], dt: number): void {
-    if (!this.layer) return;
+    if (!this.layer || !this.mountGroup) return;
 
     this.activeIds.clear();
     const activeIds = this.activeIds;
@@ -49,14 +57,11 @@ export class TowerManager {
       activeIds.add(towerId);
 
       if (!this.towerMap.has(towerId)) {
-        const el = document.createElementNS(SVG_NS, "use") as SVGUseElement;
-        el.style.visibility = "hidden";
-        this.layer.appendChild(el);
-        this.towerMap.set(towerId, new TowerRenderProxy(el));
+        this.towerMap.set(towerId, new TowerRenderProxy(this.mountGroup, this.layer));
       }
 
       const proxy = this.towerMap.get(towerId) as TowerRenderProxy;
-      proxy.sync(tower, this.theme?.towers[tower.type]?.animation ?? null, dt);
+      proxy.sync(tower, this.theme?.towers[tower.type] ?? null, dt);
 
       const pipCount = Math.max(0, tower.level - 1);
       let pips = this.pipMap.get(towerId);
@@ -128,20 +133,17 @@ export class TowerManager {
     dt: number,
   ): void {
     if (!this.layer) return;
-    while (this.sentryProxies.length < sentries.length) {
-      const element = document.createElementNS(SVG_NS, "use") as SVGUseElement;
-      element.style.visibility = "hidden";
-      this.layer.appendChild(element);
-      this.sentryProxies.push(new SentryRenderProxy(element));
+    while (this.sentryTurrets.length < sentries.length) {
+      this.sentryTurrets.push(new TurretElement(this.layer, sentryDrawSize));
     }
-    for (let index = 0; index < this.sentryProxies.length; index++) {
+    for (let index = 0; index < this.sentryTurrets.length; index++) {
       const sentry = sentries[index];
-      const proxy = this.sentryProxies[index]!;
+      const turret = this.sentryTurrets[index]!;
       if (!sentry) {
-        proxy.hide();
+        turret.hide();
       } else {
         const visual = sentry.sprite === "basic" ? shortVisual : longVisual;
-        proxy.sync(sentry, visual.animation, visual.color, dt);
+        turret.sync(sentry, sentry.sprite, visual.animation, visual.color, dt);
       }
     }
 
@@ -188,159 +190,126 @@ export class TowerManager {
     }
     this.pipMap.clear();
 
-    for (const proxy of this.sentryProxies) proxy.dispose();
-    this.sentryProxies = [];
+    for (const turret of this.sentryTurrets) turret.dispose();
+    this.sentryTurrets = [];
     for (const pip of this.basePipEls) {
       if (pip.parentNode) pip.parentNode.removeChild(pip);
     }
     this.basePipEls = [];
 
+    this.mountGroup?.remove();
+    this.layer.remove();
+    this.mountGroup = null;
     this.layer = null;
   }
 }
 
-function computeTowerFrame(
-  animConfig: { duration: number; referenceImages?: unknown[] } | null,
-  elapsed: number,
-): number {
-  if (!animConfig || animConfig.duration <= 0) return 0;
-  const refImages = animConfig.referenceImages;
-  const frameCount = refImages?.length || 1;
-  if (elapsed >= animConfig.duration) return 0;
-  return Math.floor((elapsed / animConfig.duration) * frameCount);
-}
+// One rotating <use>: a tower's turret or a base sentry. It plays the fire clip when the
+// worker stamps a new shot.
+class TurretElement {
+  private readonly element: SVGUseElement;
+  private lastSpriteId = "";
+  private lastTransform = "";
+  private lastColor = "";
+  private lastSeenFireAnimTime = 0;
+  private clipElapsed = Number.POSITIVE_INFINITY;
 
-class TowerRenderProxy {
-  private el: SVGUseElement;
-  private lastSpriteId: string = "";
-  private scaledElapsed: number = 0;
-  private lastSeenFireAnimTime: number = 0;
-  private animStartElapsed: number = 0;
-  private animConfig: { duration: number; referenceImages?: unknown[] } | null = null;
-  private lastTransform: string = "";
-  private lastWidth: string = "";
-  private lastHeight: string = "";
-  private lastColor: string = "";
-
-  constructor(el: SVGUseElement) {
-    this.el = el;
+  constructor(
+    layer: SVGGElement,
+    private readonly drawSize: number,
+  ) {
+    this.element = document.createElementNS(SVG_NS, "use") as SVGUseElement;
+    this.element.setAttribute("width", String(drawSize));
+    this.element.setAttribute("height", String(drawSize));
+    layer.appendChild(this.element);
   }
 
-  sync(tower: TowerSnapshot, animation: MapThemeAnimation | null, dt: number): void {
-    this.el.style.visibility = "visible";
-    this.el.style.opacity = tower.isGhost ? String(getGameContent().towers.tuning.ghostOpacity) : "1";
-    if (tower.color !== this.lastColor) {
-      this.el.style.color = tower.color;
-      this.lastColor = tower.color;
+  // Draws, then ages: at 8x one step is longer than the whole clip.
+  sync(
+    turret: { x: number; y: number; angle: number; fireAnimTime: number },
+    towerType: string,
+    animation: MapThemeAnimation | null,
+    color: string,
+    dt: number,
+  ): void {
+    if (!animation) {
+      this.hide();
+      return;
     }
-
-    const fireAnimTime = tower.fireAnimTime;
-    if (fireAnimTime > 0 && fireAnimTime !== this.lastSeenFireAnimTime) {
-      this.lastSeenFireAnimTime = fireAnimTime;
-      if (animation && animation.duration > 0) {
-        this.animConfig = animation;
-        this.animStartElapsed = this.scaledElapsed;
-      }
+    this.element.style.visibility = "visible";
+    if (color !== this.lastColor) {
+      this.element.style.color = color;
+      this.lastColor = color;
     }
-
-    let frameIdx = 0;
-    if (this.animConfig) {
-      const elapsed = this.scaledElapsed - this.animStartElapsed;
-      frameIdx = computeTowerFrame(this.animConfig, elapsed);
-      if (elapsed >= this.animConfig.duration) {
-        this.animConfig = null;
-      }
+    if (turret.fireAnimTime > 0 && turret.fireAnimTime !== this.lastSeenFireAnimTime) {
+      this.lastSeenFireAnimTime = turret.fireAnimTime;
+      this.clipElapsed = 0;
     }
-    this.scaledElapsed += dt;
-    const spriteId = `tower-${tower.type}-f${frameIdx}`;
+    const { duration, referenceImages } = animation;
+    const spriteId = `tower-${towerType}-f${fireClipFrameIndex(this.clipElapsed, duration, referenceImages.length)}`;
+    this.clipElapsed += dt;
     if (spriteId !== this.lastSpriteId) {
-      this.el.setAttribute("href", `#${spriteId}`);
+      this.element.setAttribute("href", `#${spriteId}`);
       this.lastSpriteId = spriteId;
     }
-
-    const widthStr = String(TOWER_SCALED_SIZE);
-    const heightStr = String(TOWER_SCALED_SIZE);
-    if (widthStr !== this.lastWidth) {
-      this.el.setAttribute("width", widthStr);
-      this.lastWidth = widthStr;
-    }
-    if (heightStr !== this.lastHeight) {
-      this.el.setAttribute("height", heightStr);
-      this.lastHeight = heightStr;
-    }
-
-    const rotationDeg = (tower.angle || 0) * (180 / Math.PI);
-    const halfSize = TOWER_SCALED_SIZE / 2;
-    const transform = `translate(${tower.x - halfSize}, ${tower.y - halfSize}) rotate(${rotationDeg}, ${halfSize}, ${halfSize})`;
+    const halfSize = this.drawSize / 2;
+    const rotationDeg = (turret.angle || 0) * (180 / Math.PI);
+    const transform = `translate(${turret.x - halfSize}, ${turret.y - halfSize}) rotate(${rotationDeg}, ${halfSize}, ${halfSize})`;
     if (transform !== this.lastTransform) {
-      this.el.setAttribute("transform", transform);
+      this.element.setAttribute("transform", transform);
       this.lastTransform = transform;
     }
   }
 
-  dispose(): void {
-    if (this.el.parentNode) {
-      this.el.parentNode.removeChild(this.el);
-    }
-    this.lastSpriteId = "";
-    this.lastTransform = "";
-    this.lastWidth = "";
-    this.lastHeight = "";
-    this.lastColor = "";
-  }
-}
-
-class SentryRenderProxy {
-  private el: SVGUseElement;
-  private lastSpriteId = "";
-  private scaledElapsed = 0;
-  private lastSeenFireAnimTime = 0;
-  private animStartElapsed = 0;
-  private animConfig: MapThemeAnimation | null = null;
-  private lastTransform = "";
-
-  constructor(el: SVGUseElement) {
-    this.el = el;
-    this.el.setAttribute("width", String(sentryScaledSize));
-    this.el.setAttribute("height", String(sentryScaledSize));
+  setOpacity(opacity: string): void {
+    this.element.style.opacity = opacity;
   }
 
   hide(): void {
-    this.el.style.visibility = "hidden";
+    this.element.style.visibility = "hidden";
   }
 
-  sync(sentry: BaseSentrySnapshot, animation: MapThemeAnimation | null, color: string, dt: number): void {
-    this.el.style.visibility = "visible";
-    this.el.style.color = color;
-    if (sentry.fireAnimTime > 0 && sentry.fireAnimTime !== this.lastSeenFireAnimTime) {
-      this.lastSeenFireAnimTime = sentry.fireAnimTime;
-      if (animation && animation.duration > 0) {
-        this.animConfig = animation;
-        this.animStartElapsed = this.scaledElapsed;
-      }
+  dispose(): void {
+    this.element.remove();
+  }
+}
+
+class TowerRenderProxy {
+  private readonly mountElement: SVGUseElement;
+  private readonly turret: TurretElement;
+  private lastMountId = "";
+  private lastMountTransform = "";
+
+  constructor(mountGroup: SVGGElement, turretGroup: SVGGElement) {
+    this.mountElement = document.createElementNS(SVG_NS, "use") as SVGUseElement;
+    this.mountElement.setAttribute("width", String(GRID_TILE_SIZE));
+    this.mountElement.setAttribute("height", String(GRID_TILE_SIZE));
+    mountGroup.appendChild(this.mountElement);
+    this.turret = new TurretElement(turretGroup, turretDrawSize);
+  }
+
+  sync(tower: TowerSnapshot, visual: TowerVisualMeta | null, dt: number): void {
+    const opacity = tower.isGhost ? String(getGameContent().towers.tuning.ghostOpacity) : "1";
+    this.turret.sync(tower, tower.type, visual?.animation ?? null, tower.color, dt);
+    this.turret.setOpacity(opacity);
+
+    this.mountElement.style.visibility = visual?.mount ? "visible" : "hidden";
+    if (!visual?.mount) return;
+    this.mountElement.style.opacity = opacity;
+    const mountId = `tower-${tower.type}-mount`;
+    if (mountId !== this.lastMountId) {
+      this.mountElement.setAttribute("href", `#${mountId}`);
+      this.lastMountId = mountId;
     }
-    let frameIndex = 0;
-    if (this.animConfig) {
-      const elapsed = this.scaledElapsed - this.animStartElapsed;
-      frameIndex = computeTowerFrame(this.animConfig, elapsed);
-      if (elapsed >= this.animConfig.duration) this.animConfig = null;
-    }
-    this.scaledElapsed += dt;
-    const spriteId = `tower-${sentry.sprite}-f${frameIndex}`;
-    if (spriteId !== this.lastSpriteId) {
-      this.el.setAttribute("href", `#${spriteId}`);
-      this.lastSpriteId = spriteId;
-    }
-    const halfSize = sentryScaledSize / 2;
-    const rotationDeg = (sentry.angle || 0) * (180 / Math.PI);
-    const transform = `translate(${sentry.x - halfSize}, ${sentry.y - halfSize}) rotate(${rotationDeg}, ${halfSize}, ${halfSize})`;
-    if (transform !== this.lastTransform) {
-      this.el.setAttribute("transform", transform);
-      this.lastTransform = transform;
+    const mountTransform = `translate(${tower.x - GRID_TILE_SIZE / 2}, ${tower.y - GRID_TILE_SIZE / 2})`;
+    if (mountTransform !== this.lastMountTransform) {
+      this.mountElement.setAttribute("transform", mountTransform);
+      this.lastMountTransform = mountTransform;
     }
   }
 
   dispose(): void {
-    if (this.el.parentNode) this.el.parentNode.removeChild(this.el);
+    this.mountElement.remove();
+    this.turret.dispose();
   }
 }

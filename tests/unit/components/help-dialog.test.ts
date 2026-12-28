@@ -6,6 +6,7 @@ import { nextTick } from "vue";
 import { enemyOrder } from "@/components/enemyOrder.js";
 import HelpDialog from "@/components/HelpDialog.vue";
 import { getGameContent } from "@/content/gameContent.js";
+import { enemyDrawSize } from "@/render/enemyDrawSize.js";
 import { getMap } from "@/sim/grid/Map.js";
 import { generateProgressiveMapByIndex } from "@/sim/grid/ProgressiveMap.js";
 import { WaveManager } from "@/sim/waves/WaveManager.js";
@@ -191,7 +192,7 @@ describe("HelpDialog", () => {
       const basicRow = statRows()[0];
       expect(cellText(basicRow, 1)).toContain("Rifle Tower");
       expect(cellText(basicRow, 4)).toBe(String(Number(towerBase.basic.damage.toFixed(1))));
-      expect(basicRow.querySelector(".sprite svg")).not.toBeNull();
+      expect(basicRow.querySelector(".sprite svg rect")).not.toBeNull();
     });
 
     it("shows both specializations once the level slider reaches 5", async () => {
@@ -217,6 +218,25 @@ describe("HelpDialog", () => {
       expect(context).toContain("Enemy level 1");
       expect(context).toContain("No boss");
       expect(statRows()[0].querySelector(".sprite svg")).not.toBeNull();
+    });
+
+    it("shows the enemies at their relative sizes, the boss the biggest", async () => {
+      const pinia = createPinia();
+      setActivePinia(pinia);
+      const themeStore = useMapThemeStore();
+      const { minion } = mockDefaultTheme.enemies;
+      const theme = { ...mockDefaultTheme, enemies: Object.fromEntries(enemyOrder.map((type) => [type, minion])) };
+      themeStore.defaultTheme = theme;
+      themeStore.activeTheme = theme;
+      mount(HelpDialog, { global: { plugins: [pinia] } });
+      clickTab(2);
+      await nextTick();
+      const widthOf = (type) =>
+        Number.parseFloat(statRows()[enemyOrder.indexOf(type)].querySelector(".sprite").style.width);
+      const widths = enemyOrder.map(widthOf);
+      expect(widthOf("minion")).toBe(Math.min(...widths));
+      expect(widthOf("boss")).toBe(Math.max(...widths));
+      expect(widthOf("boss") / widthOf("minion")).toBeCloseTo(enemyDrawSize("boss") / enemyDrawSize("minion"), 1);
     });
 
     it("dims enemies that cannot spawn yet at wave 1", async () => {

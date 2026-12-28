@@ -180,11 +180,6 @@ export function gemMultiplierForRegionLevel(regionId: number, level: number): nu
   return getGameContent().economy.mapGemMultipliers[regionId * defaultMaps.mapsPerRegion + (level - 1)] || 1;
 }
 
-export function progressiveTileRotation(seed: number, absoluteX: number, absoluteY: number): number {
-  const mixed = (Math.imul(seed ^ (absoluteX + 0x9e37), 0x45d9f3b) ^ Math.imul(absoluteY + 0x27d4, 0x27d4eb2d)) >>> 0;
-  return mixed % 4;
-}
-
 function blockKey(blockX: number, blockY: number): string {
   return `${blockX},${blockY}`;
 }

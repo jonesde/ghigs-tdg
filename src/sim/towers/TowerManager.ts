@@ -1,4 +1,4 @@
-import type { MapThemeData, TowerVisualMeta } from "@/render/themes/index.js";
+import type { SimTheme, SimTowerVisual } from "@/render/themes/simThemeBundle.js";
 import type { DamageModifiers } from "@/sim/enemies/damage.js";
 import type { SoundPlayer } from "@/sim/HostBindings.js";
 import type { ParticleSpawner } from "@/sim/ParticleSystem.js";
@@ -102,8 +102,8 @@ export class TowerManager {
   private nextTowerId: number = 0;
   private towerMap: Map<string, Tower> = new Map();
   private tileMap: Map<string, Tower> = new Map();
-  theme: MapThemeData | null;
-  defaultTowerVisuals: Record<string, TowerVisualMeta>;
+  theme: SimTheme | null;
+  defaultTowerVisuals: Record<string, SimTowerVisual>;
   navDistanceToBase: ((tileX: number, tileY: number, flyingHeight?: number) => number) | null = null;
 
   // Runs after the tower has left the grid and the lookups, for a sale, a cancel, or an
@@ -115,8 +115,8 @@ export class TowerManager {
     particles: ParticleSpawner,
     projectiles: ProjectileManagerRef,
     sound: SoundPlayer,
-    theme: MapThemeData | null = null,
-    defaultTowerVisuals: Record<string, TowerVisualMeta> = {},
+    theme: SimTheme | null = null,
+    defaultTowerVisuals: Record<string, SimTowerVisual> = {},
   ) {
     this.grid = grid;
     this.particles = particles;

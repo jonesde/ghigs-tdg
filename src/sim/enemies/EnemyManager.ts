@@ -1,5 +1,5 @@
 import { getGameContent } from "@/content/gameContent.js";
-import type { EnemyVisualMeta, MapThemeData } from "@/render/themes/index.js";
+import type { SimEnemyVisual, SimTheme } from "@/render/themes/simThemeBundle.js";
 import type { BossAbilityId } from "@/sim/bossAbilities.js";
 import type { Grid } from "@/sim/grid/Grid.js";
 import type { CrowdManager } from "@/sim/navmesh/CrowdManager.js";
@@ -10,7 +10,7 @@ import type { SpawnOrderView } from "@/sim/SimulationSnapshot.js";
 import type { Tower } from "@/sim/towers/Tower.js";
 import type { TowerManager } from "@/sim/towers/TowerManager.js";
 import type { AttackTarget } from "./Enemy.js";
-import { Enemy, forgetUnreachableFlightWarning, resetEnemyId } from "./Enemy.js";
+import { Enemy, forgetUnreachableFlightWarning, orthogonalOffsets, resetEnemyId } from "./Enemy.js";
 
 import { gameplayEnemyCap, maxPendingPerSpawn } from "./enemyCaps.js";
 
@@ -38,8 +38,8 @@ export class EnemyManager {
   particles: ParticleSpawner;
   enemies: Enemy[];
   difficultyTick: number;
-  theme: MapThemeData | null;
-  defaultEnemyVisuals: Record<string, EnemyVisualMeta>;
+  theme: SimTheme | null;
+  defaultEnemyVisuals: Record<string, SimEnemyVisual>;
   towerManager: TowerManager | null = null;
   baseTarget: AttackTarget | null = null;
   physicsWorld: PhysicsWorld | null = null;
@@ -93,8 +93,8 @@ export class EnemyManager {
     grid: Grid,
     particles: ParticleSpawner,
     difficultyTick: number = 0,
-    theme: MapThemeData | null = null,
-    defaultEnemyVisuals: Record<string, EnemyVisualMeta> = {},
+    theme: SimTheme | null = null,
+    defaultEnemyVisuals: Record<string, SimEnemyVisual> = {},
   ) {
     this.grid = grid;
     this.particles = particles;
@@ -429,8 +429,27 @@ export class EnemyManager {
       return tower !== null && !tower.isGhost;
     };
     this.applySpawnOrder(enemy);
+    this.faceTowardBase(enemy);
     this.spawnCountsDirty = true;
     return enemy;
+  }
+
+  // The start heading. A body that has not picked up speed gives none, and a snapshot can ship an
+  // enemy before its first tick, because a death releases the next one from the queue.
+  private faceTowardBase(enemy: Enemy): void {
+    const spawnTile = enemy.currentTile();
+    let shortestDistance = Number.POSITIVE_INFINITY;
+    for (const offset of orthogonalOffsets) {
+      const tileX = spawnTile.x + offset.x;
+      const tileY = spawnTile.y + offset.y;
+      const distance =
+        enemy.flyingHeight > 0
+          ? this.flightDistanceToBase(tileX, tileY, enemy.flyingHeight)
+          : this.distanceToBase(tileX, tileY);
+      if (distance < 0 || distance >= shortestDistance) continue;
+      shortestDistance = distance;
+      enemy.facingAngle = Math.atan2(offset.y, offset.x);
+    }
   }
 
   enqueueOrSpawn(type: string, level: number, spawnIndex: number, wave: number, bossAbility?: BossAbilityId): void {

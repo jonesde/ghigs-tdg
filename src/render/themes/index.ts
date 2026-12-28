@@ -32,8 +32,12 @@ export interface TowerVisualMeta {
   name: string;
   color: string;
   icon: string;
+  // The part under the turret that never rotates, in 0 0 36 36.
+  mount?: string;
+  // The rotating turret, facing +X, in -16 -16 32 32. Null for a tower that never aims.
   animation: MapThemeAnimation | null;
-  walking: MapThemeAnimation | null;
+  // The projectile, facing +X, in -16 -16 32 32.
+  shot?: string;
 }
 
 export interface EnemyVisualMeta {
@@ -41,7 +45,6 @@ export interface EnemyVisualMeta {
   color: string;
   shape: string;
   walking: MapThemeAnimation;
-  hitReaction: MapThemeAnimation | null;
   attack?: MapThemeAnimation | null;
 }
 
@@ -72,14 +75,31 @@ export interface RegionMapLayout {
 export const TILE_KINDS = ["path", "terrain1", "terrain2", "terrain3", "terrain4"] as const;
 export type TileKind = (typeof TILE_KINDS)[number];
 
-// One image per variant, primary art first. Theme JSON may ship a bare string,
-// which normalizes to a single-element list (see normalizeThemeImages).
-export type TileKindImages = Record<TileKind, string[]>;
+// One surface of the continuous ground. `detail` is a transparent overlay in 0 0 180 180
+// (5 tiles) whose marks repeat across opposite edges. `decorations` are single props in
+// 0 0 36 36, scattered on free cells. An empty string means nothing is drawn.
+export interface GroundSurfaceMeta {
+  fill: string;
+  detail: string;
+  decorations: string[];
+}
+
+// `tone` is a transparent overlay in 0 0 252 252 (7 tiles) over the whole board. `cliff`,
+// `rim`, `track`, and `void` are hex colors: the bank below a height step, its lit edge, the
+// worn middle of the path, and the area outside the board.
+export interface RegionGroundMeta {
+  surfaces: Record<TileKind, GroundSurfaceMeta>;
+  tone: string;
+  cliff: string;
+  rim: string;
+  track: string;
+  void: string;
+}
 
 export interface RegionVisualMeta {
   id: number;
   name: string;
-  tiles: TileKindImages;
+  ground: RegionGroundMeta;
   base: string;
   mapImage: string;
   mapLayout: RegionMapLayout;
@@ -92,12 +112,19 @@ export interface SpawnPointVisualMeta {
 }
 
 // Map site art (buildings, caches, boss packages), authored in the same
-// 0 0 36 36 space as tile art and drawn at 26 world px. Absent when a theme
-// ships none, and MapSiteLayer then draws its procedural marks instead.
+// 0 0 36 36 space as a tower mount. Absent when a theme ships none, and
+// MapSiteLayer then draws its procedural marks instead.
 export interface SiteArtMeta {
   buildings: Record<"armory" | "magazine" | "beacon" | "foundry" | "clocktower" | "aviary", string>;
   caches: Record<"sealed" | "unlocked" | "broken", string>;
   supplyDrop?: string;
+}
+
+// Particle shapes and the death clip, in -1 -1 2 2. Chips are white so they take the
+// particle's color.
+export interface EffectArtMeta {
+  chips: string[];
+  death: MapThemeAnimation;
 }
 
 export interface MapThemeData {
@@ -109,6 +136,7 @@ export interface MapThemeData {
   regions: RegionVisualMeta[];
   spawns?: SpawnPointVisualMeta;
   sites?: SiteArtMeta;
+  effects?: EffectArtMeta;
   // Effective maps catalog for this world: the default maps content merged with
   // the theme's optional `maps` override (see resolveThemeMaps). Absent when the
   // theme carries no override — consumers then fall back to the default catalog.

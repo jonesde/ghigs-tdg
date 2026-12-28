@@ -11,7 +11,7 @@ interface AuraTarget {
 import { getGameContent } from "@/content/gameContent.js";
 import type { TowerMeta } from "@/content/schemas/towers.js";
 import type { TowerId } from "@/content/towerIds.js";
-import type { MapThemeData, TowerVisualMeta } from "@/render/themes/index.js";
+import type { SimTheme, SimTowerVisual } from "@/render/themes/simThemeBundle.js";
 import type { SoundPlayer } from "@/sim/HostBindings.js";
 import type { PersistState } from "@/sim/PersistState.js";
 import { createDefaultPersistState } from "@/sim/PersistState.js";
@@ -287,8 +287,6 @@ export class Tower {
   color: string;
   icon: string;
   name: string;
-  visualMeta: TowerVisualMeta | null;
-  theme: MapThemeData | null;
   level: number;
   totalInvested: number;
   levelCosts: number[];
@@ -372,8 +370,8 @@ export class Tower {
     tileY: number,
     save: PersistState | undefined,
     grid: GridRef,
-    theme: MapThemeData | null = null,
-    defaultVisual: TowerVisualMeta | null = null,
+    theme: SimTheme | null = null,
+    defaultVisual: SimTowerVisual | null = null,
     paidCost?: number,
   ) {
     this.type = type;
@@ -387,12 +385,10 @@ export class Tower {
     const towerId = type as TowerId;
     this.meta = getGameContent().towers.meta[towerId]!;
     this.base = getGameContent().towers.base[towerId]!;
-    this.theme = theme;
-    const towerVisual = (theme?.towers[type] ?? null) as TowerVisualMeta | null;
+    const towerVisual = theme?.towers[type];
     this.color = towerVisual?.color || defaultVisual?.color || "#8fbc8f";
     this.icon = towerVisual?.icon || defaultVisual?.icon || "\u2500";
     this.name = towerVisual?.name || defaultVisual?.name || type;
-    this.visualMeta = towerVisual;
 
     this.level = 1;
     const buildCost = paidCost ?? this.meta.cost;

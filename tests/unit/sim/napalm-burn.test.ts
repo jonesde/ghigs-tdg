@@ -20,4 +20,23 @@ describe("Napalm burns", () => {
       ]);
     }
   });
+
+  it("leave the time of the last hit alone, so a burning enemy does not flinch every tick", () => {
+    const { placeAt } = firingRange("cannon", 1, []);
+    const enemy = placeAt(60, 0);
+    enemy.computeIntent(0.5, null);
+    enemy.takeDamage(1);
+    const hitAt = enemy.hitAnimTime;
+    expect(hitAt).toBe(enemy.gameSeconds);
+
+    enemy.applyBurn(20, 2, "tower-1");
+    const healthBefore = enemy.hp;
+    for (let tick = 0; tick < 30; tick++) enemy.computeIntent(1 / 60, null);
+    expect(enemy.hp).toBeLessThan(healthBefore - 9);
+    expect(enemy.hitAnimTime).toBe(hitAt);
+
+    enemy.takeDamage(1);
+    expect(enemy.hitAnimTime).toBe(enemy.gameSeconds);
+    expect(enemy.hitAnimTime).toBeGreaterThan(hitAt);
+  });
 });

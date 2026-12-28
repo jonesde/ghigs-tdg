@@ -59,6 +59,7 @@ export interface BaseDefenseProjectileSpawn {
     speed: number;
     range: number;
     towerType: string;
+    shotType: string;
     towerLevel: number;
     targetId: number;
     targetX: number;
@@ -83,9 +84,12 @@ export interface BaseSentryRuntime {
 
 type GunKind = "short" | "long";
 
-const gunPresentation: Record<GunKind, { color: string; sound: "shoot_basic" | "shoot_sniper" }> = {
-  short: { color: "#e6c35c", sound: "shoot_basic" },
-  long: { color: "#d7e4ff", sound: "shoot_sniper" },
+const gunPresentation: Record<
+  GunKind,
+  { color: string; shotType: "basic" | "sniper"; sound: "shoot_basic" | "shoot_sniper" }
+> = {
+  short: { color: "#e6c35c", shotType: "basic", sound: "shoot_basic" },
+  long: { color: "#d7e4ff", shotType: "sniper", sound: "shoot_sniper" },
 };
 
 function scaledGun(tier: BaseGunStats, multiplier: number): BaseGunStats {
@@ -306,7 +310,9 @@ export class BaseDefense {
       damage: stats.damage,
       speed: stats.projSpeed * tileSize * getGameContent().towers.tuning.projectileSpeedMultiplier,
       range: stats.range,
+      // Stays "basic" for both guns: "sniper" would give base shots the Spotters mark.
       towerType: "basic",
+      shotType: presentation.shotType,
       towerLevel: this.level,
       targetId: target.id,
       targetX: target.x,

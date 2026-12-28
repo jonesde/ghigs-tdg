@@ -10,13 +10,11 @@ import type {
   SnapshotMeta,
   SupplyDropSnapshot,
 } from "@/sim/SimulationSnapshot.js";
-import { SVG_NS } from "./types.js";
+import { SITE_GLYPH_SIZE, SVG_NS } from "./types.js";
 
-// Site art is authored in a 36x36 box (the tile size) and drawn smaller so a
-// building or cache sits inside its cell with a margin.
-const GLYPH_SIZE = 26;
 const ICON_FONT_SIZE = 11;
-const PULSE_GROWTH = 5;
+// The largest growth whose halo still ends at the edge of the tile.
+const PULSE_GROWTH = 3;
 
 // A theme's `sites` block replaces these marks with its own symbols
 // (site-building-{kind}, site-cache-{state}, site-supply-drop). The procedural
@@ -121,7 +119,7 @@ function buildOverlayMarkup(snapshot: SimulationSnapshot): string {
 }
 
 function dropGlyph(worldX: number, worldY: number, siteArt: SiteArtMeta | null): string {
-  const half = GLYPH_SIZE / 2;
+  const half = SITE_GLYPH_SIZE / 2;
   const points = `${worldX},${worldY - half} ${worldX + half},${worldY} ${worldX},${worldY + half} ${worldX - half},${worldY}`;
   const pulseHalf = half + PULSE_GROWTH;
   const pulse =
@@ -149,32 +147,32 @@ function pulseRingMarkup(shapeAttributes: string): string {
 
 // The box version, for a cache glyph that is already a box.
 function boxPulseRingMarkup(worldX: number, worldY: number): string {
-  const size = GLYPH_SIZE + PULSE_GROWTH * 2;
+  const size = SITE_GLYPH_SIZE + PULSE_GROWTH * 2;
   const half = size / 2;
   return pulseRingMarkup(
     `<rect x="${worldX - half}" y="${worldY - half}" width="${size}" height="${size}" fill="none"`,
   );
 }
 
-// A site symbol's 36x36 viewBox maps into the <use> width/height viewport, the
-// same way tile art scales, so placing a glyph is x/y plus a 26px box.
+// A site symbol's 36x36 viewBox maps into the <use> width/height viewport, so
+// placing a glyph is x/y plus the glyph box.
 function siteArtUse(symbolId: string, worldX: number, worldY: number, label: string): string {
-  const offset = GLYPH_SIZE / 2;
+  const offset = SITE_GLYPH_SIZE / 2;
   return (
     `<use href="#${symbolId}" x="${n(worldX - offset)}" y="${n(worldY - offset)}" ` +
-    `width="${GLYPH_SIZE}" height="${GLYPH_SIZE}" aria-label="${label}"></use>`
+    `width="${SITE_GLYPH_SIZE}" height="${SITE_GLYPH_SIZE}" aria-label="${label}"></use>`
   );
 }
 
 function cacheGlyph(cache: MapCacheSnapshot, currentWave: number, siteArt: SiteArtMeta | null): string {
-  const half = GLYPH_SIZE / 2;
+  const half = SITE_GLYPH_SIZE / 2;
   const left = cache.worldX - half;
   const top = cache.worldY - half;
   const broken = cache.hp <= 0;
   const unlocked = broken || cache.unlocked;
   const bar =
     !broken && cache.hp < cache.maxHp
-      ? `<rect x="${left}" y="${top - 4}" width="${GLYPH_SIZE * Math.max(0, cache.hp / cache.maxHp)}" height="2" fill="#d0d0d0"/>`
+      ? `<rect x="${left}" y="${top - 2}" width="${SITE_GLYPH_SIZE * Math.max(0, cache.hp / cache.maxHp)}" height="2" fill="#d0d0d0"/>`
       : "";
   const label = broken
     ? "Broken cache — click to claim a card for free"
@@ -193,7 +191,7 @@ function cacheGlyph(cache: MapCacheSnapshot, currentWave: number, siteArt: SiteA
   const ink = broken ? "#c8b898" : "#f4e6cc";
   return (
     ring +
-    `<rect x="${left}" y="${top}" width="${GLYPH_SIZE}" height="${GLYPH_SIZE}" fill="${fill}" stroke="#4a3018" ` +
+    `<rect x="${left}" y="${top}" width="${SITE_GLYPH_SIZE}" height="${SITE_GLYPH_SIZE}" fill="${fill}" stroke="#4a3018" ` +
     `stroke-width="1" aria-label="${label}"></rect>` +
     iconText(cache.worldX, cache.worldY, cacheIcon, ink) +
     bar
@@ -205,16 +203,17 @@ function buildingGlyph(building: MapBuildingSnapshot, siteArt: SiteArtMeta | nul
   const art = siteArt
     ? siteArtUse(`site-building-${building.kind}`, building.worldX, building.worldY, label)
     : proceduralBuildingGlyph(building, label);
-  // Dimmed rather than hidden: an unpowered building is still a tile the player has
-  // to build beside, and the tooltip names what it would pay.
+  // Pale rather than hidden: an unpowered building is still a tile the player has to build
+  // beside, and the tooltip names what it would pay. The missing color carries the state,
+  // because dimming alone looks like a ghost of a building that is not there yet.
   if (building.active) return art;
-  return `<g opacity="0.45">${art}</g>`;
+  return `<g opacity="0.75" style="filter: saturate(0.3)">${art}</g>`;
 }
 
 function proceduralBuildingGlyph(building: MapBuildingSnapshot, label: string): string {
-  const half = GLYPH_SIZE / 2;
+  const half = SITE_GLYPH_SIZE / 2;
   return (
-    `<rect x="${building.worldX - half}" y="${building.worldY - half}" width="${GLYPH_SIZE}" height="${GLYPH_SIZE}" ` +
+    `<rect x="${building.worldX - half}" y="${building.worldY - half}" width="${SITE_GLYPH_SIZE}" height="${SITE_GLYPH_SIZE}" ` +
     `fill="${buildingColors[building.kind]}" stroke="#1a1a1a" stroke-width="1" aria-label="${label}"></rect>` +
     iconText(building.worldX, building.worldY, buildingIcons[building.kind], "#141414")
   );

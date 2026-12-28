@@ -45,6 +45,10 @@ export interface ProjectileGame {
   speed: number;
   range: number;
   towerType: string;
+  // Which tower's shot art is drawn. Combat rules read towerType, never this.
+  shotType: string;
+  // Flight heading in radians, for drawing only. Kept on arrival, where no direction is left to derive.
+  angle: number;
   towerLevel: number;
   targetId: number;
   targetX: number;
@@ -87,6 +91,17 @@ export interface ProjectileGame {
   // Last homing flight direction (unit); used to retarget along path when target dies.
   lastDirX: number;
   lastDirY: number;
+}
+
+export interface ProjectileRenderData {
+  id: number;
+  x: number;
+  y: number;
+  radius: number;
+  color: string;
+  icon: string;
+  angle: number;
+  shotType: string;
 }
 
 // Single source of truth for projectile pierce totals, used by every tower path.
@@ -317,8 +332,7 @@ export class ProjectileManager {
   private towerLookup: ((towerId: string) => DamageCreditTarget | null) | null = null;
   private pendingLightning: PendingEffectBuffer<LightningVisualEffect>;
   private pendingStuns: PendingEffectBuffer<StunVisualEffect>;
-  private renderDataBuffer: Array<{ id: number; x: number; y: number; radius: number; color: string; icon: string }> =
-    [];
+  private renderDataBuffer: ProjectileRenderData[] = [];
   // Seeded combat-roll source, forked per run by GameEngine from (map seed, runSeed).
   // Defaults to Math.random only so render-side / legacy test constructions keep
   // working; the sim hot path always runs on the injected fork for replay determinism.
@@ -404,6 +418,7 @@ export class ProjectileManager {
     speed: number;
     range: number;
     towerType: string;
+    shotType?: string;
     towerLevel: number;
     targetId: number;
     targetX?: number;
@@ -446,6 +461,8 @@ export class ProjectileManager {
       speed: opts.speed,
       range: opts.range,
       towerType: opts.towerType,
+      shotType: opts.shotType ?? opts.towerType,
+      angle: Math.atan2((opts.targetY ?? opts.y) - opts.y, (opts.targetX ?? opts.x) - opts.x),
       towerLevel: opts.towerLevel,
       targetId: opts.targetId,
       targetX: opts.targetX ?? 0,
@@ -644,6 +661,7 @@ export class ProjectileManager {
     const moveDist = clampToAim ? Math.min(stepDistance, aimDistance) : stepDistance;
     const directionX = aimDistance > 0 ? aimDeltaX / aimDistance : 1;
     const directionY = aimDistance > 0 ? aimDeltaY / aimDistance : 0;
+    if (aimDistance > 0) projectile.angle = Math.atan2(aimDeltaY, aimDeltaX);
     return { originX, originY, directionX, directionY, castLength: moveDist, moveDist };
   }
 
@@ -1277,7 +1295,7 @@ export class ProjectileManager {
     projectile.active = false;
   }
 
-  getRenderData(): Array<{ id: number; x: number; y: number; radius: number; color: string; icon: string }> {
+  getRenderData(): ProjectileRenderData[] {
     const result = this.renderDataBuffer;
     result.length = 0;
     // Inactive entries are the impact frame postPhysics left for this snapshot.
@@ -1290,6 +1308,8 @@ export class ProjectileManager {
         radius: projectile.radius,
         color: projectile.color,
         icon: projectile.icon,
+        angle: projectile.angle,
+        shotType: projectile.shotType,
       });
     }
     return result;

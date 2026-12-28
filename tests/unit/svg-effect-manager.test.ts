@@ -1,5 +1,6 @@
 // @ts-nocheck
 import { beforeEach, describe, expect, it } from "vitest";
+import { enemyDrawSize, enemyStunRadius } from "@/render/enemyDrawSize.js";
 import { EffectManager } from "@/render/svg/EffectManager.js";
 import { LIGHTNING_POOL_SIZE, STUN_POOL_SIZE } from "@/render/svg/types.js";
 import { buildSnapshot } from "@/sim/SnapshotSerializer.js";
@@ -66,7 +67,7 @@ describe("EffectManager", () => {
   describe("lightning effects", () => {
     it("renders a single lightning effect at the given coordinates", () => {
       manager.addLightningEffect(10, 20, 100, 200, LIGHTNING_LIFE);
-      manager.syncFromGameEngine(null, null, null, null, false, fixedDeltaSeconds);
+      manager.syncFromGameEngine(null, null, null, false, fixedDeltaSeconds);
 
       const polylines = Array.from(layer.querySelectorAll("polyline")) as SVGPolylineElement[];
       expect(polylines[0]!.style.visibility).toBe("visible");
@@ -80,7 +81,7 @@ describe("EffectManager", () => {
 
     it("hides unused lightning pool slots when fewer effects are active", () => {
       manager.addLightningEffect(0, 0, 10, 10, LIGHTNING_LIFE);
-      manager.syncFromGameEngine(null, null, null, null, false, fixedDeltaSeconds);
+      manager.syncFromGameEngine(null, null, null, false, fixedDeltaSeconds);
 
       const polylines = Array.from(layer.querySelectorAll("polyline")) as SVGPolylineElement[];
       expect(polylines[0]!.style.visibility).toBe("visible");
@@ -93,7 +94,7 @@ describe("EffectManager", () => {
       manager.addLightningEffect(0, 0, 10, 10, LIGHTNING_LIFE);
       manager.addLightningEffect(50, 50, 60, 60, LIGHTNING_LIFE);
       manager.addLightningEffect(100, 100, 110, 110, LIGHTNING_LIFE);
-      manager.syncFromGameEngine(null, null, null, null, false, fixedDeltaSeconds);
+      manager.syncFromGameEngine(null, null, null, false, fixedDeltaSeconds);
 
       const polylines = Array.from(layer.querySelectorAll("polyline")) as SVGPolylineElement[];
       expect(polylines[0]!.style.visibility).toBe("visible");
@@ -108,12 +109,12 @@ describe("EffectManager", () => {
 
     it("hides effect after its life expires", () => {
       manager.addLightningEffect(0, 0, 10, 10, LIGHTNING_LIFE);
-      manager.syncFromGameEngine(null, null, null, null, false, fixedDeltaSeconds);
+      manager.syncFromGameEngine(null, null, null, false, fixedDeltaSeconds);
       const polylines = Array.from(layer.querySelectorAll("polyline")) as SVGPolylineElement[];
       expect(polylines[0]!.style.visibility).toBe("visible");
 
       for (let frame = 0; frame < 45; frame++) {
-        manager.syncFromGameEngine(null, null, null, null, false, fixedDeltaSeconds);
+        manager.syncFromGameEngine(null, null, null, false, fixedDeltaSeconds);
       }
 
       expect(polylines[0]!.style.visibility).toBe("hidden");
@@ -125,7 +126,7 @@ describe("EffectManager", () => {
       for (let i = 0; i < spawned; i++) {
         manager.addLightningEffect(i * 10, 0, i * 10 + 5, 0, LIGHTNING_LIFE);
       }
-      manager.syncFromGameEngine(null, null, null, null, false, fixedDeltaSeconds);
+      manager.syncFromGameEngine(null, null, null, false, fixedDeltaSeconds);
 
       const polylines = lightningPolylines(layer);
       expect(visibleCount(polylines)).toBe(LIGHTNING_POOL_SIZE);
@@ -139,22 +140,38 @@ describe("EffectManager", () => {
     it("clears expired effects and reuses slots for new effects", () => {
       manager.addLightningEffect(1, 0, 2, 0, LIGHTNING_LIFE);
       for (let frame = 0; frame < 45; frame++) {
-        manager.syncFromGameEngine(null, null, null, null, false, fixedDeltaSeconds);
+        manager.syncFromGameEngine(null, null, null, false, fixedDeltaSeconds);
       }
       const polylines = Array.from(layer.querySelectorAll("polyline")) as SVGPolylineElement[];
       expect(polylines[0]!.style.visibility).toBe("hidden");
 
       manager.addLightningEffect(99, 0, 100, 0, LIGHTNING_LIFE);
-      manager.syncFromGameEngine(null, null, null, null, false, fixedDeltaSeconds);
+      manager.syncFromGameEngine(null, null, null, false, fixedDeltaSeconds);
       expect(polylines[0]!.style.visibility).toBe("visible");
       expect(polylines[0]!.getAttribute("points")?.split(" ")[0]).toBe("99.0,0.0");
+    });
+  });
+
+  describe("lightning color", () => {
+    function boltStroke(theme: unknown): string | null {
+      const themedLayer = makeLayer();
+      new EffectManager(theme as never).init(themedLayer);
+      return lightningPolylines(themedLayer)[0]!.getAttribute("stroke");
+    }
+
+    it("takes the lightning tower's color, lightened, and keeps the blue without a theme", () => {
+      expect(boltStroke({ towers: { lightning: { color: "#8fb4ff" } } })).toBe(
+        "color-mix(in srgb, #8fb4ff 55%, white)",
+      );
+      expect(boltStroke({ towers: {} })).toBe("#40a0ff");
+      expect(boltStroke(null)).toBe("#40a0ff");
     });
   });
 
   describe("stun effects", () => {
     it("renders a single stun effect at the given coordinates", () => {
       manager.addStunEffect(40, 50, STUN_MARK_LIFE);
-      manager.syncFromGameEngine(null, null, null, null, false, fixedDeltaSeconds);
+      manager.syncFromGameEngine(null, null, null, false, fixedDeltaSeconds);
 
       const groups = Array.from(layer.querySelectorAll("g")) as SVGGElement[];
       expect(groups[0]!.style.visibility).toBe("visible");
@@ -165,7 +182,7 @@ describe("EffectManager", () => {
 
     it("initializes two polylines lazily inside the stun group", () => {
       manager.addStunEffect(10, 10, STUN_MARK_LIFE);
-      manager.syncFromGameEngine(null, null, null, null, false, fixedDeltaSeconds);
+      manager.syncFromGameEngine(null, null, null, false, fixedDeltaSeconds);
 
       const groups = Array.from(layer.querySelectorAll("g")) as SVGGElement[];
       const polylines = groups[0]!.querySelectorAll("polyline");
@@ -174,7 +191,7 @@ describe("EffectManager", () => {
 
     it("glows only the outer arc, so a barrage halves the filtered polylines", () => {
       manager.addStunEffect(10, 10, STUN_MARK_LIFE);
-      manager.syncFromGameEngine(null, null, null, null, false, fixedDeltaSeconds);
+      manager.syncFromGameEngine(null, null, null, false, fixedDeltaSeconds);
 
       const groups = Array.from(layer.querySelectorAll("g")) as SVGGElement[];
       expect(groups[0]!.getAttribute("filter")).toBeNull();
@@ -186,7 +203,7 @@ describe("EffectManager", () => {
 
     it("draws the stun ring at half stroke opacity and keeps the life fade", () => {
       manager.addStunEffect(10, 10, STUN_MARK_LIFE);
-      manager.syncFromGameEngine(null, null, null, null, false, 0);
+      manager.syncFromGameEngine(null, null, null, false, 0);
 
       const groups = Array.from(layer.querySelectorAll("g")) as SVGGElement[];
       const polylines = groups[0]!.querySelectorAll("polyline");
@@ -197,7 +214,7 @@ describe("EffectManager", () => {
 
     it("hides unused stun pool slots", () => {
       manager.addStunEffect(10, 10, STUN_MARK_LIFE);
-      manager.syncFromGameEngine(null, null, null, null, false, fixedDeltaSeconds);
+      manager.syncFromGameEngine(null, null, null, false, fixedDeltaSeconds);
 
       const groups = Array.from(layer.querySelectorAll("g")) as SVGGElement[];
       expect(groups[0]!.style.visibility).toBe("visible");
@@ -210,7 +227,7 @@ describe("EffectManager", () => {
       manager.addStunEffect(10, 10, STUN_MARK_LIFE);
       manager.addStunEffect(20, 20, STUN_MARK_LIFE);
       manager.addStunEffect(30, 30, STUN_MARK_LIFE);
-      manager.syncFromGameEngine(null, null, null, null, false, fixedDeltaSeconds);
+      manager.syncFromGameEngine(null, null, null, false, fixedDeltaSeconds);
 
       const groups = Array.from(layer.querySelectorAll("g")) as SVGGElement[];
       expect(groups[0]!.style.visibility).toBe("visible");
@@ -224,12 +241,12 @@ describe("EffectManager", () => {
 
     it("hides stun effect after its life expires", () => {
       manager.addStunEffect(10, 10, STUN_MARK_LIFE);
-      manager.syncFromGameEngine(null, null, null, null, false, fixedDeltaSeconds);
+      manager.syncFromGameEngine(null, null, null, false, fixedDeltaSeconds);
       const groups = Array.from(layer.querySelectorAll("g")) as SVGGElement[];
       expect(groups[0]!.style.visibility).toBe("visible");
 
       for (let frame = 0; frame < 20; frame++) {
-        manager.syncFromGameEngine(null, null, null, null, false, fixedDeltaSeconds);
+        manager.syncFromGameEngine(null, null, null, false, fixedDeltaSeconds);
       }
 
       expect(groups[0]!.style.visibility).toBe("hidden");
@@ -242,17 +259,17 @@ describe("EffectManager", () => {
       for (let i = 0; i < STUN_POOL_SIZE + 40; i++) {
         manager.addStunEffect(i, i, STUN_MARK_LIFE);
       }
-      manager.syncFromGameEngine(null, null, null, null, false, fixedDeltaSeconds);
+      manager.syncFromGameEngine(null, null, null, false, fixedDeltaSeconds);
       expect(visibleCount(stunGroups(layer))).toBe(STUN_POOL_SIZE);
 
       for (let frame = 0; frame < 30; frame++) {
-        manager.syncFromGameEngine(null, null, null, null, false, fixedDeltaSeconds);
+        manager.syncFromGameEngine(null, null, null, false, fixedDeltaSeconds);
       }
       expect(visibleCount(stunGroups(layer))).toBe(0);
 
       // The pool is reusable afterwards, which is what the frozen entries prevented.
       manager.addStunEffect(999, 999, STUN_MARK_LIFE);
-      manager.syncFromGameEngine(null, null, null, null, false, fixedDeltaSeconds);
+      manager.syncFromGameEngine(null, null, null, false, fixedDeltaSeconds);
       expect(visibleCount(stunGroups(layer))).toBe(1);
       expect(stunGroups(layer)[0]!.getAttribute("transform")).toContain("999.0");
     });
@@ -263,7 +280,7 @@ describe("EffectManager", () => {
       for (let i = 0; i < spawned; i++) {
         manager.addStunEffect(i * 10, 0, STUN_MARK_LIFE);
       }
-      manager.syncFromGameEngine(null, null, null, null, false, fixedDeltaSeconds);
+      manager.syncFromGameEngine(null, null, null, false, fixedDeltaSeconds);
 
       const groups = stunGroups(layer);
       expect(visibleCount(groups)).toBe(STUN_POOL_SIZE);
@@ -282,7 +299,7 @@ describe("EffectManager", () => {
       dt = 0,
     ) {
       manager.syncVisualEffectsFromSnapshot(lightning, stun, snapshotSeconds, enemies);
-      manager.syncFromGameEngine(null, null, null, null, false, dt);
+      manager.syncFromGameEngine(null, null, null, false, dt);
     }
 
     it("drops an effect that spent its whole life in the worker effect buffer", () => {
@@ -314,7 +331,7 @@ describe("EffectManager", () => {
       expect(lightningPolylines(layer)[0]!.getAttribute("opacity")).toBe("1.000");
       expect(visibleCount(stunGroups(layer))).toBe(1);
 
-      manager.syncFromGameEngine(null, null, null, null, false, 0);
+      manager.syncFromGameEngine(null, null, null, false, 0);
       expect(lightningPolylines(layer)[0]!.style.visibility).toBe("hidden");
       expect(visibleCount(stunGroups(layer))).toBe(0);
     });
@@ -331,35 +348,71 @@ describe("EffectManager", () => {
           10 + frame,
           undefined,
           [{ x: 5 + frame * 0.05, y: 5, targetId: 77, simSeconds: 10 + frame }],
-          [{ id: 77, x: 5 + frame * 0.05, y: 5 }],
+          [{ id: 77, type: "minion", x: 5 + frame * 0.05, y: 5 }],
         );
       }
       expect(visibleCount(stunGroups(layer))).toBe(1);
     });
 
     it("follows the stunned enemy's live position", () => {
-      syncEffects(10, undefined, [{ x: 5, y: 5, targetId: 77, simSeconds: 10 }], [{ id: 77, x: 5, y: 5 }]);
+      syncEffects(
+        10,
+        undefined,
+        [{ x: 5, y: 5, targetId: 77, simSeconds: 10 }],
+        [{ id: 77, type: "minion", x: 5, y: 5 }],
+      );
       expect(stunGroups(layer)[0]!.getAttribute("transform")).toBe("translate(5.0, 5.0)");
 
       // Next snapshot: the enemy has moved on, the mark must move with it.
-      syncEffects(11, undefined, undefined, [{ id: 77, x: 240, y: 130 }]);
+      syncEffects(11, undefined, undefined, [{ id: 77, type: "minion", x: 240, y: 130 }]);
       expect(stunGroups(layer)[0]!.getAttribute("transform")).toBe("translate(240.0, 130.0)");
     });
 
+    it("fits the ring to the stunned enemy's sprite and keeps that size when the enemy is gone", () => {
+      const stunnedBoss = { id: 77, type: "boss", x: 5, y: 5 };
+      syncEffects(10, undefined, [{ x: 5, y: 5, targetId: 77, simSeconds: 10 }], [stunnedBoss]);
+      const ringRadius = () => {
+        const points = stunGroups(layer)[0]!.querySelector("polyline")!.getAttribute("points")!.split(" ");
+        const distances = points.map((point) => Math.hypot(...point.split(",").map(Number)));
+        return Math.min(...distances);
+      };
+      // The arc's points wander along the circle, never inside it.
+      const bossRadius = enemyStunRadius(enemyDrawSize("boss"));
+      expect(ringRadius()).toBeGreaterThan(bossRadius - 0.2);
+      expect(ringRadius()).toBeLessThan(bossRadius + 1);
+      syncEffects(10.1, undefined, undefined, []);
+      expect(ringRadius()).toBeGreaterThan(bossRadius - 0.2);
+    });
+
     it("falls back to the shipped position once the enemy leaves the snapshot", () => {
-      syncEffects(10, undefined, [{ x: 5, y: 5, targetId: 77, simSeconds: 10 }], [{ id: 77, x: 5, y: 5 }]);
+      syncEffects(
+        10,
+        undefined,
+        [{ x: 5, y: 5, targetId: 77, simSeconds: 10 }],
+        [{ id: 77, type: "minion", x: 5, y: 5 }],
+      );
       syncEffects(11, undefined, undefined, []);
       expect(stunGroups(layer)[0]!.getAttribute("transform")).toBe("translate(5.0, 5.0)");
     });
 
     it("restarts the flash when the same enemy is stunned again", () => {
-      syncEffects(10, undefined, [{ x: 5, y: 5, targetId: 77, simSeconds: 10 }], [{ id: 77, x: 5, y: 5 }]);
+      syncEffects(
+        10,
+        undefined,
+        [{ x: 5, y: 5, targetId: 77, simSeconds: 10 }],
+        [{ id: 77, type: "minion", x: 5, y: 5 }],
+      );
       for (let frame = 0; frame < 12; frame++) {
-        manager.syncFromGameEngine(null, null, null, null, false, fixedDeltaSeconds);
+        manager.syncFromGameEngine(null, null, null, false, fixedDeltaSeconds);
       }
       expect(stunGroups(layer)[0]!.getAttribute("opacity")).not.toBe("1.000");
 
-      syncEffects(10.2, undefined, [{ x: 5, y: 5, targetId: 77, simSeconds: 10.2 }], [{ id: 77, x: 5, y: 5 }]);
+      syncEffects(
+        10.2,
+        undefined,
+        [{ x: 5, y: 5, targetId: 77, simSeconds: 10.2 }],
+        [{ id: 77, type: "minion", x: 5, y: 5 }],
+      );
       expect(visibleCount(stunGroups(layer))).toBe(1);
       expect(stunGroups(layer)[0]!.getAttribute("opacity")).toBe("1.000");
     });
@@ -371,7 +424,7 @@ describe("EffectManager", () => {
       manager.addStunEffect(20, 20, STUN_MARK_LIFE);
       manager.addLightningEffect(30, 30, 40, 40, LIGHTNING_LIFE);
       manager.addStunEffect(50, 50, STUN_MARK_LIFE);
-      manager.syncFromGameEngine(null, null, null, null, false, fixedDeltaSeconds);
+      manager.syncFromGameEngine(null, null, null, false, fixedDeltaSeconds);
 
       const polylines = Array.from(layer.querySelectorAll("polyline")) as SVGPolylineElement[];
       const groups = Array.from(layer.querySelectorAll("g")) as SVGGElement[];
@@ -382,6 +435,50 @@ describe("EffectManager", () => {
       expect(polylines[1]!.getAttribute("points")?.split(" ")[0]).toBe("30.0,30.0");
       expect(groups[0]!.getAttribute("transform")).toContain("20.0");
       expect(groups[1]!.getAttribute("transform")).toContain("50.0");
+    });
+  });
+
+  describe("build preview", () => {
+    function previewParts(): { picture: SVGUseElement; outline: SVGRectElement } {
+      const picture = layer.querySelector("use") as SVGUseElement;
+      // The selection square and the upgrade button are the other rects in the layer.
+      const outline = picture.nextElementSibling as SVGRectElement;
+      expect(outline.tagName).toBe("rect");
+      return { picture, outline };
+    }
+
+    function preview(towerType: string, valid: boolean): { picture: SVGUseElement; outline: SVGRectElement } {
+      manager.syncFromGameEngine({ tileX: 2, tileY: 3 }, towerType, null, valid, 0);
+      return previewParts();
+    }
+
+    it("shows the tower's portrait over the whole tile, translucent", () => {
+      const { picture } = preview("sniper", true);
+      expect(picture.style.visibility).toBe("visible");
+      expect(picture.getAttribute("href")).toBe("#tower-sniper-portrait");
+      expect(picture.getAttribute("transform")).toBe("translate(72, 108)");
+      expect(picture.getAttribute("width")).toBe("36");
+      expect(picture.style.opacity).toBe("0.6");
+      expect(preview("sturdyWall", true).picture.getAttribute("href")).toBe("#tower-sturdyWall-portrait");
+    });
+
+    it("tells a valid tile from an invalid one with an outline above the picture, inside the tile", () => {
+      const { outline } = preview("basic", true);
+      const validStroke = outline.getAttribute("stroke");
+      const strokeWidth = Number(outline.getAttribute("stroke-width"));
+      expect(strokeWidth).toBe(2);
+      expect(outline.getAttribute("transform")).toBe("translate(73, 109)");
+      expect(Number(outline.getAttribute("width")) + strokeWidth).toBe(36);
+      expect(validStroke).toContain("0,255,0");
+      expect(preview("basic", false).outline.getAttribute("stroke")).toContain("255,40,40");
+    });
+
+    it("hides the picture and the outline when no type is being built", () => {
+      preview("basic", true);
+      manager.syncFromGameEngine(null, null, null, false, 0);
+      const { picture, outline } = previewParts();
+      expect(picture.style.visibility).toBe("hidden");
+      expect(outline.style.visibility).toBe("hidden");
     });
   });
 
@@ -403,14 +500,14 @@ describe("EffectManager", () => {
     });
 
     it("hides the splash circle when nothing is selected or building", () => {
-      manager.syncFromGameEngine(null, null, null, null, false, fixedDeltaSeconds);
+      manager.syncFromGameEngine(null, null, null, false, fixedDeltaSeconds);
       expect(buildSplash().style.visibility).toBe("hidden");
       expect(selectionSplash().style.visibility).toBe("hidden");
     });
 
     it("draws the splash circle one tile above the preview in build mode (cannon)", () => {
       const buildTilePos = { tileX: 2, tileY: 3 };
-      manager.syncFromGameEngine(buildTilePos, "cannon", null, null, true, fixedDeltaSeconds);
+      manager.syncFromGameEngine(buildTilePos, "cannon", null, true, fixedDeltaSeconds);
       const splash = buildSplash();
       expect(splash.style.visibility).toBe("visible");
       // center of tile (2,3) is (90,126); splash sits one tile (36px) above -> y=90
@@ -421,7 +518,7 @@ describe("EffectManager", () => {
 
     it("hides the splash circle in build mode for a no-splash tower", () => {
       const buildTilePos = { tileX: 2, tileY: 3 };
-      manager.syncFromGameEngine(buildTilePos, "basic", null, null, true, fixedDeltaSeconds);
+      manager.syncFromGameEngine(buildTilePos, "basic", null, true, fixedDeltaSeconds);
       expect(buildSplash().style.visibility).toBe("hidden");
     });
 
@@ -437,7 +534,7 @@ describe("EffectManager", () => {
         tileY: 2,
         stats: { splash: 0.5 },
       };
-      manager.syncFromGameEngine(null, null, null, selectedTower, false, fixedDeltaSeconds, grid as never);
+      manager.syncFromGameEngine(null, null, selectedTower, false, fixedDeltaSeconds, grid as never);
       const splash = selectionSplash();
       expect(splash.style.visibility).toBe("visible");
       // nearest path tile is (3,2) -> center (126,90); tower tile (2,2) is avoided
@@ -457,7 +554,7 @@ describe("EffectManager", () => {
         tileY: 2,
         stats: { splash: 0.5 },
       };
-      manager.syncFromGameEngine(null, null, null, selectedTower, false, fixedDeltaSeconds, grid as never);
+      manager.syncFromGameEngine(null, null, selectedTower, false, fixedDeltaSeconds, grid as never);
       const splash = selectionSplash();
       expect(splash.style.visibility).toBe("visible");
       expect(splash.getAttribute("transform")).toBe("translate(90, 90)");
@@ -475,12 +572,12 @@ describe("EffectManager", () => {
         tileY: 2,
         stats: { splash: 0 },
       };
-      manager.syncFromGameEngine(null, null, null, selectedTower, false, fixedDeltaSeconds, grid as never);
+      manager.syncFromGameEngine(null, null, selectedTower, false, fixedDeltaSeconds, grid as never);
       expect(selectionSplash().style.visibility).toBe("hidden");
     });
 
     it("hides the selected splash circle on deselect and keeps a later cannon preview", () => {
-      manager.syncFromGameEngine(null, null, null, null, false, fixedDeltaSeconds);
+      manager.syncFromGameEngine(null, null, null, false, fixedDeltaSeconds);
       const selectedTower = {
         id: "t1",
         x: 90,
@@ -491,11 +588,11 @@ describe("EffectManager", () => {
         tileY: 2,
         stats: { splash: 0.5 },
       };
-      manager.syncFromGameEngine(null, null, null, selectedTower, false, fixedDeltaSeconds);
+      manager.syncFromGameEngine(null, null, selectedTower, false, fixedDeltaSeconds);
       expect(selectionSplash().style.visibility).toBe("visible");
-      manager.syncFromGameEngine(null, null, null, null, false, fixedDeltaSeconds);
+      manager.syncFromGameEngine(null, null, null, false, fixedDeltaSeconds);
       expect(selectionSplash().style.visibility).toBe("hidden");
-      manager.syncFromGameEngine({ tileX: 2, tileY: 3 }, "cannon", null, null, true, fixedDeltaSeconds);
+      manager.syncFromGameEngine({ tileX: 2, tileY: 3 }, "cannon", null, true, fixedDeltaSeconds);
       expect(buildSplash().style.visibility).toBe("visible");
       expect(buildSplash().getAttribute("stroke-dasharray")).toBe("3,3");
     });
@@ -505,8 +602,7 @@ describe("EffectManager", () => {
       const tower = buildTestTower(engine, selectedType);
       selectTestTower(engine, tower);
       const selected = buildSnapshot(engine, 0).towers.find((entry) => entry.id === String(tower.id))!;
-      const sync = () =>
-        manager.syncFromGameEngine({ tileX: 9, tileY: 9 }, "cannon", null, selected, true, 0, engine.grid);
+      const sync = () => manager.syncFromGameEngine({ tileX: 9, tileY: 9 }, "cannon", selected, true, 0, engine.grid);
       sync();
       sync();
       expect(buildSplash().style.visibility).toBe("visible");
@@ -525,7 +621,7 @@ describe("EffectManager", () => {
         tileY: 2,
         stats: { splash: 0.5 },
       };
-      manager.syncFromGameEngine(null, null, null, selectedTower, false, fixedDeltaSeconds, null);
+      manager.syncFromGameEngine(null, null, selectedTower, false, fixedDeltaSeconds, null);
       const splash = selectionSplash();
       expect(splash.style.visibility).toBe("visible");
       expect(splash.getAttribute("transform")).toBe("translate(90, 90)");
@@ -549,17 +645,17 @@ describe("EffectManager", () => {
         tileY: 2,
         stats: { splash: 0, range: 4.75 },
       };
-      manager.syncFromGameEngine(null, null, null, selectedTower, false, fixedDeltaSeconds);
+      manager.syncFromGameEngine(null, null, selectedTower, false, fixedDeltaSeconds);
       const solid = circleWithDash(null);
       expect(solid.getAttribute("stroke-dasharray")).toBeNull();
       expect(solid.getAttribute("r")).toBe("171");
       selectedTower.stats.range = 6;
-      manager.syncFromGameEngine(null, null, null, selectedTower, false, fixedDeltaSeconds);
+      manager.syncFromGameEngine(null, null, selectedTower, false, fixedDeltaSeconds);
       expect(solid.getAttribute("r")).toBe("216");
     });
 
     it("sizes the build preview range circle from buildRangeTiles", () => {
-      manager.syncFromGameEngine({ tileX: 1, tileY: 1 }, "basic", null, null, true, fixedDeltaSeconds, null, 4.25);
+      manager.syncFromGameEngine({ tileX: 1, tileY: 1 }, "basic", null, true, fixedDeltaSeconds, null, 4.25);
       const dashed = circleWithDash("4,3");
       expect(dashed.style.visibility).toBe("visible");
       expect(dashed.getAttribute("r")).toBe("153");
@@ -578,7 +674,7 @@ describe("EffectManager", () => {
       manager.addStunEffect(20, 20, STUN_MARK_LIFE);
       manager.dispose();
       manager.init(layer);
-      manager.syncFromGameEngine(null, null, null, null, false, fixedDeltaSeconds);
+      manager.syncFromGameEngine(null, null, null, false, fixedDeltaSeconds);
 
       const polylines = Array.from(layer.querySelectorAll("polyline")) as SVGPolylineElement[];
       const groups = Array.from(layer.querySelectorAll("g")) as SVGGElement[];

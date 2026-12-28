@@ -4,6 +4,7 @@ import { enemyOrder } from "@/components/enemyOrder.js";
 import { formatEnemyLevelMult } from "@/content/formulas.js";
 import { getGameContent } from "@/content/gameContent.js";
 import type { EnemyMeta } from "@/content/schemas/enemies.js";
+import { enemyDrawSize } from "@/render/enemyDrawSize.js";
 import { computeEnemyWaveStats, regionDifficultyFactor } from "@/sim/enemies/enemyWaveStats.js";
 import { getMapDisplayName } from "@/sim/grid/Map.js";
 import { boardBossCount, boardUnitCount, rampedEnemyLevel, type WaveBoard } from "@/sim/waves/waveComposition.js";
@@ -71,11 +72,15 @@ function enemyNotes(type: string, meta: EnemyMeta): string {
   return parts.join(" · ") || "—";
 }
 
+// One scale for all rows, so the table shows how big the enemies are beside each other.
+const spritePixelsPerWorldUnit = 1.2;
+
 interface EnemyHelpRow {
   type: string;
   name: string;
   color: string;
   sprite: string | null;
+  spritePixels: number;
   available: boolean;
   hp: number;
   damage: number;
@@ -100,6 +105,7 @@ const enemyRows = computed<EnemyHelpRow[]>(() => {
       name: visual?.name ?? type,
       color: visual?.color ?? "",
       sprite: visual?.walking?.referenceImages[0]?.svg ?? null,
+      spritePixels: Math.round(enemyDrawSize(type) * spritePixelsPerWorldUnit),
       available: isAvailable(type),
       hp: waveStats.maxHp,
       damage: waveStats.attackDamage,
@@ -194,7 +200,12 @@ const regionFormula = computed(() =>
         <tbody>
           <tr v-for="row in enemyRows" :key="row.type" :class="{ 'row-dim': !row.available }">
             <td class="sprite-cell">
-              <span v-if="row.sprite" class="sprite" :style="{ color: row.color }" v-html="row.sprite" />
+              <span
+                v-if="row.sprite"
+                class="sprite"
+                :style="{ color: row.color, width: `${row.spritePixels}px`, height: `${row.spritePixels}px` }"
+                v-html="row.sprite"
+              />
               <span v-else class="sprite sprite-fallback" :style="{ color: row.color }">
                 {{ row.name.slice(0, 1) }}
               </span>
@@ -313,17 +324,17 @@ const regionFormula = computed(() =>
 }
 
 .sprite-col {
-  width: 40px;
+  width: 70px;
 }
 
-.sprite-cell {
-  width: 40px;
+.stat-table .sprite-cell {
+  padding-block: 2px;
+  text-align: center;
 }
 
 .sprite {
   display: inline-flex;
-  width: 28px;
-  height: 28px;
+  vertical-align: middle;
   align-items: center;
   justify-content: center;
 }

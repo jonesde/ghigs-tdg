@@ -66,6 +66,10 @@ effect buffers, and a `meta` block of scalars. Rules that are easy to break:
   resolved at, and the renderer ages it on arrival: an effect that spent its visible life waiting is dropped.
 - **No per-type art in snapshots.** Animation frames are constant per type and resolved from the theme on the main
   thread; snapshots carry only timing marks (`fireAnimTime`, `hitAnimTime`, `attackAnimTime`).
+- **Fields for drawing only.** An enemy's `angle` is `Enemy.facingAngle`: where its body moved over about 0.1 s. It
+  starts toward the base and holds through knockback, stun, and slow pushes; the sim itself uses `moveAngle`. `parked`
+  says that an enemy stands on purpose, `thrown` that a knockback carries it. A projectile's `shotType` picks its art,
+  while damage rules read `towerType`.
 - **`gameStore` is a mirror.** `SnapshotStore` diff-copies `meta` into `gameStore`. A field the worker owns
   (`timeScale`, gold, the selected tower) is never written by the UI; the UI dispatches and waits one snapshot. The
   build type is the exception: `selectBuildType` writes `selectedTowerType` at once so the build ghost follows the
@@ -132,10 +136,12 @@ Do not call `Math.random()` or `Date.now()` in `src/sim`.
 
 ### Worker lifecycle
 
-`SvgGameRoot.vue` creates the sim worker and posts `init` (persist state, theme bundle, map index or custom map
-params, a run seed, and an optional run checkpoint). Each run has a new worker, so `runId` and `workerGeneration` start over and
-cannot tell two runs apart; `resetSnapshotMirror()` clears the main-thread copies when the worker is created and on
-unmount, and `forgetRelayRun()` does the same for the commander relay. `uiStore.initForRun` runs there too, before the
+`SvgGameRoot.vue` creates the sim worker and posts `init` (persist state, the theme without its art, map index or
+custom map params, a run seed, and an optional run checkpoint). `buildSimThemeBundle` (`render/themes/simThemeBundle.ts`)
+leaves out the art; it must keep the theme `id` and `maps`, or the worker plays another map than the one drawn. Each run
+has a new worker, so `runId` and `workerGeneration` start over and cannot tell two runs apart; `resetSnapshotMirror()`
+clears the main-thread copies when the worker is created and on unmount, and `forgetRelayRun()` does the same for the
+commander relay. `uiStore.initForRun` runs there too, before the
 worker loads; it keeps the commander selection, which can be made before the run. Disposal has one owner per leave:
 the router guard in `router/index.ts` posts `dispose` (with `keepRun` for Save and Quit), waits for `disposed` (with
 a timeout), terminates, and clears `gameStore.worker`. `SvgGameRoot.onUnmounted` repeats that only while
@@ -170,7 +176,8 @@ src/
   composables/              Input.ts (keyboard), picker and placement helpers, panel drag, resumeRun, replayRun
   render/
     pixi/                   WebGL world layer (PixiJS 8)
-    svg/                    ground/overlay managers, SVG fallback entity managers, camera math, site layer
+    svg/                    ground, base, spawns, sites, overlay managers, SVG fallback entity managers, camera math
+    enemyDrawSize.ts, enemyMotion.ts   enemy sizes and the walk and hit animation, shared by both renderers
     text/                   minimap text renderer
     themes/                 theme registry, normalize, theme JSON, Python art generators
   commanders/               commander relay, worker, scripted brains, LLM brain and client
@@ -254,7 +261,8 @@ spawn weighting, and UI.
 |---|---|
 | `plainHit` | Default |
 | `armorIgnoringHit` | Electric fence, thorn reflect, Last Stand (small or fixed packets that armor would erase) |
-| `trueDamage` | Burn, executes |
+| `trueDamage` | Executes |
+| `burnDamage` | Burn: `trueDamage` that stamps no `hitAnimTime`, because it lands every tick |
 
 Projectiles carry the modifier fields themselves and are passed as the modifiers, so the hot path allocates nothing.
 Executes (Marksman tiers, True Shot addon) kill a non-boss left at or below `executeThreshold` after the hit.
@@ -402,32 +410,56 @@ The run's own total and gem breakdown count every reward in full.
 
 ## Rendering
 
-The play area is three stacked layers sharing one view rectangle:
+The play area is a stack of layers that show the same view rectangle, bottom to top:
 
-1. **Ground SVG** (`.ground-svg`): tiles, base, spawns, sites, the progressive block preview. Built per map from
-   theme `<symbol>`s (`render/svg/useSvgStaticContent.ts`, `MapSiteLayer.ts`).
-2. **WebGL world** (`render/pixi/`): enemies, towers, sentries, projectiles, particles, lightning, stun marks, bars,
-   boss labels, death pops, the Last Stand ring.
-3. **Overlay SVG** (`.overlay-svg`): pointer input, selection, range circles, build preview, upgrade button, medals.
+1. **Ground SVG** (`.ground-svg`): terrain and path only. It has no camera view box: the browser paints it once per zoom
+   level, and the camera moves it with a CSS transform (`render/svg/groundPlacement.ts`), because repainting textures on
+   every frame of a pan costs too much. Nothing in it may animate or follow towers and sites. The decoration SVG
+   (`.decoration-svg`) above it holds the props and is moved the same way, so a tower that hides a prop repaints one cell
+   and no terrain. A vignette `div` lies on both.
+2. **Board objects SVG** (`.board-objects-svg`): build-mode marks, base, spawns, sites (`MapSiteLayer.ts`), the
+   progressive block preview. Its view box follows the camera, so all of it is painted again on every frame of a pan. Its
+   pulsing marks never repaint the terrain.
+3. **WebGL world** (`render/pixi/`): unit shadows, tower mounts and turrets, sentries, enemies, shots, particles,
+   lightning, stun marks, bars, boss labels, deaths, the Last Stand ring. The container order is in
+   `PixiWorldRenderer.init`.
+4. **Overlay SVG** (`.overlay-svg`): pointer input, selection, range circles, build preview, upgrade button, medals.
 
 One `requestAnimationFrame` loop in `SvgGameRoot.vue` (`render/renderLoop.ts`) applies the latest snapshot, renders,
 and acks. A frame that throws is logged once and still acks, so the run goes on.
 
-- **Camera.** `gameStore.camera` (main thread only) produces a view frame via `render/svg/cameraFrame.ts`. Both SVGs
-  take it as `viewBox`; `PixiWorldRenderer.setViewRect` reproduces `xMidYMid meet`. Mouse to world inverts the
+- **Camera.** `gameStore.camera` (main thread only) produces a view frame via `render/svg/cameraFrame.ts`. The board
+  objects and overlay SVGs take it as `viewBox`; `PixiWorldRenderer.setViewRect` reproduces `xMidYMid meet`. Mouse to world inverts the
   overlay SVG's CTM, so no input code knows about WebGL. While `followsMap` is set the frame fits the map and tweens
   when a progressive board grows.
+- **Ground.** `cellRegionOutline.ts` traces connected cells into paths, and `groundMarkup.ts` paints one height level
+  after the other: fill, texture, shadow, bank, rim. The shadow and banks a level receives are clipped to it, or they would
+  add up on the lower ground beside it. The lit bank takes the color between `cliff` and `rim` that stands out from both
+  surfaces it separates. A corner depends only on the four cells around its grid vertex, so each level lies inside the one
+  below. Terrain corners that face the path are cut by `corridorWallInsetWorld`, the same cut the corridor walls of the
+  physics have. Textures use world coordinates, which do not move when a progressive board grows.
+  `GroundDecorationLayer.ts` follows `grid.canBuild`, so a new tower hides a prop without a new ground string.
+- **Units.** Every unit casts a black copy of its texture to the south-east (`spriteShadow.ts`), whatever its heading, so
+  unit art carries no shadow. Flyers draw at their true position; height only moves the shadow away. A tower is a mount
+  that never turns under a turret that does. `enemyDrawSize.ts` is the one table of enemy sizes: bars, labels, stun
+  rings, and deaths follow it, collision radii do not.
+- **Animation rules** that both renderers share. `enemyMotion.ts`: walk frames advance with the distance covered along the
+  facing. Parked, stunned, and thrown enemies do not step, and a body that is shaken back and forth in a queue has to make
+  up for the way back first. A hit is a short dip in size, at most every 0.25 s. `fireClip.ts`: a turret plays discharge,
+  settle, rest for a third of its clip each.
 - **Interpolation.** `SnapshotClock` measures the snapshot interval and `MotionTrack` keeps each entity's previous and
   latest position and angle, so the world draws one interval behind and moves smoothly whatever the worker cadence.
 - **Effect aging.** `snapshotAnimDt` is the simulated time between two rendered snapshots. Effects are drawn first and
   aged after, because one 8× step is longer than a muzzle flash.
-- **Textures.** `themeTextures.ts` rasterizes theme SVG frames to 128 px textures after resolving `currentColor` and
-  CSS variables (an `<img>` sees neither). A type without frames draws a tinted dot.
+- **Textures.** `themeTextures.ts` rasterizes theme SVG frames with mipmaps after resolving `currentColor` and CSS
+  variables (an `<img>` sees neither): 256 px, mounts, turrets, the boss, and death frames 512 px on a dense display,
+  shots and chips 128 px. A type without art draws a tinted dot, a theme without effect art the old glow, particles, and
+  death ring.
 - **Visual restraint** (the owner's direction): no red hit flash, bars only when damaged or shielded, small additive
   glows, a base-hit shake of at most 2.5 px on the WebGL layer only.
 - **Fallback.** If WebGL init or building the theme textures fails, or `?renderer=svg` was seen this session (`render/rendererChoice.ts`), the SVG
-  entity managers in `render/svg/` draw the moving world in the overlay SVG. The choice is made once before the
-  loop starts.
+  entity managers in `render/svg/` draw the moving world in the overlay SVG, without shadows, shot art, or death clips.
+  The choice is made once before the loop starts. Tower and enemy `<symbol>`s enter the page only then.
 - **Minimap.** `TextGameRoot.vue` draws a monospaced text grid plus a canvas overlay from `getLatestSnapshot()` on
   its own loop. It is a passive reader: no worker access, no ack.
 
@@ -541,15 +573,19 @@ theme frames for every theme, and any new behavior in `Tower`/`ProjectileManager
 
 ### Themes
 
-A theme changes only visuals: tower and enemy frames with name, color, icon; per-region tiles and base art; region
-map art and layout; site art; the menu background. Gameplay never reads a theme, except that a theme may override
+A theme changes only visuals: tower mounts, turrets, and shots; enemy frames; name, color, and icon of each; ground colors,
+textures, and decorations per region; base, spawn, and site art; region map art and layout; particle and death art; the
+menu background. Gameplay never reads a theme, except that a theme may override
 the map catalog (`maps`), merged by `resolveThemeMaps` so each world has its own seeds.
 
 - `render/themes/index.ts` holds `MAP_THEME_MANIFEST` and the lazy loaders. Raw JSON is validated with
-  `RawMapThemeSchema`, then `normalizeThemeImages` inlines external SVG refs.
+  `RawMapThemeSchema`, then `normalizeThemeImages` inlines external SVG refs and copies the `defs` of a tower, an enemy,
+  or the effects into each of its frames, because every frame is decoded as its own document.
+- `towerPortrait.ts` joins mount and turret into the picture the build bar, the help tab, and the build preview show.
 - `*-menu.json` sidecars carry only `menuBackground`, so menu cards never load a full theme.
-- Theme art is generated by the Python scripts in `render/themes/scripts/`, which rewrite only generated fields and
-  check frame bounds. `MapThemeHowTo.md` covers adding a theme.
+- Theme art is drawn by the Python package `render/themes/scripts/theme_art/` and written with
+  `generate_theme_art.py`, which rewrites only the sections it is asked for. Never edit art in the JSON.
+  `MapThemeHowTo.md` is the specification for art and covers adding a theme.
 - The skill tree reads the default theme, the game and end screens read the active one, and a history entry reads the
   theme of its own world (the default one until that is loaded).
 

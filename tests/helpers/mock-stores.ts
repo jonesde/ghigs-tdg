@@ -1,19 +1,13 @@
 // @ts-nocheck
 import { createPinia, setActivePinia } from "pinia";
 import { getGameContent } from "@/content/gameContent.js";
-import type { MapThemeData } from "@/render/themes/index.js";
+import type { MapThemeData, RegionGroundMeta } from "@/render/themes/index.js";
 import { DEFAULT_THEME_ID } from "@/render/themes/index.js";
+import { buildSimThemeBundle, type SimThemeBundle } from "@/render/themes/simThemeBundle.js";
 import type { GameStateValue } from "@/sim/GameRunState.js";
 import type { Grid } from "@/sim/grid/Grid.js";
 import type { GeneratedMap } from "@/sim/grid/Map.js";
-import type {
-  ConfirmPayload,
-  HostBindings,
-  PersistStateSlice,
-  SoundName,
-  ThemeBundle,
-  UiEvent,
-} from "@/sim/HostBindings.js";
+import type { ConfirmPayload, HostBindings, PersistStateSlice, SoundName, UiEvent } from "@/sim/HostBindings.js";
 import type { PersistState } from "@/sim/PersistState.js";
 import { createDefaultPersistState } from "@/sim/PersistState.js";
 import { useGameStore } from "@/stores/game.js";
@@ -27,6 +21,21 @@ type PersistStore = ReturnType<typeof usePersistStore>;
 type UiStore = ReturnType<typeof useUiStore>;
 type MapThemeStore = ReturnType<typeof useMapThemeStore>;
 
+const mockRegionGround: RegionGroundMeta = {
+  surfaces: {
+    path: { fill: "#3f321f", detail: "", decorations: [] },
+    terrain1: { fill: "#749e58", detail: "", decorations: [] },
+    terrain2: { fill: "#5c8b4a", detail: "", decorations: [] },
+    terrain3: { fill: "#42723e", detail: "", decorations: [] },
+    terrain4: { fill: "#29502d", detail: "", decorations: [] },
+  },
+  tone: "",
+  cliff: "#4f3c22",
+  rim: "#dcebba",
+  track: "#4d3e26",
+  void: "#0e130b",
+};
+
 export const mockDefaultTheme: MapThemeData = {
   id: DEFAULT_THEME_ID,
   label: "Default",
@@ -37,10 +46,6 @@ export const mockDefaultTheme: MapThemeData = {
       icon: "\u2500",
       animation: {
         duration: 0.3,
-        referenceImages: [{ svg: "<svg viewBox='0 0 1 1'><rect width='1' height='1'/></svg>" }],
-      },
-      walking: {
-        duration: 0.6,
         referenceImages: [{ svg: "<svg viewBox='0 0 1 1'><rect width='1' height='1'/></svg>" }],
       },
     },
@@ -54,10 +59,6 @@ export const mockDefaultTheme: MapThemeData = {
         duration: 0.784,
         referenceImages: [{ svg: "<svg viewBox='0 0 1 1'><rect width='1' height='1'/></svg>" }],
       },
-      hitReaction: {
-        duration: 0.12,
-        referenceImages: [{ svg: "<svg viewBox='0 0 1 1'><rect width='1' height='1'/></svg>" }],
-      },
     },
   },
   spawns: { closed: "<svg></svg>", open: "<svg></svg>", transition: "<svg></svg>" },
@@ -65,13 +66,7 @@ export const mockDefaultTheme: MapThemeData = {
     {
       id: 0,
       name: "Verdant Marches",
-      tiles: {
-        path: ["<svg></svg>"],
-        terrain1: ["<svg></svg>"],
-        terrain2: ["<svg></svg>"],
-        terrain3: ["<svg></svg>"],
-        terrain4: ["<svg></svg>"],
-      },
+      ground: mockRegionGround,
       base: "",
       mapImage: mockRegionMapImage,
       mapLayout: makeMockRegionMapLayout(),
@@ -79,13 +74,7 @@ export const mockDefaultTheme: MapThemeData = {
     {
       id: 1,
       name: "Sunscorch Coast",
-      tiles: {
-        path: ["<svg></svg>"],
-        terrain1: ["<svg></svg>"],
-        terrain2: ["<svg></svg>"],
-        terrain3: ["<svg></svg>"],
-        terrain4: ["<svg></svg>"],
-      },
+      ground: mockRegionGround,
       base: "",
       mapImage: mockRegionMapImage,
       mapLayout: makeMockRegionMapLayout(),
@@ -93,13 +82,7 @@ export const mockDefaultTheme: MapThemeData = {
     {
       id: 2,
       name: "Thornpeak Wilds",
-      tiles: {
-        path: ["<svg></svg>"],
-        terrain1: ["<svg></svg>"],
-        terrain2: ["<svg></svg>"],
-        terrain3: ["<svg></svg>"],
-        terrain4: ["<svg></svg>"],
-      },
+      ground: mockRegionGround,
       base: "",
       mapImage: mockRegionMapImage,
       mapLayout: makeMockRegionMapLayout(),
@@ -188,8 +171,9 @@ export function createTestStores(): { game: GameStore; persist: PersistStore; ui
   return { game: game as GameStore, persist: usePersistStore(), ui: useUiStore() };
 }
 
-export function createTestThemeBundle(theme: MapThemeData | null = null): ThemeBundle {
-  return { active: theme, defaultTowerVisuals: {}, defaultEnemyVisuals: {} };
+// Reduced like the bundle a real worker gets, so an engine that reads art fails here too.
+export function createTestThemeBundle(theme: MapThemeData | null = null): SimThemeBundle {
+  return buildSimThemeBundle({ active: theme, defaultTowerVisuals: {}, defaultEnemyVisuals: {} });
 }
 
 export function createTestPersistState(): PersistState {

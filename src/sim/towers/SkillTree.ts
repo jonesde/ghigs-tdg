@@ -1,7 +1,7 @@
 import { getGameContent } from "@/content/gameContent.js";
 import type { EconomyContent } from "@/content/schemas/economy.js";
 import { TowerIds } from "@/content/towerIds.js";
-import type { TowerVisualMeta } from "@/render/themes/index.js";
+import type { SimTowerVisual } from "@/render/themes/simThemeBundle.js";
 import type { PersistState } from "@/sim/PersistState.js";
 
 const skillTreeContent = getGameContent().skillTree;
@@ -39,7 +39,7 @@ export const skillTree: Record<string, TowerSkillTree> = {};
 
 const neutralDisplay = { name: "", color: "#8fbc8f", icon: "\u2500" };
 
-export function populateSkillTreeTheme(defaultTowerVisuals: Record<string, TowerVisualMeta>): void {
+export function populateSkillTreeTheme(defaultTowerVisuals: Record<string, SimTowerVisual>): void {
   for (const id of Object.values(TowerIds)) {
     const visual = defaultTowerVisuals[id];
     if (!visual) continue;

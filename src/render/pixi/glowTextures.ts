@@ -1,7 +1,7 @@
 import { Texture } from "pixi.js";
 
-// Procedural textures drawn once on a canvas: a soft radial falloff for glows and
-// particles, and a hard disc for shadows. White, so sprites tint them freely.
+// Procedural textures drawn once on a canvas: soft radial falloffs for glows and
+// particles. White, so sprites tint them freely.
 
 function radialTexture(size: number, stops: [number, number][]): Texture {
   const canvas = document.createElement("canvas");
@@ -22,8 +22,6 @@ export interface GlowTextures {
   glow: Texture;
   // Even soft dot: particles.
   softDot: Texture;
-  // Dark blurred disc under a flyer.
-  shadow: Texture;
 }
 
 export function createGlowTextures(): GlowTextures {
@@ -39,16 +37,11 @@ export function createGlowTextures(): GlowTextures {
       [0.6, 0.6],
       [1, 0],
     ]),
-    shadow: radialTexture(32, [
-      [0, 0.55],
-      [0.7, 0.3],
-      [1, 0],
-    ]),
   };
 }
 
 export function destroyGlowTextures(textures: GlowTextures): void {
-  for (const texture of [textures.glow, textures.softDot, textures.shadow]) {
+  for (const texture of [textures.glow, textures.softDot]) {
     if (texture !== Texture.WHITE) texture.destroy(true);
   }
 }

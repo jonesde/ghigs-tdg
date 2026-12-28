@@ -18,7 +18,9 @@ import type { SellOptionMode } from "./towers/SkillTree.js";
 // 4: MapBuildingSnapshot gained active and meta gained activeBuildingEffects, so a
 // render/HMR pairing can never show an unpowered building at full strength.
 // 5: TowerSnapshot dropped animation; the renderer resolves fire frames from the theme.
-export const snapshotSchemaVersion = 5;
+// 6: projectiles gained angle and shotType, enemies gained parked and thrown, and an enemy's
+// angle became its facing instead of its body's velocity heading.
+export const snapshotSchemaVersion = 6;
 
 // Sim seconds one wave-graph dot covers. The worker flushes a dot on this cadence
 // and stamps the dots array with a generation so it ships only on the ticks where
@@ -367,7 +369,12 @@ export interface EnemySnapshot {
   maxHp: number;
   shield: number;
   maxShield: number;
-  angle: number; // moveAngle
+  angle: number; // facingAngle
+  // Standing on purpose: at the base, at a tower it attacks, or on a hold tile. Neighbors still
+  // push the body, so its movement alone cannot tell the renderer.
+  parked: boolean;
+  // A knockback carries the body, in whatever direction the last hit sent it.
+  thrown: boolean;
   level: number;
   removed: boolean;
   slowFactor: number; // 1.0 = not slowed
@@ -378,7 +385,7 @@ export interface EnemySnapshot {
   attackAnimTime: number;
   isBoss: boolean;
   statusEffects: StatusEffectSnapshot[];
-  // NOTE: animation frame payloads (walking/hitReaction/attackAnimation theme
+  // NOTE: animation frame payloads (walking/attack theme
   // objects with referenceImages SVG arrays) are intentionally NOT shipped. They
   // are constant per enemy type and already present in the render's active theme
   // defs, so the render proxy resolves frame timing by `type` from the theme it

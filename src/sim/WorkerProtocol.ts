@@ -1,5 +1,6 @@
+import type { SimThemeBundle } from "@/render/themes/simThemeBundle.js";
 import type { Command } from "./Command.js";
-import type { ConfirmPayload, PersistStateSlice, SoundName, ThemeBundle, UiEvent } from "./HostBindings.js";
+import type { ConfirmPayload, PersistStateSlice, SoundName, UiEvent } from "./HostBindings.js";
 import type { PersistState } from "./PersistState.js";
 import type { WorkerPerfSample } from "./perfTrace.js";
 import type { RunCheckpoint } from "./runCheckpoint.js";
@@ -28,7 +29,7 @@ export type MainToWorkerMessage =
   | {
       type: "init";
       persistState: PersistState;
-      themeBundle: ThemeBundle;
+      themeBundle: SimThemeBundle;
       mapIndex: number;
       // A new one for every run (GameEngine.runSeed). A checkpoint brings its own, which wins.
       runSeed: number;

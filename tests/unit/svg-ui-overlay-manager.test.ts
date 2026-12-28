@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
+import { enemyBarTop, enemyBarWidth, enemyDrawSize } from "@/render/enemyDrawSize.js";
 import { HP_BAR_POOL_SIZE, SHIELD_BAR_POOL_SIZE, SVG_NS, TOWER_HP_BAR_POOL_SIZE } from "@/render/svg/types.js";
 import { UiOverlayManager } from "@/render/svg/UiOverlayManager.js";
 import { Grid } from "@/sim/grid/Grid.js";
@@ -80,6 +81,14 @@ function enemySnapshot(overrides: Record<string, unknown> = {}) {
   } as never;
 }
 
+const runnerBarWidth = enemyBarWidth(enemyDrawSize("runner"));
+// The bar of the default enemySnapshot, a runner at 100, 100.
+const runnerBarTransform = `translate(${100 - runnerBarWidth / 2}, ${100 + enemyBarTop(enemyDrawSize("runner"))})`;
+
+function barWidthOf(bar: SVGRectElement): number {
+  return Number(bar.getAttribute("width"));
+}
+
 // The enemy HP bars are the first HP_BAR_POOL_SIZE * 3 <rect> elements appended
 // to the layer during init (shield/boss/pending/base/tower elements follow).
 function enemyBarFg(layer: SVGGElement, groupIndex: number): SVGRectElement {
@@ -112,7 +121,8 @@ describe("UiOverlayManager tower health bars", () => {
     const fg = towerBarFg(layer, 0);
     expect(fg.style.visibility).toBe("visible");
     expect(fg.getAttribute("width")).toBe("14");
-    expect(fg.getAttribute("transform")).toContain("86"); // x - 14
+    // 28 wide and centered; 19.5 above the center clears the pips of the tower to the north.
+    expect(fg.getAttribute("transform")).toBe("translate(86, 80.5)");
   });
 
   it("colors the bar yellow below 50% and red below 25%", () => {
@@ -159,6 +169,7 @@ describe("UiOverlayManager tower health bars", () => {
     const medals = Array.from(layer.querySelectorAll("text"));
     const visible = medals.filter((el) => el.style.visibility === "visible" && el.textContent === "🥇");
     expect(visible.length).toBe(1);
+    expect(visible[0]!.getAttribute("transform")).toBe("translate(100, 74.5)");
     manager.syncWaveTopTowers(
       [towerSnapshot({ id: "a", x: 100, y: 100 })],
       [{ towerId: "a", rank: 1, damage: 40, simSeconds: 10 }],
@@ -199,8 +210,8 @@ describe("UiOverlayManager enemy health bars", () => {
     manager.syncFromGameEngine([enemySnapshot({ hp: 50, maxHp: 100 })]);
     const fg = enemyBarFg(layer, 0);
     expect(fg.style.visibility).toBe("visible");
-    expect(fg.getAttribute("width")).toBe("12");
-    expect(fg.getAttribute("transform")).toContain("88"); // x - 12
+    expect(barWidthOf(fg)).toBeCloseTo(runnerBarWidth / 2);
+    expect(fg.getAttribute("transform")).toBe(runnerBarTransform);
   });
 
   it("colors the bar yellow below 50% and red below 25%", () => {
@@ -229,25 +240,25 @@ describe("UiOverlayManager enemy health bars", () => {
     const shieldFg = shieldBarFg(layer, 0);
     // Full health is normally barless, but the shield bar needs something to drain onto.
     expect(healthFg.style.visibility).toBe("visible");
-    expect(healthFg.getAttribute("width")).toBe("24");
+    expect(barWidthOf(healthFg)).toBeCloseTo(runnerBarWidth);
     expect(healthFg.getAttribute("fill")).toBe("#00ff00");
     expect(shieldFg.style.visibility).toBe("visible");
-    expect(shieldFg.getAttribute("width")).toBe("12");
+    expect(barWidthOf(shieldFg)).toBeCloseTo(runnerBarWidth / 2);
     // One row: both rects share the health bar's transform.
-    expect(healthFg.getAttribute("transform")).toBe("translate(88, 88)");
-    expect(shieldFg.getAttribute("transform")).toBe("translate(88, 88)");
+    expect(healthFg.getAttribute("transform")).toBe(runnerBarTransform);
+    expect(shieldFg.getAttribute("transform")).toBe(runnerBarTransform);
   });
 
   it("leaves the health fill standing when the shield breaks", () => {
     manager.syncFromGameEngine([enemySnapshot({ hp: 40, maxHp: 100, shield: 25, maxShield: 50 })]);
-    expect(shieldBarFg(layer, 0).getAttribute("width")).toBe("12");
+    expect(barWidthOf(shieldBarFg(layer, 0))).toBeCloseTo(runnerBarWidth / 2);
     manager.syncFromGameEngine([enemySnapshot({ hp: 40, maxHp: 100, shield: 0, maxShield: 50 })]);
     expect(shieldBarFg(layer, 0).style.visibility).toBe("hidden");
     const healthFg = enemyBarFg(layer, 0);
     expect(healthFg.style.visibility).toBe("visible");
-    expect(Number(healthFg.getAttribute("width"))).toBeCloseTo(9.6);
+    expect(barWidthOf(healthFg)).toBeCloseTo(runnerBarWidth * 0.4);
     expect(healthFg.getAttribute("fill")).toBe("#ffff00");
-    expect(healthFg.getAttribute("transform")).toBe("translate(88, 88)");
+    expect(healthFg.getAttribute("transform")).toBe(runnerBarTransform);
   });
 
   it("hides the health fill again at full hp once the shield is gone", () => {
@@ -264,7 +275,24 @@ describe("UiOverlayManager enemy health bars", () => {
     expect(enemyBarFg(layer, 0).style.visibility).toBe("hidden");
     manager.syncFromGameEngine([enemySnapshot({ id: 1, type: "boss", hp: 60, maxHp: 100 })]);
     expect(enemyBarFg(layer, 0).style.visibility).toBe("visible");
-    expect(Number(enemyBarFg(layer, 0).getAttribute("width"))).toBeCloseTo(14.4);
+    expect(barWidthOf(enemyBarFg(layer, 0))).toBeCloseTo(enemyBarWidth(enemyDrawSize("boss")) * 0.6);
+  });
+
+  it("fits the bar to the enemy's drawn size, also when a slot passes to a bigger enemy", () => {
+    manager.syncFromGameEngine([enemySnapshot({ type: "minion", hp: 50 })]);
+    expect(barWidthOf(enemyBarBg(layer, 0))).toBeCloseTo(21.6);
+    expect(enemyBarBg(layer, 0).getAttribute("transform")).toBe("translate(89.2, 84)");
+    manager.syncFromGameEngine([enemySnapshot({ type: "boss", hp: 50 })]);
+    expect(barWidthOf(enemyBarBg(layer, 0))).toBe(36);
+    expect(enemyBarBg(layer, 0).getAttribute("transform")).toBe("translate(82, 73.5)");
+  });
+
+  it("puts the boss label above the boss's bar", () => {
+    manager.syncFromGameEngine([enemySnapshot({ type: "boss", hp: 60 })]);
+    const label = Array.from(layer.querySelectorAll("text")).find((text) => text.textContent === "Boss 60")!;
+    const [, labelCenter] = label.getAttribute("transform")!.match(/, (-?[\d.]+)\)/)!;
+    const labelBottom = Number(labelCenter) + Number(label.getAttribute("font-size")) / 2;
+    expect(labelBottom).toBeLessThan(100 + enemyBarTop(enemyDrawSize("boss")));
   });
 
   it("hides leftover bars when the damaged enemy count drops", () => {

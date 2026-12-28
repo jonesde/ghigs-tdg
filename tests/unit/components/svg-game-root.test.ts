@@ -5,6 +5,7 @@ import { nextTick } from "vue";
 import { createMemoryHistory, createRouter, type Router } from "vue-router";
 import SvgGameRoot from "@/components/SvgGameRoot.vue";
 import { PixiWorldRenderer } from "@/render/pixi/PixiWorldRenderer.js";
+import type { MapThemeData } from "@/render/themes/index.js";
 import { GameEngine } from "@/sim/GameEngine.js";
 import { customRandomMapIndex } from "@/sim/GameRunState.js";
 import { progressiveConfigFromMap } from "@/sim/grid/ProgressiveMap.js";
@@ -26,6 +27,7 @@ import {
   mockDefaultTheme,
 } from "../../helpers/mock-stores.js";
 import { campaignCheckpoint } from "../../helpers/run-checkpoints.js";
+import { firstTile } from "../../helpers/simFixtures.js";
 
 interface StubWorker {
   posted: { type: string; frameId?: number }[];
@@ -61,6 +63,7 @@ describe("SvgGameRoot", () => {
   let engine: GameEngine;
   let gameStore: ReturnType<typeof useGameStore>;
   let router: Router;
+  let runTheme: MapThemeData;
 
   async function mountRun(
     prepareSave: (persistStore: PersistStore) => void = () => {},
@@ -72,8 +75,8 @@ describe("SvgGameRoot", () => {
     prepareSave(usePersistStore());
     gameStore = useGameStore();
     const themeStore = useMapThemeStore();
-    themeStore.defaultTheme = mockDefaultTheme;
-    themeStore.activeTheme = mockDefaultTheme;
+    themeStore.defaultTheme = runTheme;
+    themeStore.activeTheme = runTheme;
     // The stub worker runs no simulation, so any board does for a custom map.
     engine = createTestEngine(Math.max(0, mapIndex));
     gameStore.initMap(mapIndex, engine.runState.map!, null);
@@ -108,6 +111,7 @@ describe("SvgGameRoot", () => {
 
   beforeEach(() => {
     workers.length = 0;
+    runTheme = mockDefaultTheme;
     sessionStorage.setItem("ghigs.renderer", "svg");
   });
 
@@ -237,6 +241,215 @@ describe("SvgGameRoot", () => {
     globalThis.flushRaf();
     expect(ackedFrames()).toEqual([snapshot.frameId]);
     wrapper.unmount();
+  });
+
+  describe("the board under the WebGL world", () => {
+    // Every surface carries a prop, so any cell the hash picks is decorated.
+    function decoratedTheme(): MapThemeData {
+      const theme = structuredClone(mockDefaultTheme);
+      for (const region of theme.regions) {
+        region.ground.tone = "<svg><path d='M0 0h9'/></svg>";
+        for (const surface of Object.values(region.ground.surfaces)) {
+          surface.detail = "<svg><path d='M0 0v9'/></svg>";
+          surface.decorations = ["<svg><circle r='4'/></svg>"];
+        }
+      }
+      return theme;
+    }
+
+    // Everything the page paints with a pattern, gradient, clip, or symbol, by the id it names.
+    function referencedIds(root: Element): Set<string> {
+      const ids = new Set<string>();
+      for (const element of root.querySelectorAll("*")) {
+        for (const { name, value } of element.attributes) {
+          for (const [, id] of value.matchAll(/url\(["']?#([^"')]+)["']?\)/g)) ids.add(id!);
+          if (name === "href" && value.startsWith("#")) ids.add(value.slice(1));
+        }
+      }
+      return ids;
+    }
+
+    const shownDecorations = (root: Element): Element[] =>
+      [...root.querySelectorAll<SVGUseElement>(".decoration-layer use")].filter(
+        (element) => element.style.display !== "none",
+      );
+
+    it("stacks terrain, vignette, board objects, world, and overlay, and moves them together", async () => {
+      const wrapper = await mountRun();
+      const layers = [...wrapper.element.children].map((element) => [...element.classList].pop());
+      expect(layers.slice(0, 6)).toEqual([
+        "ground-svg",
+        "decoration-svg",
+        "ground-vignette",
+        "board-objects-svg",
+        "world-host",
+        "overlay-svg",
+      ]);
+      gameStore.setViewport(1200, 800);
+      gameStore.zoomCamera(1.5, null, null);
+      await nextTick();
+      const boardViewBox = wrapper.get(".board-objects-svg").attributes("viewBox")!;
+      expect(boardViewBox).toMatch(/^-?[\d.]+ -?[\d.]+ [\d.]+ [\d.]+$/);
+      expect(wrapper.get(".overlay-svg").attributes("viewBox")).toBe(boardViewBox);
+
+      // The terrain and its props are painted layers of the whole map that the camera moves by CSS.
+      const map = gameStore.map!;
+      const [originX, originY, viewWidth] = boardViewBox.split(" ").map(Number) as [number, number, number];
+      const scale = 1200 / viewWidth;
+      for (const name of [".ground-svg", ".decoration-svg"]) {
+        const painted = wrapper.get<SVGSVGElement>(name);
+        expect(painted.attributes("viewBox"), name).toBe(`0 0 ${map.width * 36} ${map.height * 36}`);
+        const [left, top] = painted.element.style.transform.match(/-?[\d.]+(?:e-?\d+)?/g)!.map(Number);
+        expect(left, name).toBeCloseTo(-originX * scale, 3);
+        expect(top, name).toBeCloseTo(-originY * scale, 3);
+      }
+
+      const boardObjects = wrapper.get(".board-objects-svg");
+      for (const layer of ["build-mark", "base", "spawn", "site"]) {
+        expect(boardObjects.find(`.${layer}-layer`).exists(), layer).toBe(true);
+      }
+      // A view box moves the board objects, and every prop would be painted again on each frame.
+      expect(boardObjects.find(".decoration-layer").exists()).toBe(false);
+      expect(wrapper.find(".decoration-svg .decoration-layer").exists()).toBe(true);
+      expect(boardObjects.findAll(".spawn-marker")).toHaveLength(gameStore.map!.spawns.length);
+      expect(boardObjects.find("#base-structure").exists()).toBe(true);
+      expect(wrapper.get(".ground-svg").element.querySelectorAll("use, #base-structure")).toHaveLength(0);
+      wrapper.unmount();
+    });
+
+    it("paints the terrain again only after the zoom rests", async () => {
+      const wrapper = await mountRun();
+      gameStore.setViewport(1200, 800);
+      await nextTick();
+      const paintedWidth = () => wrapper.get<SVGSVGElement>(".ground-svg").element.style.width;
+      const fitWidth = paintedWidth();
+      gameStore.zoomCamera(1.2, null, null);
+      await nextTick();
+      expect(paintedWidth()).toBe(fitWidth);
+      await vi.waitUntil(() => paintedWidth() !== fitWidth, { timeout: 4000 });
+      expect(Number.parseFloat(paintedWidth())).toBeCloseTo(Number.parseFloat(fitWidth) * 1.2, 3);
+      const zoomedWidth = paintedWidth();
+      gameStore.panCamera(20, 20);
+      await settle();
+      expect(paintedWidth()).toBe(zoomedWidth);
+      wrapper.unmount();
+    });
+
+    it("fills the play area around the board with the region's void color", async () => {
+      const wrapper = await mountRun();
+      const { void: voidColor } = mockDefaultTheme.regions[gameStore.map!.regionId]!.ground;
+      const channels = [1, 3, 5].map((start) => Number.parseInt(voidColor.slice(start, start + 2), 16));
+      expect((wrapper.element as HTMLElement).style.backgroundColor).toBe(`rgb(${channels.join(", ")})`);
+      wrapper.unmount();
+    });
+
+    it("leaves the terrain alone when a tower or a site appears, and clears the props under them", async () => {
+      runTheme = decoratedTheme();
+      const wrapper = await mountRun();
+      const terrain = wrapper.get(".terrain-layer").element;
+      const firstPath = terrain.firstElementChild!;
+      const terrainMarkup = terrain.innerHTML;
+      const before = shownDecorations(wrapper.element);
+      expect(before.length).toBeGreaterThan(10);
+      const cellOf = (element: Element) => ({
+        x: Number(element.getAttribute("x")) / 36 - (gameStore.map!.originTileX ?? 0),
+        y: Number(element.getAttribute("y")) / 36 - (gameStore.map!.originTileY ?? 0),
+      });
+      const placed = { type: "gridTowerSync", placed: true, ...cellOf(before[0]!) };
+      currentWorker().target.dispatchEvent(new MessageEvent("message", { data: placed }));
+      await nextTick();
+      expect(shownDecorations(wrapper.element)).toEqual(before.slice(1));
+
+      const siteCell = cellOf(before[1]!);
+      gameStore.grid!.setReservedTerrain([`${siteCell.x},${siteCell.y}`]);
+      await nextTick();
+      expect(shownDecorations(wrapper.element)).toEqual(before.slice(2));
+
+      const sold = { ...placed, placed: false };
+      currentWorker().target.dispatchEvent(new MessageEvent("message", { data: sold }));
+      await nextTick();
+      expect(shownDecorations(wrapper.element)).toContain(before[0]);
+
+      expect(terrain.firstElementChild).toBe(firstPath);
+      expect(terrain.innerHTML).toBe(terrainMarkup);
+      wrapper.unmount();
+    });
+
+    it("defines every pattern, clip, gradient, and symbol the page draws with", async () => {
+      runTheme = decoratedTheme();
+      const wrapper = await mountRun();
+      engine.enemyManager!.spawn("minion", 1, 0, 1);
+      const grid = engine.grid!;
+      const cell = firstTile(grid, (tileX, tileY) => grid.isTerrain(tileX, tileY) && grid.canBuild(tileX, tileY))!;
+      engine.towerManager!.build("basic", cell.x, cell.y, engine.persistState, grid, 0);
+      deliver(buildSnapshot(engine, 0));
+      globalThis.flushRaf();
+      gameStore.selectedTowerType = "basic";
+      await nextTick();
+      const root = wrapper.element as Element;
+      const referenced = referencedIds(root);
+      const missing = [...referenced].filter((id) => root.querySelector(`[id="${id}"]`) === null);
+      expect(missing).toEqual([]);
+      // Without these the list above could be empty for the wrong reason.
+      const regionId = gameStore.map!.regionId;
+      const expected = [
+        `ground-r${regionId}-path`,
+        `ground-r${regionId}-tone`,
+        `ground-r${regionId}-path-decoration-0`,
+        "ground-build-marks",
+        "tower-basic-f0",
+        "enemy-minion-f0",
+      ];
+      for (const id of expected) expect(referenced, id).toContain(id);
+      wrapper.unmount();
+    });
+
+    it("marks buildable cells only while a tower type is selected", async () => {
+      const wrapper = await mountRun();
+      const markedCells = () => wrapper.get(".build-mark-layer path").attributes("d") ?? "";
+      expect(markedCells()).toBe("");
+      gameStore.selectedTowerType = "basic";
+      await nextTick();
+      expect(markedCells()).toMatch(/^M/);
+      gameStore.selectedTowerType = null;
+      await nextTick();
+      expect(markedCells()).toBe("");
+      wrapper.unmount();
+    });
+
+    it("puts tower and enemy symbols into the page only when the SVG managers draw the units", async () => {
+      const unitSymbols = (root: Element) => root.querySelectorAll("symbol[id$='-f0']");
+      const forced = await mountRun();
+      expect(unitSymbols(forced.element).length).toBeGreaterThan(0);
+      forced.unmount();
+
+      sessionStorage.clear();
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      let failInit: (error: Error) => void = () => {};
+      vi.spyOn(PixiWorldRenderer.prototype, "init").mockReturnValue(
+        new Promise((_resolve, reject) => {
+          failInit = reject;
+        }),
+      );
+      const failing = await mountRun();
+      expect(unitSymbols(failing.element)).toHaveLength(0);
+      expect(failing.find("symbol#spawn-open").exists()).toBe(true);
+      failInit(new Error("no WebGL"));
+      await settle();
+      expect(unitSymbols(failing.element).length).toBeGreaterThan(0);
+      failing.unmount();
+    });
+
+    it("keeps the art of the theme out of the simulation worker", async () => {
+      const wrapper = await mountRun();
+      const init = currentWorker().posted.find((message) => message.type === "init") as unknown as {
+        themeBundle: { active: { id: string; towers: Record<string, { name: string }> } };
+      };
+      expect(init.themeBundle.active.id).toBe(mockDefaultTheme.id);
+      expect(init.themeBundle.active.towers.basic!.name).toBe(mockDefaultTheme.towers.basic!.name);
+      expect(JSON.stringify(init.themeBundle)).not.toContain("<svg");
+      wrapper.unmount();
+    });
   });
 
   describe("a simulation that does not start", () => {

@@ -5,20 +5,29 @@ const AnimationFrameSchema = z.object({ image: z.string() });
 
 const AnimationSchema = z.object({ duration: z.number(), frames: z.array(AnimationFrameSchema) });
 
-const TowerVisualSchema = z.object({
-  name: z.string(),
-  color: z.string(),
-  icon: z.string(),
-  animation: AnimationSchema.nullable(),
-  walking: AnimationSchema.optional(),
-});
+// `mount` is authored in 0 0 36 36, fills the tile, and never rotates. `animation` is the
+// rotating turret in -16 -16 32 32, facing +X: rest, discharge, settle. `shot` shares the
+// turret box. `defs` holds gradients every frame of the unit shares.
+const TowerVisualSchema = z
+  .object({
+    name: z.string(),
+    color: z.string(),
+    icon: z.string(),
+    defs: z.string().optional(),
+    mount: z.string().optional(),
+    animation: AnimationSchema.nullable(),
+    shot: z.string().optional(),
+  })
+  .refine((visual) => visual.animation !== null || visual.mount !== undefined, {
+    message: "A tower without a turret animation needs a mount",
+  });
 
 const EnemyVisualSchema = z.object({
   name: z.string(),
   color: z.string(),
   shape: z.string(),
+  defs: z.string().optional(),
   walking: AnimationSchema,
-  hitReaction: AnimationSchema.nullable().optional(),
   attack: AnimationSchema.nullable().optional(),
 });
 
@@ -82,27 +91,37 @@ const RegionMapLayoutSchema = z
 
 const SpawnPointVisualSchema = z.object({ closed: z.string(), open: z.string(), transition: z.string() });
 
-// A tile kind ships one image, or a list of variants with the primary art first.
-// Extra variants break up the repeat of a single stamp across a height blob;
-// the renderer picks one per cell from a hash of the map seed and tile position.
-const TileImageSchema = z.union([z.string(), z.array(z.string()).min(1)]);
+const HexColorSchema = z.string().regex(/^#[0-9a-fA-F]{6}$/, "expected a #rrggbb color");
+
+// `detail` is a transparent 0 0 180 180 overlay and `tone` a 0 0 252 252 one, both seamless.
+// An empty string draws nothing. Each decoration is one prop in 0 0 36 36.
+const GroundSurfaceSchema = z.object({ fill: HexColorSchema, detail: z.string(), decorations: z.array(z.string()) });
+
+const RegionGroundSchema = z.object({
+  surfaces: z.object({
+    path: GroundSurfaceSchema,
+    terrain1: GroundSurfaceSchema,
+    terrain2: GroundSurfaceSchema,
+    terrain3: GroundSurfaceSchema,
+    terrain4: GroundSurfaceSchema,
+  }),
+  tone: z.string(),
+  cliff: HexColorSchema,
+  rim: HexColorSchema,
+  track: HexColorSchema,
+  void: HexColorSchema,
+});
 
 const RegionVisualSchema = z.object({
   id: z.number(),
   name: z.string(),
-  tiles: z.object({
-    path: TileImageSchema,
-    terrain1: TileImageSchema,
-    terrain2: TileImageSchema,
-    terrain3: TileImageSchema,
-    terrain4: TileImageSchema,
-  }),
+  ground: RegionGroundSchema,
   base: z.string(),
   mapImage: z.string(),
   mapLayout: RegionMapLayoutSchema,
 });
 
-// Authored in the same 0 0 36 36 space as tile art, drawn at 26 world px.
+// Authored in a 0 0 36 36 box, the size of one tile.
 // A theme that omits `sites` keeps the procedural marks in MapSiteLayer.
 const SiteArtSchema = z.object({
   buildings: z.object({
@@ -117,6 +136,14 @@ const SiteArtSchema = z.object({
   supplyDrop: z.string().optional(),
 });
 
+// `chips` are white -1 -1 2 2 particle shapes that take the particle's color. `death` plays
+// once in the same box, scaled to the enemy that died.
+const EffectArtSchema = z.object({
+  defs: z.string().optional(),
+  chips: z.array(z.string()).min(1),
+  death: AnimationSchema,
+});
+
 export const RawMapThemeSchema = z.object({
   id: z.string(),
   label: z.string(),
@@ -126,6 +153,7 @@ export const RawMapThemeSchema = z.object({
   regions: z.array(RegionVisualSchema),
   spawns: SpawnPointVisualSchema.optional(),
   sites: SiteArtSchema.optional(),
+  effects: EffectArtSchema.optional(),
   maps: ThemeMapsOverrideSchema.optional(),
 });
 

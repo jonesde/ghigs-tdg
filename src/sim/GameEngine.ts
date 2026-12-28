@@ -2,7 +2,7 @@ import { getGameContent } from "@/content/gameContent.js";
 import { DEFAULT_THEME_ID } from "@/content/themeIds.js";
 import { themeProgressivePlacementInterval, themeProgressiveRerollGoldPerWave } from "@/content/themeMaps.js";
 import type { TowerId } from "@/content/towerIds.js";
-import type { MapThemeData } from "@/render/themes/index.js";
+import type { SimTheme, SimThemeBundle } from "@/render/themes/simThemeBundle.js";
 import {
   type ActiveMendSource,
   BossAbilityRuntime,
@@ -63,7 +63,7 @@ import {
   resolveGeneratedMap,
   sameTemplateSet,
 } from "@/sim/grid/ProgressiveMap.js";
-import type { HostBindings, ThemeBundle } from "@/sim/HostBindings.js";
+import type { HostBindings } from "@/sim/HostBindings.js";
 import { MapSiteManager } from "@/sim/MapSiteManager.js";
 import type { ActiveBuildingBonus, MapBuildingSite, MapCacheSite, SupplyDropSite } from "@/sim/mapSites.js";
 import {
@@ -294,17 +294,17 @@ export class GameEngine {
   // rejected instead of trusted.
   private sellConfirmGrants = new Set<string>();
 
-  theme: MapThemeData | null = null;
+  theme: SimTheme | null = null;
   // World id the run's map progress keys on (themeProgress bucket). Defaults to
   // the default world when the bundle carries no active theme.
   themeId: string = DEFAULT_THEME_ID;
-  themeBundle: ThemeBundle;
+  themeBundle: SimThemeBundle;
   mapIndex: number = 0;
   randomMapParams: Record<string, unknown> | null = null;
 
   constructor(
     persistState: PersistState,
-    themeBundle: ThemeBundle,
+    themeBundle: SimThemeBundle,
     host: HostBindings,
     mapIndex: number,
     randomMapParams?: unknown,
@@ -338,7 +338,7 @@ export class GameEngine {
     this.gameEnded = false;
   }
 
-  setTheme(theme: MapThemeData | null): void {
+  setTheme(theme: SimTheme | null): void {
     this.theme = theme;
     this.themeId = theme?.id ?? DEFAULT_THEME_ID;
   }
@@ -2477,6 +2477,7 @@ export class GameEngine {
     minion.bounty = 0;
     minion.summoned = true;
     minion.summonedBy = host.id;
+    minion.facingAngle = host.facingAngle;
     // Airborne hosts can hover over unwalkable tiles; ground children drop at
     // the nearest walkable point so Detour and Rapier stay aligned.
     let dropX = host.x;

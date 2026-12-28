@@ -7,7 +7,7 @@ import type { RenderParticle } from "@/sim/ParticleSystem.js";
 import type { SimulationSnapshot } from "@/sim/SimulationSnapshot.js";
 import { CombatEffectsLayer } from "./CombatEffectsLayer.js";
 import { EnemySpriteLayer } from "./EnemySpriteLayer.js";
-import { createGlowTextures, destroyGlowTextures, type GlowTextures } from "./glowTextures.js";
+import { colorToNumber, createGlowTextures, destroyGlowTextures, type GlowTextures, mixColor } from "./glowTextures.js";
 import { SnapshotClock } from "./interpolation.js";
 import { TowerSpriteLayer } from "./TowerSpriteLayer.js";
 import { buildThemeTextures, destroyThemeTextures, type ThemeTextureSet } from "./themeTextures.js";
@@ -26,6 +26,13 @@ export interface WorldThemeInput {
   defaultTowerVisuals: Record<string, TowerVisualMeta>;
 }
 
+// Theme colors reach down to navy, which an additive stroke hardly shows, so the bolt is
+// drawn in a lighter shade of its tower's color.
+export function lightningBoltColor(themeInput: WorldThemeInput): number {
+  const visual = themeInput.theme?.towers.lightning ?? themeInput.defaultTowerVisuals.lightning;
+  return mixColor(colorToNumber(visual?.color ?? "", 0x40a0ff), 0xffffff, 0.45);
+}
+
 export interface WorldFrameInput {
   snapshot: SimulationSnapshot;
   animDt: number;
@@ -33,10 +40,10 @@ export interface WorldFrameInput {
   baseCenter: { x: number; y: number } | null;
 }
 
-// The WebGL world between the ground SVG (tiles, sites) and the overlay SVG (input,
-// selection, previews). It draws everything that moves, so it alone needs
+// The WebGL world between the board objects SVG (base, spawns, sites) and the overlay
+// SVG (input, selection, previews). It draws everything that moves, so it alone needs
 // interpolation, and it maps world units to pixels exactly the way the SVG viewBox
-// does with preserveAspectRatio="xMidYMid meet", so the three layers line up.
+// does with preserveAspectRatio="xMidYMid meet", so the layers line up.
 export class PixiWorldRenderer {
   private application: Application | null = null;
   private world = new Container();
@@ -93,17 +100,26 @@ export class PixiWorldRenderer {
       themeInput.theme,
       themeInput.defaultEnemyVisuals,
       themeInput.defaultTowerVisuals,
+      this.resolution,
     );
     if (this.disposed) return false;
     this.enemies = new EnemySpriteLayer(this.themeTextures, this.glow);
     this.towers = new TowerSpriteLayer(this.themeTextures, this.glow);
-    this.effects = new CombatEffectsLayer(this.glow);
+    this.effects = new CombatEffectsLayer(this.themeTextures, this.glow, lightningBoltColor(themeInput));
+    // Bottom to top. Walker shadows lie under the mounts, because a walker pressed against a
+    // tower stands lower than it.
     this.world.addChild(
-      this.towers.bodies,
-      this.enemies.shadows,
+      this.towers.mountShadows,
+      this.enemies.groundShadows,
+      this.towers.mounts,
+      this.towers.turretShadows,
+      this.towers.turrets,
+      this.enemies.airShadows,
       this.enemies.ground,
       this.effects.trails,
-      this.effects.projectiles,
+      this.effects.projectileGlows,
+      this.effects.shots,
+      this.enemies.deaths,
       this.enemies.air,
       this.towers.flashes,
       this.effects.particles,

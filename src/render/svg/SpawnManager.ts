@@ -11,10 +11,10 @@ interface SpawnPoint {
   y: number;
 }
 
-// Owns the spawn marker <use> nodes in a dedicated layer. The markers are
-// dynamic (their href flips closed/transition/open per snapshot) so they must
-// not live in the v-html grid layer: that layer's children are replaced
-// whenever its string changes, which would leave the captured nodes detached.
+// Owns the spawn marker <use> nodes in a dedicated layer of the board objects SVG. The markers
+// are dynamic (their href flips closed/transition/open per snapshot), so they must not live in
+// a v-html layer such as the terrain or the base: its children are replaced whenever its string
+// changes, which would leave the captured nodes detached.
 export class SpawnManager {
   private elements: SpawnElement[] = [];
   private layer: SVGGElement | null = null;

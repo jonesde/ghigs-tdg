@@ -1,17 +1,40 @@
+import { statSync } from "node:fs";
+import { resolve } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import type { MapsContent } from "@/content/schemas/maps.js";
 import { RawMapThemeSchema } from "@/content/schemas/theme.js";
+import { groundMarkup } from "@/render/svg/groundMarkup.js";
 import { useSvgStaticContent } from "@/render/svg/useSvgStaticContent.js";
 import chrithmathTheme from "@/render/themes/data/chrithmath.json";
 import defaultTheme from "@/render/themes/data/default-map-theme.json";
 import aftermathTheme from "@/render/themes/data/the-aftermath.json";
-import { hexChannels } from "@/render/themes/fieldFill.js";
-import { DEFAULT_THEME_ID, MAP_THEME_LOADERS, MAP_THEME_MANIFEST, type MapThemeData } from "@/render/themes/index.js";
+import { hexChannels, mixHexColors } from "@/render/themes/hexColor.js";
+import {
+  DEFAULT_THEME_ID,
+  MAP_THEME_LOADERS,
+  MAP_THEME_MANIFEST,
+  type MapThemeData,
+  type RegionGroundMeta,
+  TILE_KINDS,
+} from "@/render/themes/index.js";
 import { normalizeThemeImages } from "@/render/themes/normalize.js";
 import { useMapThemeStore } from "@/stores/mapTheme.js";
 import { usePersistStore } from "@/stores/persist.js";
 import { createTestMapThemeStore } from "../helpers/mock-stores";
 import { makeMockRegionMapLayout, mockRegionMapImage } from "../helpers/regionMap";
+
+function rawGround(fills = ["#111111", "#666666", "#555555", "#444444", "#333333"]) {
+  return {
+    surfaces: Object.fromEntries(
+      TILE_KINDS.map((kind, index) => [kind, { fill: fills[index]!, detail: "", decorations: [] as string[] }]),
+    ) as Record<(typeof TILE_KINDS)[number], { fill: string; detail: string; decorations: string[] }>,
+    tone: "",
+    cliff: "#222222",
+    rim: "#eeeeee",
+    track: "#181818",
+    void: "#050505",
+  };
+}
 
 describe("Map Theme System", () => {
   describe("Theme Manifest", () => {
@@ -40,7 +63,6 @@ describe("Map Theme System", () => {
             color: "#ff0000",
             icon: "🏹",
             animation: { duration: 1000, frames: [{ image: "<svg></svg>" }] },
-            walking: { duration: 500, frames: [{ image: "<svg></svg>" }] },
           },
         },
         enemies: {
@@ -55,13 +77,7 @@ describe("Map Theme System", () => {
           {
             id: 0,
             name: "Forest",
-            tiles: {
-              path: "<svg></svg>",
-              terrain1: "<svg></svg>",
-              terrain2: "<svg></svg>",
-              terrain3: "<svg></svg>",
-              terrain4: "<svg></svg>",
-            },
+            ground: rawGround(),
             base: "<svg></svg>",
             mapImage: mockRegionMapImage,
             mapLayout: makeMockRegionMapLayout(),
@@ -77,7 +93,6 @@ describe("Map Theme System", () => {
       expect(archer.name).toBe("Archer Tower");
       expect(archer.animation).toBeDefined();
       expect(archer.animation!.duration).toBe(1000);
-      expect(archer.walking).toBeDefined();
       const goblin = normalized.enemies.goblin!;
       expect(goblin).toBeDefined();
       expect(goblin.name).toBe("Goblin");
@@ -116,9 +131,11 @@ describe("Map Theme System", () => {
       expect(normalized.spawns!.transition).toContain("fill='blue'");
     });
 
-    it("should normalize tile variants and site art", async () => {
-      const tile = (fill: string): string =>
-        `<svg viewBox="0 0 36 36"><rect width="36" height="36" fill="${fill}"/></svg>`;
+    it("should normalize ground surfaces and site art", async () => {
+      const ground = rawGround();
+      ground.surfaces.terrain1.detail = "\n<!-- ripples --><svg viewBox='0 0 180 180'><path d='M0 0h9'/></svg>\n";
+      ground.surfaces.terrain1.decorations = [" <svg viewBox='0 0 36 36'><circle r='3'/></svg>", "<svg></svg>"];
+      ground.tone = "<!-- clouds --><svg viewBox='0 0 252 252'><circle r='9'/></svg>";
       const siteTile = (id: string): string => `<svg viewBox="0 0 36 36"><rect id="${id}"/></svg>`;
       const rawTheme = {
         id: "test",
@@ -136,13 +153,7 @@ describe("Map Theme System", () => {
           {
             id: 0,
             name: "Test Region",
-            tiles: {
-              path: tile("#111111"),
-              terrain1: [tile("#222222"), tile("#333333")],
-              terrain2: tile("#444444"),
-              terrain3: tile("#555555"),
-              terrain4: tile("#666666"),
-            },
+            ground,
             base: "",
             mapImage: "<svg></svg>",
             mapLayout: makeMockRegionMapLayout(),
@@ -163,14 +174,15 @@ describe("Map Theme System", () => {
       };
 
       const normalized = await normalizeThemeImages(rawTheme as never);
-      const tiles = normalized.regions[0]!.tiles;
-      // A bare string and a variant list both normalize to a non-empty list, and
-      // the tile string keeps its <svg> wrapper (the symbol builder strips that).
-      expect(tiles.path).toEqual([tile("#111111")]);
-      expect(tiles.terrain1).toHaveLength(2);
-      expect(tiles.terrain1[0]).toContain("#222222");
-      expect(tiles.terrain1[1]).toContain("#333333");
-      expect(tiles.terrain2).toHaveLength(1);
+      const normalizedGround = normalized.regions[0]!.ground;
+      expect(normalizedGround.surfaces.path).toEqual({ fill: "#111111", detail: "", decorations: [] });
+      expect(normalizedGround.surfaces.terrain1).toEqual({
+        fill: "#666666",
+        detail: "<svg viewBox='0 0 180 180'><path d='M0 0h9'/></svg>",
+        decorations: ["<svg viewBox='0 0 36 36'><circle r='3'/></svg>", "<svg></svg>"],
+      });
+      expect(normalizedGround.tone).toBe("<svg viewBox='0 0 252 252'><circle r='9'/></svg>");
+      expect(normalizedGround).toMatchObject({ cliff: "#222222", rim: "#eeeeee", track: "#181818", void: "#050505" });
       expect(normalized.sites?.buildings.armory).toBe(siteTile("armory"));
       expect(normalized.sites?.buildings.clocktower).toBe(siteTile("clocktower"));
       expect(normalized.sites?.buildings.aviary).toBe(siteTile("aviary"));
@@ -238,7 +250,6 @@ describe("Map Theme System", () => {
       const basic = normalized.towers.basic!;
       expect(basic).toBeDefined();
       expect(basic.animation).toBeNull();
-      expect(basic.walking).toBeNull();
     });
 
     it("normalizes menuBackground when present", async () => {
@@ -466,19 +477,19 @@ describe("Aftermath theme", () => {
     shotgunTank: { name: "Shotgun Tank", color: "#c08552", icon: "◳", duration: 0.3 },
   };
 
-  const enemyContract: Record<string, { name: string; color: string; shape: string; walk: number; hit: number }> = {
-    minion: { name: "Bad Bug", color: "#88aa44", shape: "●", walk: 0.8, hit: 0.3 },
-    runner: { name: "Manic Mantis", color: "#44aa44", shape: "◆", walk: 0.6, hit: 0.3 },
-    tank: { name: "Yow Guy", color: "#886644", shape: "■", walk: 1.0, hit: 0.3 },
-    shielded: { name: "Shell Shocked", color: "#99aabb", shape: "◇", walk: 0.7, hit: 0.3 },
-    healer: { name: "Mole Mender", color: "#bb77aa", shape: "▲", walk: 0.9, hit: 0.3 },
-    boss: { name: "Death Draw", color: "#cc6600", shape: "★", walk: 1.2, hit: 0.4 },
-    flyer: { name: "Ash Moth", color: "#c4b45a", shape: "◆", walk: 0.7, hit: 0.3 },
-    jet: { name: "Bottle Rocket", color: "#e07040", shape: "▸", walk: 0.45, hit: 0.3 },
-    aegis: { name: "Tin Canopy", color: "#8ec8d8", shape: "◈", walk: 0.9, hit: 0.3 },
-    mender: { name: "Cairn Mender", color: "#e08a5a", shape: "⬢", walk: 1.0, hit: 0.3 },
-    skyhold: { name: "Sky Hold", color: "#9ec8d8", shape: "▾", walk: 0.8, hit: 0.3 },
-    broodwing: { name: "Cinder Brood", color: "#d8b45a", shape: "⬣", walk: 0.9, hit: 0.3 },
+  const enemyContract: Record<string, { name: string; color: string; shape: string; walk: number }> = {
+    minion: { name: "Bad Bug", color: "#88aa44", shape: "●", walk: 0.8 },
+    runner: { name: "Manic Mantis", color: "#44aa44", shape: "◆", walk: 0.6 },
+    tank: { name: "Yow Guy", color: "#886644", shape: "■", walk: 1.0 },
+    shielded: { name: "Shell Shocked", color: "#99aabb", shape: "◇", walk: 0.7 },
+    healer: { name: "Mole Mender", color: "#bb77aa", shape: "▲", walk: 0.9 },
+    boss: { name: "Death Draw", color: "#cc6600", shape: "★", walk: 1.2 },
+    flyer: { name: "Ash Moth", color: "#c4b45a", shape: "◆", walk: 0.7 },
+    jet: { name: "Bottle Rocket", color: "#e07040", shape: "▸", walk: 0.45 },
+    aegis: { name: "Tin Canopy", color: "#8ec8d8", shape: "◈", walk: 0.9 },
+    mender: { name: "Cairn Mender", color: "#e08a5a", shape: "⬢", walk: 1.0 },
+    skyhold: { name: "Sky Hold", color: "#9ec8d8", shape: "▾", walk: 0.8 },
+    broodwing: { name: "Cinder Brood", color: "#d8b45a", shape: "⬣", walk: 0.9 },
   };
 
   it("keeps the Aftermath identity and the frame contract", () => {
@@ -495,8 +506,6 @@ describe("Aftermath theme", () => {
       expect(tower?.icon).toBe(expected.icon);
       expect(tower?.animation?.duration).toBe(expected.duration);
       expect(tower?.animation?.frames).toHaveLength(3);
-      expect(tower?.walking?.frames).toHaveLength(1);
-      expect(tower?.walking?.frames[0]?.image).toBe(tower?.animation?.frames[0]?.image);
     }
 
     for (const [enemyId, expected] of Object.entries(enemyContract)) {
@@ -507,8 +516,6 @@ describe("Aftermath theme", () => {
       expect(enemy?.shape).toBe(expected.shape);
       expect(enemy?.walking.duration).toBe(expected.walk);
       expect(enemy?.walking.frames).toHaveLength(8);
-      expect(enemy?.hitReaction?.duration).toBe(expected.hit);
-      expect(enemy?.hitReaction?.frames).toHaveLength(3);
       expect(enemy?.attack?.duration).toBe(0.2);
       expect(enemy?.attack?.frames).toHaveLength(3);
     }
@@ -546,15 +553,13 @@ describe("Aftermath theme", () => {
       const enemy = polymath.enemies[enemyId];
       expect(enemy?.walking.duration).toBe(walkDurations[enemyId]);
       expect(enemy?.walking.frames).toHaveLength(8);
-      expect(enemy?.hitReaction?.frames).toHaveLength(3);
       expect(enemy?.attack?.frames).toHaveLength(3);
       expect(enemy?.attack?.duration).toBe(0.2);
     }
   });
 
-  // The flat-paint rule (no url(# paint servers, no filters) is asserted for all
-  // shipped themes by "Theme tile art" below, which supersedes the former
-  // single-theme copy of that sweep.
+  // The paint rules (gradients inside the drawing, no filters) are asserted for all
+  // shipped themes by "Theme art" below.
 });
 
 describe("Chrithmath theme", () => {
@@ -571,19 +576,19 @@ describe("Chrithmath theme", () => {
     shotgunTank: { name: "Jimmie Blaster", color: "#e0a040", icon: "◳", duration: 0.3 },
   };
 
-  const enemyContract: Record<string, { name: string; color: string; shape: string; walk: number; hit: number }> = {
-    minion: { name: "Tin Soldier", color: "#9fb4c4", shape: "■", walk: 0.8, hit: 0.3 },
-    runner: { name: "All Aboard", color: "#e8b04a", shape: "▸", walk: 0.6, hit: 0.3 },
-    tank: { name: "Grizzly Ted", color: "#b08050", shape: "⬢", walk: 1.0, hit: 0.3 },
-    shielded: { name: "Marble's the Man", color: "#8fd0e8", shape: "●", walk: 0.7, hit: 0.3 },
-    healer: { name: "Music Box Mender", color: "#e8a0c0", shape: "♪", walk: 0.9, hit: 0.3 },
-    boss: { name: "Jack in the Box", color: "#d05050", shape: "★", walk: 1.2, hit: 0.4 },
-    flyer: { name: "Paper Kite", color: "#e8e0c0", shape: "◈", walk: 0.7, hit: 0.3 },
-    jet: { name: "Yo-Yo", color: "#70c0a0", shape: "◆", walk: 0.45, hit: 0.3 },
-    aegis: { name: "Roly-Poly", color: "#c0c8d0", shape: "✚", walk: 0.9, hit: 0.3 },
-    mender: { name: "Mince Pie Medic", color: "#7ec8a8", shape: "✛", walk: 1.0, hit: 0.3 },
-    skyhold: { name: "Frost Star", color: "#90b4e0", shape: "▾", walk: 0.8, hit: 0.3 },
-    broodwing: { name: "Ginger Brood", color: "#d8a050", shape: "❖", walk: 0.9, hit: 0.3 },
+  const enemyContract: Record<string, { name: string; color: string; shape: string; walk: number }> = {
+    minion: { name: "Tin Soldier", color: "#9fb4c4", shape: "■", walk: 0.8 },
+    runner: { name: "All Aboard", color: "#e8b04a", shape: "▸", walk: 0.6 },
+    tank: { name: "Grizzly Ted", color: "#b08050", shape: "⬢", walk: 1.0 },
+    shielded: { name: "Marble's the Man", color: "#8fd0e8", shape: "●", walk: 0.7 },
+    healer: { name: "Music Box Mender", color: "#e8a0c0", shape: "♪", walk: 0.9 },
+    boss: { name: "Jack in the Box", color: "#d05050", shape: "★", walk: 1.2 },
+    flyer: { name: "Paper Kite", color: "#e8e0c0", shape: "◈", walk: 0.7 },
+    jet: { name: "Yo-Yo", color: "#70c0a0", shape: "◆", walk: 0.45 },
+    aegis: { name: "Roly-Poly", color: "#c0c8d0", shape: "✚", walk: 0.9 },
+    mender: { name: "Mince Pie Medic", color: "#7ec8a8", shape: "✛", walk: 1.0 },
+    skyhold: { name: "Frost Star", color: "#90b4e0", shape: "▾", walk: 0.8 },
+    broodwing: { name: "Ginger Brood", color: "#d8a050", shape: "❖", walk: 0.9 },
   };
 
   it("keeps the Chrithmath identity and the frame contract", () => {
@@ -600,8 +605,6 @@ describe("Chrithmath theme", () => {
       expect(tower?.icon).toBe(expected.icon);
       expect(tower?.animation?.duration).toBe(expected.duration);
       expect(tower?.animation?.frames).toHaveLength(3);
-      expect(tower?.walking?.frames).toHaveLength(1);
-      expect(tower?.walking?.frames[0]?.image).toBe(tower?.animation?.frames[0]?.image);
     }
 
     for (const [enemyId, expected] of Object.entries(enemyContract)) {
@@ -612,8 +615,6 @@ describe("Chrithmath theme", () => {
       expect(enemy?.shape).toBe(expected.shape);
       expect(enemy?.walking.duration).toBe(expected.walk);
       expect(enemy?.walking.frames).toHaveLength(8);
-      expect(enemy?.hitReaction?.duration).toBe(expected.hit);
-      expect(enemy?.hitReaction?.frames).toHaveLength(3);
       expect(enemy?.attack?.duration).toBe(0.2);
       expect(enemy?.attack?.frames).toHaveLength(3);
     }
@@ -641,8 +642,6 @@ describe("Menu background", () => {
       const theme = RawMapThemeSchema.parse(raw);
       expect(theme.menuBackground).toBeDefined();
       expect(theme.menuBackground!.startsWith("<svg")).toBe(true);
-      expect(theme.menuBackground!.includes("url(#")).toBe(false);
-      expect(theme.menuBackground!.includes("<filter")).toBe(false);
     });
   }
 
@@ -669,8 +668,6 @@ describe("Region map layouts", () => {
         for (const region of theme.regions) {
           expect(region.mapImage.startsWith("<svg")).toBe(true);
           expect(region.mapImage).toContain(`viewBox="${region.mapLayout.viewBox}"`);
-          expect(region.mapImage.includes("url(#")).toBe(false);
-          expect(region.mapImage.includes("<filter")).toBe(false);
           expect(region.mapLayout.nodes).toHaveLength(16);
           expect(region.mapLayout.connections).toHaveLength(15);
         }
@@ -725,20 +722,7 @@ describe("Region map layouts", () => {
   });
 });
 
-function buildCustomTheme(overrides?: {
-  regionBase?: string;
-  pathColor?: string;
-  terrainColors?: string[];
-}): MapThemeData {
-  const pathColor = overrides?.pathColor ?? "#abcdef";
-  const terrainColors = overrides?.terrainColors ?? ["#111111", "#222222", "#333333", "#444444"];
-  const regionBase = overrides?.regionBase ?? "";
-  const makeTileSvg = (color: string, withCrossHatch: boolean): string => {
-    const crossHatch = withCrossHatch
-      ? '<path d="M7.2,7.2 L28.8,28.8 M28.8,7.2 L7.2,28.8" stroke="rgba(0,0,0,0.12)" stroke-width="0.5"/>'
-      : "";
-    return `<svg viewBox="0 0 36 36"><rect width="36" height="36" fill="${color}"/>${crossHatch}</svg>`;
-  };
+function buildCustomTheme(overrides?: { regionBase?: string; fills?: string[] }): MapThemeData {
   return {
     id: "custom",
     label: "Custom Theme",
@@ -760,7 +744,6 @@ function buildCustomTheme(overrides?: {
             { svg: "<svg viewBox='-16 -16 32 32'><path/></svg>" },
           ],
         },
-        walking: { duration: 0.6, referenceImages: [{ svg: "<svg viewBox='-16 -16 32 32'><rect/></svg>" }] },
       },
     },
     enemies: {
@@ -775,21 +758,15 @@ function buildCustomTheme(overrides?: {
             { svg: "<svg viewBox='-1 -1 2 2'><circle/></svg>" },
           ],
         },
-        hitReaction: { duration: 0.1, referenceImages: [{ svg: "<svg viewBox='-1 -1 2 2'><path/></svg>" }] },
+        attack: { duration: 0.2, referenceImages: [{ svg: "<svg viewBox='-1 -1 2 2'><path/></svg>" }] },
       },
     },
     regions: [
       {
         id: 0,
         name: "Test Region",
-        tiles: {
-          path: [makeTileSvg(pathColor, false)],
-          terrain1: [makeTileSvg(terrainColors[0]!, true)],
-          terrain2: [makeTileSvg(terrainColors[1]!, true)],
-          terrain3: [makeTileSvg(terrainColors[2]!, true)],
-          terrain4: [makeTileSvg(terrainColors[3]!, true)],
-        },
-        base: regionBase,
+        ground: rawGround(overrides?.fills),
+        base: overrides?.regionBase ?? "",
         mapImage: mockRegionMapImage,
         mapLayout: makeMockRegionMapLayout(),
       },
@@ -815,279 +792,252 @@ function makeMinimalMap(baseX: number, baseY: number, spawnCount: number = 0) {
   };
 }
 
+function useTheme(theme: MapThemeData): MapThemeData {
+  const store = createTestMapThemeStore();
+  store.activeTheme = theme;
+  store.defaultTheme = theme;
+  return theme;
+}
+
+function staticContent(map: unknown = null, grid: unknown = null) {
+  return useSvgStaticContent({ value: map } as never, { value: grid } as never);
+}
+
 describe("SVG Static Content Render Placement", () => {
-  describe("Spawn symbol ID generation", () => {
-    it("should generate spawn symbol IDs from theme", () => {
-      const store = createTestMapThemeStore();
-      const customTheme = buildCustomTheme();
-      store.activeTheme = customTheme;
-      store.defaultTheme = customTheme;
-
-      const mapRef = { value: null };
-      const { staticDefsContent } = useSvgStaticContent(mapRef as never);
-      const defs = staticDefsContent.value;
-
-      expect(defs).toContain('<symbol id="spawn-closed"');
-      expect(defs).toContain('<symbol id="spawn-open"');
-      expect(defs).toContain('<symbol id="spawn-transition"');
-      expect(defs).toContain('viewBox="0 0 36 36"');
-    });
-  });
-
-  describe("Symbol ID generation", () => {
-    it("should generate symbol IDs matching the frame counts in the theme", () => {
-      const store = createTestMapThemeStore();
-      const customTheme = buildCustomTheme();
-      store.activeTheme = customTheme;
-      store.defaultTheme = customTheme;
-
-      const mapRef = { value: null };
-      const { staticDefsContent } = useSvgStaticContent(mapRef as never);
-      const defs = staticDefsContent.value;
-
-      expect(defs).toContain('<symbol id="tower-basic-f0"');
-      expect(defs).toContain('<symbol id="tower-basic-f1"');
-      expect(defs).toContain('<symbol id="tower-basic-f2"');
-      expect(defs).toContain('<symbol id="enemy-minion-f0"');
-      expect(defs).toContain('<symbol id="enemy-minion-f1"');
-      expect(defs).toContain('<symbol id="enemy-minion-hit-f0"');
-      expect(defs).not.toContain('<symbol id="tower-basic-f3"');
-      expect(defs).not.toContain('<symbol id="enemy-minion-f2"');
-      expect(defs).toContain('viewBox="-16 -16 32 32"');
-      expect(defs).toContain('viewBox="-1 -1 2 2"');
-    });
-  });
-
-  describe("Tile placement", () => {
-    it("should render tile rects with region path/terrain colors and overlays", () => {
-      const store = createTestMapThemeStore();
-      const pathColor = "#abcdef";
-      const terrainColors = ["#aabbcc", "#bbccdd", "#ccddee", "#ddeeff"];
-      const customTheme = buildCustomTheme({ pathColor, terrainColors });
-      store.activeTheme = customTheme;
-      store.defaultTheme = customTheme;
-
-      const mapRef = { value: makeMinimalMap(1, 1) };
-      const { gridContent } = useSvgStaticContent(mapRef as never);
-      const svg = gridContent.value;
-
-      expect(svg).toContain('<use href="#tile-r0-terrain2"');
-      expect(svg).toContain('<use href="#tile-r0-path"');
-      expect(svg).toContain('<svg x="0" y="0" width="36" height="36" viewBox="0 0 36 36" overflow="hidden">');
-      expect(svg).not.toContain("transform-box:fill-box");
-      const rotations = svg.match(/rotate\([^)]*\)/g) ?? [];
-      expect(rotations.length).toBeGreaterThan(0);
-      for (const rotation of rotations) {
-        expect(rotation).toMatch(/^rotate\((90|180|270) 18 18\)$/);
+  describe("Symbols", () => {
+    it("emits the spawn symbols and one picture per tower for both renderers", () => {
+      useTheme(buildCustomTheme());
+      const defs = staticContent().symbolDefsContent.value;
+      for (const state of ["closed", "open", "transition"]) {
+        expect(defs).toContain(`<symbol id="spawn-${state}" viewBox="0 0 36 36">`);
       }
+      expect(defs).toContain('<symbol id="tower-basic-portrait" viewBox="0 0 36 36">');
+      // A run on the WebGL renderer never draws these, and they are most of a theme.
+      expect(defs).not.toMatch(/id="(?:tower|enemy)-[a-zA-Z]+-(?:f\d|attack|mount)/);
+    });
+
+    it("emits one unit symbol per frame for the SVG renderer, and no hit frames", () => {
+      const theme = buildCustomTheme();
+      theme.towers.basic!.mount = "<svg viewBox='0 0 36 36'><ellipse/></svg>";
+      theme.towers.sturdyWall = { name: "Wall", color: "#888888", icon: "w", mount: "<svg></svg>", animation: null };
+      useTheme(theme);
+      const symbols = [
+        ...staticContent().unitSymbolsContent.value.matchAll(/<symbol id="([^"]+)" viewBox="([^"]+)">/g),
+      ];
+      expect(Object.fromEntries(symbols.map((match) => [match[1]!, match[2]!]))).toEqual({
+        "enemy-minion-f0": "-1 -1 2 2",
+        "enemy-minion-f1": "-1 -1 2 2",
+        "enemy-minion-attack-f0": "-1 -1 2 2",
+        "tower-basic-mount": "0 0 36 36",
+        "tower-basic-f0": "-16 -16 32 32",
+        "tower-basic-f1": "-16 -16 32 32",
+        "tower-basic-f2": "-16 -16 32 32",
+        "tower-sturdyWall-mount": "0 0 36 36",
+      });
     });
   });
 
-  describe("Spawn placement", () => {
-    it("keeps spawn markers out of the static grid content", () => {
-      const store = createTestMapThemeStore();
-      const customTheme = buildCustomTheme();
-      store.activeTheme = customTheme;
-      store.defaultTheme = customTheme;
+  describe("Ground", () => {
+    it("paints the region's path and terrain fills", () => {
+      const fills = ["#0abcde", "#aabbcc", "#bbccdd", "#ccddee", "#ddeeff"];
+      useTheme(buildCustomTheme({ fills }));
+      const content = staticContent(makeMinimalMap(1, 1));
+      expect(content.groundContent.value).toContain(`fill="${fills[0]}"`);
+      expect(content.groundContent.value).toContain(`fill="${fills[2]}"`);
+      // The board has no terrain of height 3 or 4.
+      expect(content.groundContent.value).not.toContain(fills[4]!);
+      expect(content.regionGround.value.void).toBe("#050505");
+    });
 
-      const mapRef = { value: makeMinimalMap(1, 1, 3) };
-      const { gridContent } = useSvgStaticContent(mapRef as never);
-      const svg = gridContent.value;
+    it("falls back to a neutral ground for a region the theme does not have", () => {
+      useTheme(buildCustomTheme());
+      const content = staticContent({ ...makeMinimalMap(1, 1), regionId: 7 });
+      expect(content.groundContent.value).toContain("<path");
+      expect(content.regionGround.value.void).not.toBe("#050505");
+    });
 
-      // Spawn markers are dynamic (their href flips per snapshot) and are owned
-      // by SpawnManager's imperative layer; if they lived in this v-html string,
-      // a re-render (grid or theme change) would replace the nodes SpawnManager
-      // captured and the open/close states would stop reaching the DOM.
-      expect(svg).not.toContain("spawn-marker");
-      expect(svg).not.toContain('id="spawn-');
+    it("emits the patterns of the map's own region", () => {
+      const theme = buildCustomTheme();
+      const texture = "<svg viewBox='0 0 180 180'><path d='M0 0h9'/></svg>";
+      const secondRegion = structuredClone(theme.regions[0]!);
+      secondRegion.id = 1;
+      for (const region of [theme.regions[0]!, secondRegion]) region.ground.surfaces.path.detail = texture;
+      theme.regions.push(secondRegion);
+      useTheme(theme);
+      const content = staticContent({ ...makeMinimalMap(1, 1), regionId: 1 });
+      expect(content.groundDefsContent.value).toContain('id="ground-r1-path"');
+      expect(content.groundDefsContent.value).not.toContain("ground-r0");
+      expect(content.groundContent.value).toContain("url(#ground-r1-path)");
+    });
+
+    it("keeps spawn markers and the base out of the ground, which v-html replaces as a whole", () => {
+      useTheme(buildCustomTheme({ regionBase: "<svg viewBox='0 0 108 108'><rect/></svg>" }));
+      const content = staticContent(makeMinimalMap(1, 1, 3));
+      // SpawnManager holds on to its nodes to flip their href per snapshot. In a string that
+      // changes with the map or the theme they would be replaced and stop showing.
+      for (const markup of [content.groundContent.value, content.baseContent.value]) {
+        expect(markup).not.toContain("spawn-marker");
+        expect(markup).not.toContain('id="spawn-');
+      }
+      expect(content.groundContent.value).not.toContain("base-structure");
     });
   });
 
   describe("Base placement", () => {
     it("places themed base SVG inside base-structure group when region.base is non-empty", () => {
-      const store = createTestMapThemeStore();
       const regionBase = '<svg viewBox="0 0 10 10"><rect width="10" height="10" fill="#f0f"/></svg>';
-      const customTheme = buildCustomTheme({ regionBase });
-      store.activeTheme = customTheme;
-      store.defaultTheme = customTheme;
-
-      const mapRef = { value: makeMinimalMap(1, 1) };
-      const { gridContent } = useSvgStaticContent(mapRef as never);
-      const svg = gridContent.value;
-
-      expect(svg).toContain('<g id="base-structure"');
-      const groupStart = svg.indexOf('<g id="base-structure"');
-      const groupEnd = svg.indexOf("</g>", groupStart);
-      const groupContent = svg.slice(groupStart, groupEnd);
-      expect(groupContent).toContain('<rect width="10" height="10" fill="#f0f"/>');
-      expect(groupContent).not.toContain("url(#base-gradient)");
+      useTheme(buildCustomTheme({ regionBase }));
+      const svg = staticContent({ ...makeMinimalMap(1, 1), originTileX: -4 }).baseContent.value;
+      expect(svg).toContain('<g id="base-structure" transform="translate(-144, 0)"');
+      expect(svg).toContain('<rect width="10" height="10" fill="#f0f"/>');
+      expect(svg).not.toContain("url(#base-gradient)");
     });
 
     it("uses procedural fallback when region.base is empty", () => {
-      const store = createTestMapThemeStore();
-      const customTheme = buildCustomTheme({ regionBase: "" });
-      store.activeTheme = customTheme;
-      store.defaultTheme = customTheme;
+      useTheme(buildCustomTheme({ regionBase: "" }));
+      const content = staticContent(makeMinimalMap(1, 1));
+      expect(content.baseContent.value).toContain('<g id="base-structure"');
+      expect(content.baseContent.value).toContain("url(#base-gradient)");
+      expect(content.symbolDefsContent.value).toContain('<linearGradient id="base-gradient"');
+    });
 
-      const mapRef = { value: makeMinimalMap(1, 1) };
-      const { gridContent } = useSvgStaticContent(mapRef as never);
-      const svg = gridContent.value;
-
-      expect(svg).toContain('<g id="base-structure"');
-      const groupStart = svg.indexOf('<g id="base-structure"');
-      const groupEnd = svg.indexOf("</g>", groupStart);
-      const groupContent = svg.slice(groupStart, groupEnd);
-      expect(groupContent).toContain("url(#base-gradient)");
+    it("draws the red line on every base edge the grid reports, and none without a grid", () => {
+      useTheme(buildCustomTheme());
+      const grid = { getBaseEdgeSegments: () => [{ x1: 0, y1: 36, x2: 36, y2: 36 }] };
+      expect(staticContent(makeMinimalMap(1, 1), grid).baseContent.value).toContain(
+        '<line x1="0" y1="36" x2="36" y2="36"',
+      );
+      expect(staticContent(makeMinimalMap(1, 1)).baseContent.value).not.toContain("<line");
     });
   });
 });
 
-// Rotated neighbors meet on the cell edge, so tile ink has to stay inside a
-// 3px band around every cell. The one deliberate exception is the inner ring
-// rect, which is rotationally symmetric so all four rotations paint the same
-// band. This is the tile-side half of the rule MapThemeHowTo.md documents.
-const TILE_EDGE_BAND_INSET = 3;
-
-function blobBoxes(tileContent: string): { minX: number; minY: number; maxX: number; maxY: number }[] {
-  const boxes: { minX: number; minY: number; maxX: number; maxY: number }[] = [];
-  for (const match of tileContent.matchAll(/<(ellipse|circle)\b([^>]*?)\/?>/g)) {
-    const attributes = match[2]!;
-    const numberAttribute = (name: string): number => {
-      const found = attributes.match(new RegExp(`\\b${name}="([\\d.]+)"`));
-      return found ? Number(found[1]) : 0;
-    };
-    const centerX = numberAttribute("cx");
-    const centerY = numberAttribute("cy");
-    const radiusX = numberAttribute("rx") || numberAttribute("r");
-    const radiusY = numberAttribute("ry") || numberAttribute("r");
-    boxes.push({ minX: centerX - radiusX, minY: centerY - radiusY, maxX: centerX + radiusX, maxY: centerY + radiusY });
-  }
-  return boxes;
-}
-
-function relativeLuminanceOfChannels(channels: [number, number, number]): number {
-  const channelToLinear = (channel: number): number => {
+function relativeLuminance(color: string): number {
+  const channels = hexChannels(color);
+  if (!channels) throw new Error(`${color} is not a 3- or 6-digit hex`);
+  const [red, green, blue] = channels.map((channel) => {
     const srgb = channel / 255;
     return srgb <= 0.04045 ? srgb / 12.92 : ((srgb + 0.055) / 1.055) ** 2.4;
-  };
-  const [red, green, blue] = channels;
-  return 0.2126 * channelToLinear(red) + 0.7152 * channelToLinear(green) + 0.0722 * channelToLinear(blue);
+  }) as [number, number, number];
+  return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
 }
 
-describe("Theme tile art", () => {
+// Every picture of a theme, with the shared defs of its unit in place.
+function themeDrawings(theme: MapThemeData): string[] {
+  const clips = [
+    ...Object.values(theme.towers).map((tower) => tower.animation),
+    ...Object.values(theme.enemies).flatMap((enemy) => [enemy.walking, enemy.attack]),
+    theme.effects?.death,
+  ];
+  const images = [
+    theme.menuBackground,
+    ...clips.flatMap((clip) => clip?.referenceImages.map(({ svg }) => svg) ?? []),
+    ...Object.values(theme.towers).flatMap((tower) => [tower.mount, tower.shot]),
+    ...theme.regions.flatMap(({ base, mapImage, ground }) => [
+      base,
+      mapImage,
+      ground.tone,
+      ...TILE_KINDS.flatMap((kind) => [ground.surfaces[kind].detail, ...ground.surfaces[kind].decorations]),
+    ]),
+    ...Object.values(theme.spawns ?? {}),
+    ...Object.values(theme.sites?.buildings ?? {}),
+    ...Object.values(theme.sites?.caches ?? {}),
+    theme.sites?.supplyDrop,
+    ...(theme.effects?.chips ?? []),
+  ];
+  return images.filter((image): image is string => Boolean(image));
+}
+
+describe("Theme art", () => {
   const shippedThemes = [
-    { label: "Polymath", raw: defaultTheme },
-    { label: "Aftermath", raw: aftermathTheme },
-    { label: "Chrithmath", raw: chrithmathTheme },
+    { label: "Polymath", raw: defaultTheme, file: "default-map-theme.json" },
+    { label: "Aftermath", raw: aftermathTheme, file: "the-aftermath.json" },
+    { label: "Chrithmath", raw: chrithmathTheme, file: "chrithmath.json" },
   ];
   const TERRAIN_KINDS = ["terrain1", "terrain2", "terrain3", "terrain4"] as const;
-  const TILE_KINDS = ["path", ...TERRAIN_KINDS] as const;
 
-  // A tile kind is one image or a list of variants in theme JSON; every image
-  // has to satisfy the same rules.
-  function variantsOf(rawImage: string | string[]): string[] {
-    return Array.isArray(rawImage) ? rawImage : [rawImage];
-  }
+  for (const { label, raw, file } of shippedThemes) {
+    const theme = RawMapThemeSchema.parse(raw);
 
-  function firstFillHex(tileContent: string): string {
-    const firstFill = tileContent.match(/fill="(#[0-9a-fA-F]{3,8})"/);
-    if (!firstFill) throw new Error("tile has no hex fill");
-    return firstFill[1]!;
-  }
+    it(`${label} has the path as its darkest surface and terrain that never gets lighter with height`, () => {
+      expect(theme.regions).toHaveLength(3);
+      for (const { name, ground } of theme.regions) {
+        const luminances = TERRAIN_KINDS.map((kind) => relativeLuminance(ground.surfaces[kind].fill));
+        for (let step = 1; step < luminances.length; step++) {
+          expect(luminances[step], `${name} terrain${step + 1}`).toBeLessThanOrEqual(luminances[step - 1]!);
+        }
+        const pathLuminance = relativeLuminance(ground.surfaces.path.fill);
+        expect(pathLuminance, `${name} path`).toBeLessThan(Math.min(...luminances));
+        // The worn track is part of the path, so it may not reach the darkest terrain either.
+        expect(relativeLuminance(ground.track), `${name} track`).toBeGreaterThan(pathLuminance);
+        expect(relativeLuminance(ground.track), `${name} track`).toBeLessThan(luminances[3]!);
+        expect(relativeLuminance(ground.void), `${name} void`).toBeLessThan(pathLuminance);
+      }
+    });
 
-  function firstFillTag(tileContent: string): string {
-    const firstFillIndex = tileContent.search(/fill="#[0-9a-fA-F]{3,8}"/);
-    const tagStart = tileContent.lastIndexOf("<", firstFillIndex);
-    return tileContent.slice(tagStart, tileContent.indexOf(">", firstFillIndex));
-  }
-
-  for (const { label, raw } of shippedThemes) {
-    it(`${label} tile variants all open with the full-bleed field rect`, () => {
-      const theme = RawMapThemeSchema.parse(raw);
-      for (const region of theme.regions) {
-        for (const kind of TILE_KINDS) {
-          const variants = variantsOf(region.tiles[kind]);
-          expect(variants.length).toBeGreaterThanOrEqual(1);
-          for (const variant of variants) {
-            const tag = firstFillTag(variant);
-            expect(tag.startsWith("<rect")).toBe(true);
-            expect(tag).toContain('width="36"');
-            expect(tag).toContain('height="36"');
+    it(`${label} has banks that stand out from the terrain on both sides of every height step`, () => {
+      const contrast = (first: string, second: string): number => {
+        const luminances = [relativeLuminance(first), relativeLuminance(second)];
+        return (Math.max(...luminances) + 0.05) / (Math.min(...luminances) + 0.05);
+      };
+      const bankColor = (ground: RegionGroundMeta, levels: [number, number]): string => {
+        const tiles = [
+          levels.map((level) => ({ type: level === 0 ? ("path" as const) : ("terrain" as const), height: level })),
+        ];
+        const markup = groundMarkup({ width: 2, height: 1, tiles }, ground);
+        const colors = [...markup.matchAll(/data-ground="bank"[^>]* stroke="([^"]+)"/g)].map((match) => match[1]!);
+        // Lower levels of a tall wall have a bank as well. The highest is the widest and covers them.
+        return colors[colors.length - 1]!;
+      };
+      for (const { name, ground } of theme.regions) {
+        for (let lower = 0; lower < 4; lower++) {
+          for (let upper = lower + 1; upper <= 4; upper++) {
+            const step = `${name} ${lower} to ${upper}`;
+            const lit = bankColor(ground, [lower, upper]);
+            const shaded = bankColor(ground, [upper, lower]);
+            const upperFill = ground.surfaces[TILE_KINDS[upper]!].fill;
+            expect(contrast(lit, ground.surfaces[TILE_KINDS[lower]!].fill), `${step}, lower`).toBeGreaterThan(1.29);
+            expect(contrast(lit, upperFill), `${step}, upper`).toBeGreaterThan(1.29);
+            expect(relativeLuminance(lit), `${step}, lit`).toBeGreaterThan(relativeLuminance(shaded));
+            // On its lower side a shaded bank lies in the shadow of its wall and lengthens it.
+            expect(contrast(shaded, upperFill), `${step}, shaded`).toBeGreaterThan(1.29);
           }
         }
       }
     });
 
-    it(`${label} shares one field fill across a kind's variants`, () => {
-      const theme = RawMapThemeSchema.parse(raw);
-      for (const region of theme.regions) {
-        for (const kind of TILE_KINDS) {
-          const fieldFills = new Set(variantsOf(region.tiles[kind]).map((variant) => firstFillHex(variant)));
-          expect(fieldFills.size).toBe(1);
-        }
-      }
+    it(`${label} ships no tile stamps and no unused clips`, () => {
+      const rawTheme = raw as unknown as {
+        towers: Record<string, object>;
+        enemies: Record<string, object>;
+        regions: object[];
+      };
+      for (const tower of Object.values(rawTheme.towers)) expect(tower).not.toHaveProperty("walking");
+      for (const enemy of Object.values(rawTheme.enemies)) expect(enemy).not.toHaveProperty("hitReaction");
+      for (const region of rawTheme.regions) expect(region).not.toHaveProperty("tiles");
     });
 
-    it(`${label} terrain ramps darken with height`, () => {
-      const theme = RawMapThemeSchema.parse(raw);
-      for (const region of theme.regions) {
-        const luminosities = TERRAIN_KINDS.map((kind) => {
-          const channels = hexChannels(firstFillHex(variantsOf(region.tiles[kind])[0]!));
-          if (!channels) throw new Error("terrain field fill is not a 3- or 6-digit hex");
-          return relativeLuminanceOfChannels(channels);
-        });
-        for (let step = 1; step < luminosities.length; step++) {
-          expect(luminosities[step]).toBeLessThanOrEqual(luminosities[step - 1]!);
-        }
-      }
+    it(`${label} stays below the size Biome still checks`, () => {
+      const { size } = statSync(resolve(process.cwd(), "src/render/themes/data", file));
+      expect(size).toBeLessThan(1024 * 1024);
     });
 
-    it(`${label} sprites paint without document-scoped paint servers`, () => {
-      const theme = RawMapThemeSchema.parse(raw);
-      const images: string[] = [];
-      for (const tower of Object.values(theme.towers)) {
-        for (const frame of tower.animation?.frames ?? []) images.push(frame.image);
-        for (const frame of tower.walking?.frames ?? []) images.push(frame.image);
-      }
-      for (const enemy of Object.values(theme.enemies)) {
-        for (const frame of enemy.walking.frames) images.push(frame.image);
-        for (const frame of enemy.hitReaction?.frames ?? []) images.push(frame.image);
-        for (const frame of enemy.attack?.frames ?? []) images.push(frame.image);
-      }
-      for (const region of theme.regions) {
-        for (const kind of TILE_KINDS) images.push(...variantsOf(region.tiles[kind]));
-        images.push(region.base);
-      }
-      images.push(theme.spawns?.closed ?? "", theme.spawns?.open ?? "", theme.spawns?.transition ?? "");
-      const sites = theme.sites;
-      if (sites) {
-        images.push(...Object.values(sites.buildings), ...Object.values(sites.caches));
-        if (sites.supplyDrop) images.push(sites.supplyDrop);
-      }
+    it(`${label} art uses no filters, and every gradient it paints with is in the same drawing`, async () => {
+      const images = themeDrawings(await normalizeThemeImages(raw as never));
+      expect(images.length).toBeGreaterThan(100);
       for (const image of images) {
-        expect(image.includes("url(#")).toBe(false);
         expect(image.includes("<filter")).toBe(false);
-      }
-    });
-
-    it(`${label} ships three variants per tile kind`, () => {
-      const theme = RawMapThemeSchema.parse(raw);
-      for (const region of theme.regions) {
-        for (const kind of TILE_KINDS) {
-          expect(variantsOf(region.tiles[kind])).toHaveLength(3);
-        }
+        for (const [, id] of image.matchAll(/url\(#([^)]+)\)/g)) expect(image, id).toContain(`id="${id}"`);
       }
     });
 
     it(`${label} ships 36x36 art for every map site`, () => {
-      const theme = RawMapThemeSchema.parse(raw);
       const sites = theme.sites;
       expect(new Set(Object.keys(sites?.buildings ?? {}))).toEqual(
         new Set(["armory", "magazine", "beacon", "foundry", "clocktower", "aviary"]),
       );
       expect(new Set(Object.keys(sites?.caches ?? {}))).toEqual(new Set(["sealed", "unlocked", "broken"]));
-      // Drawn at 26 world px inside a 26px box, so the 36x36 viewBox is what
-      // scales the glyph: art authored in any other box clips.
+      // The 36x36 viewBox is what scales the glyph: art authored in any other box clips.
       const images = [...Object.values(sites?.buildings ?? {}), ...Object.values(sites?.caches ?? {})];
       if (sites?.supplyDrop) images.push(sites.supplyDrop);
       expect(images).toHaveLength(10);
@@ -1097,148 +1047,42 @@ describe("Theme tile art", () => {
     });
   }
 
-  it("keeps Polymath tile blobs inside the edge band", () => {
-    const theme = RawMapThemeSchema.parse(defaultTheme);
-    for (const region of theme.regions) {
-      for (const kind of TILE_KINDS) {
-        for (const variant of variantsOf(region.tiles[kind])) {
-          for (const box of blobBoxes(variant)) {
-            expect(box.minX).toBeGreaterThanOrEqual(TILE_EDGE_BAND_INSET);
-            expect(box.minY).toBeGreaterThanOrEqual(TILE_EDGE_BAND_INSET);
-            expect(box.maxX).toBeLessThanOrEqual(36 - TILE_EDGE_BAND_INSET);
-            expect(box.maxY).toBeLessThanOrEqual(36 - TILE_EDGE_BAND_INSET);
-          }
+  // The page holds every unit of a theme at once, and the world cards show the menu art of all
+  // worlds side by side. A second definition of an id would lose to the first one.
+  it("gives an art id one definition in its world, and none in another world", async () => {
+    const definitions = new Map<string, { label: string; markup: string }>();
+    for (const { label, raw } of shippedThemes) {
+      for (const image of themeDrawings(await normalizeThemeImages(raw as never))) {
+        if (!image.includes(" id=")) continue;
+        const holder = document.createElement("div");
+        holder.innerHTML = image;
+        for (const element of holder.querySelectorAll("[id]")) {
+          const known = definitions.get(element.id);
+          definitions.set(element.id, { label, markup: element.outerHTML });
+          if (known) expect(known, element.id).toEqual({ label, markup: element.outerHTML });
         }
       }
     }
   });
-});
 
-describe("Contour edge pass", () => {
-  function makeContourMap(row: { type: string; height: number }[]) {
-    return { width: row.length, height: 1, tiles: [row], spawns: [], base: null, regionId: 0, seed: 42 };
-  }
-
-  function edgeSegmentCount(svg: string, edgeName: string): number {
-    const match = svg.match(new RegExp(`<path data-edge="${edgeName}" d="([^"]*)"`));
-    if (!match) return 0;
-    return (match[1]!.match(/M/g) ?? []).length;
-  }
-
-  it("draws a cliff at the height step, the same contours on path edges, and a map border", () => {
-    const store = createTestMapThemeStore();
-    const customTheme = buildCustomTheme();
-    store.activeTheme = customTheme;
-    store.defaultTheme = customTheme;
-
-    const map = makeContourMap([
-      { type: "terrain", height: 1 },
-      { type: "terrain", height: 2 },
-      { type: "path", height: 0 },
-      { type: "terrain", height: 1 },
-    ]);
-    const { gridContent } = useSvgStaticContent({ value: map } as never);
-    const svg = gridContent.value;
-
-    // height 1→2 is thin; path (level 0)→height 2 is thick; path→height 1 is thin.
-    expect(edgeSegmentCount(svg, "cliff-thin")).toBe(2);
-    expect(edgeSegmentCount(svg, "cliff-thick")).toBe(1);
-    expect(edgeSegmentCount(svg, "curb")).toBe(0);
-    expect(edgeSegmentCount(svg, "border")).toBe(10);
-  });
-
-  it("draws no interior edge between path, spawn, and base, and a thick contour against tall terrain", () => {
-    const store = createTestMapThemeStore();
-    const customTheme = buildCustomTheme();
-    store.activeTheme = customTheme;
-    store.defaultTheme = customTheme;
-
-    const map = makeContourMap([
-      { type: "spawn", height: 1 },
-      { type: "path", height: 1 },
-      { type: "base", height: 1 },
-      { type: "terrain", height: 3 },
-    ]);
-    const { gridContent } = useSvgStaticContent({ value: map } as never);
-    const svg = gridContent.value;
-
-    expect(edgeSegmentCount(svg, "cliff-thin")).toBe(0);
-    expect(edgeSegmentCount(svg, "cliff-thick")).toBe(1);
-  });
-
-  it("draws no interior edge between same-height terrain neighbors", () => {
-    const store = createTestMapThemeStore();
-    const customTheme = buildCustomTheme();
-    store.activeTheme = customTheme;
-    store.defaultTheme = customTheme;
-
-    const map = makeContourMap([
-      { type: "terrain", height: 2 },
-      { type: "terrain", height: 2 },
-    ]);
-    const { gridContent } = useSvgStaticContent({ value: map } as never);
-    const svg = gridContent.value;
-
-    expect(edgeSegmentCount(svg, "cliff-thin")).toBe(0);
-    expect(edgeSegmentCount(svg, "cliff-thick")).toBe(0);
-    expect(edgeSegmentCount(svg, "border")).toBe(6);
-  });
-
-  it("separates a two-step height drop from a one-step height drop", () => {
-    const store = createTestMapThemeStore();
-    const customTheme = buildCustomTheme();
-    store.activeTheme = customTheme;
-    store.defaultTheme = customTheme;
-
-    const map = makeContourMap([
-      { type: "terrain", height: 1 },
-      { type: "terrain", height: 2 },
-      { type: "terrain", height: 4 },
-    ]);
-    const { gridContent } = useSvgStaticContent({ value: map } as never);
-    const svg = gridContent.value;
-
-    expect(edgeSegmentCount(svg, "cliff-thin")).toBe(1);
-    expect(edgeSegmentCount(svg, "cliff-thick")).toBe(1);
-  });
-
-  it("tones the backdrop from the region terrain2 field fill and overlays the vignette", () => {
-    const store = createTestMapThemeStore();
-    const customTheme = buildCustomTheme();
-    store.activeTheme = customTheme;
-    store.defaultTheme = customTheme;
-
-    const { gridContent, mapDefsContent } = useSvgStaticContent({
-      value: makeContourMap([{ type: "terrain", height: 1 }]),
-    } as never);
-    const svg = gridContent.value;
-    // buildCustomTheme terrain2 is #222222; scaled 35% toward black each channel is round(34 * 0.65) = 22.
-    expect(svg).toContain('fill="rgba(22,22,22,1)"');
-    expect(svg).toContain('fill="url(#map-vignette)"');
-    expect(mapDefsContent.value).toContain('<radialGradient id="map-vignette"');
+  it("rejects a region without ground, and a ground color that is not a full hex", () => {
+    const withoutGround = structuredClone(defaultTheme) as { regions: { ground?: unknown }[] };
+    delete withoutGround.regions[0]!.ground;
+    expect(RawMapThemeSchema.safeParse(withoutGround).success).toBe(false);
+    const withShortColor = structuredClone(defaultTheme);
+    withShortColor.regions[0]!.ground.void = "#000";
+    expect(RawMapThemeSchema.safeParse(withShortColor).success).toBe(false);
   });
 });
 
 describe("Entity symbol frames carry no injected ground shadow", () => {
-  function defsForTheme(theme: MapThemeData): string {
-    const store = createTestMapThemeStore();
-    store.activeTheme = theme;
-    store.defaultTheme = theme;
-    const { staticDefsContent } = useSvgStaticContent({ value: null } as never);
-    return staticDefsContent.value;
-  }
-
-  it("starts tower symbols directly with the theme frame content", () => {
-    const defs = defsForTheme(buildCustomTheme());
-    expect(defs).toContain('<symbol id="tower-basic-f0" viewBox="-16 -16 32 32"><rect/></symbol>');
-    expect(defs).not.toMatch(/tower-[a-z]+-f\d+" viewBox="-16 -16 32 32"><ellipse/);
-  });
-
-  it("starts enemy symbols directly with the theme frame content", () => {
-    const defs = defsForTheme(buildCustomTheme());
-    expect(defs).toContain('<symbol id="enemy-minion-f0" viewBox="-1 -1 2 2"><rect/></symbol>');
-    expect(defs).toContain('<symbol id="enemy-minion-hit-f0" viewBox="-1 -1 2 2"><path/></symbol>');
-    expect(defs).not.toMatch(/enemy-[a-z]+-[a-z]*f\d+" viewBox="-1 -1 2 2"><ellipse/);
+  it("starts unit symbols directly with the theme frame content", () => {
+    useTheme(buildCustomTheme());
+    const symbols = staticContent().unitSymbolsContent.value;
+    expect(symbols).toContain('<symbol id="tower-basic-f0" viewBox="-16 -16 32 32"><rect/></symbol>');
+    expect(symbols).toContain('<symbol id="enemy-minion-f0" viewBox="-1 -1 2 2"><rect/></symbol>');
+    expect(symbols).toContain('<symbol id="enemy-minion-attack-f0" viewBox="-1 -1 2 2"><path/></symbol>');
+    expect(symbols).not.toContain("<ellipse");
   });
 
   const GROUND_SHADOW_FILL = "#120e0c";
@@ -1258,13 +1102,11 @@ describe("Entity symbol frames carry no injected ground shadow", () => {
     ] as const) {
       const theme = RawMapThemeSchema.parse(rawTheme);
       const frames = [
-        ...Object.entries(theme.towers).flatMap(([towerId, tower]) => [
-          ...frameImages(tower.animation, `${label} ${towerId} animation`),
-          ...frameImages(tower.walking, `${label} ${towerId} walking`),
-        ]),
+        ...Object.entries(theme.towers).flatMap(([towerId, tower]) =>
+          frameImages(tower.animation, `${label} ${towerId} animation`),
+        ),
         ...Object.entries(theme.enemies).flatMap(([enemyId, enemy]) => [
           ...frameImages(enemy.walking, `${label} ${enemyId} walking`),
-          ...frameImages(enemy.hitReaction, `${label} ${enemyId} hitReaction`),
           ...frameImages(enemy.attack, `${label} ${enemyId} attack`),
         ]),
       ];
@@ -1276,83 +1118,10 @@ describe("Entity symbol frames carry no injected ground shadow", () => {
   });
 });
 
-describe("Tile variants", () => {
-  const TERRAIN2_VARIANTS = ["#223322", "#334433", "#445544"];
-
-  function buildVariantTheme(): MapThemeData {
-    const theme = structuredClone(buildCustomTheme());
-    const region = theme.regions[0]!;
-    region.tiles.terrain2 = TERRAIN2_VARIANTS.map(
-      (fill) => `<svg viewBox="0 0 36 36"><rect width="36" height="36" fill="${fill}"/></svg>`,
-    );
-    return theme;
-  }
-
-  function useVariantTheme(): void {
-    const store = createTestMapThemeStore();
-    const theme = buildVariantTheme();
-    store.activeTheme = theme;
-    store.defaultTheme = theme;
-  }
-
-  function terrainRowMap(width: number, height: number) {
-    return {
-      width,
-      height,
-      tiles: Array.from({ length: height }, () =>
-        Array.from({ length: width }, () => ({ type: "terrain", height: 2 })),
-      ),
-      spawns: [],
-      base: null,
-      regionId: 0,
-      seed: 1337,
-    };
-  }
-
-  function referencedTileSymbols(svg: string): string[] {
-    return [...svg.matchAll(/<use href="#(tile-r0-terrain2[^"]*)"/g)].map((match) => match[1]!);
-  }
-
-  it("emits one symbol per variant, keeping the unsuffixed id for variant 0", () => {
-    useVariantTheme();
-    const { mapDefsContent } = useSvgStaticContent({ value: terrainRowMap(4, 1) } as never);
-    const defs = mapDefsContent.value;
-    expect(defs).toContain('<symbol id="tile-r0-terrain2" viewBox="0 0 36 36">');
-    expect(defs).toContain('<symbol id="tile-r0-terrain2-v1" viewBox="0 0 36 36">');
-    expect(defs).toContain('<symbol id="tile-r0-terrain2-v2" viewBox="0 0 36 36">');
-  });
-
-  it("draws every variant of a multi-variant kind across a row of terrain", () => {
-    useVariantTheme();
-    const { gridContent } = useSvgStaticContent({ value: terrainRowMap(12, 1) } as never);
-    const referenced = new Set(referencedTileSymbols(gridContent.value));
-    expect(referenced).toEqual(new Set(["tile-r0-terrain2", "tile-r0-terrain2-v1", "tile-r0-terrain2-v2"]));
-  });
-
-  it("picks the same variant for a tile across two builds of the same map", () => {
-    useVariantTheme();
-    const map = terrainRowMap(12, 1);
-    const first = useSvgStaticContent({ value: map } as never).gridContent.value;
-    const second = useSvgStaticContent({ value: structuredClone(map) } as never).gridContent.value;
-    expect(referencedTileSymbols(second)).toEqual(referencedTileSymbols(first));
-  });
-
-  it("leaves a single-variant kind on its documented unsuffixed symbol id", () => {
-    useVariantTheme();
-    const { mapDefsContent } = useSvgStaticContent({ value: terrainRowMap(4, 1) } as never);
-    const defs = mapDefsContent.value;
-    // Only terrain2 has variants here, so terrain1 stays unsuffixed.
-    expect(defs).toContain('<symbol id="tile-r0-terrain1" viewBox="0 0 36 36">');
-    expect(defs).not.toContain("tile-r0-terrain1-v");
-  });
-});
-
 describe("Map site art symbols", () => {
   function defsForTheme(theme: MapThemeData): string {
-    const store = createTestMapThemeStore();
-    store.activeTheme = theme;
-    store.defaultTheme = theme;
-    return useSvgStaticContent({ value: null } as never).staticDefsContent.value;
+    useTheme(theme);
+    return staticContent().symbolDefsContent.value;
   }
 
   it("emits one symbol per building kind, cache state, and boss package", () => {
@@ -1402,5 +1171,13 @@ describe("hexChannels", () => {
     expect(hexChannels("#42754280")).toBeNull();
     expect(hexChannels("rgb(1,2,3)")).toBeNull();
     expect(hexChannels("")).toBeNull();
+  });
+});
+
+describe("mixHexColors", () => {
+  it("mixes channel by channel and keeps the first color when one cannot be read", () => {
+    expect(mixHexColors("#000000", "#ff8000", 0.5)).toBe("#804000");
+    expect(mixHexColors("#102030", "#ffffff", 0)).toBe("#102030");
+    expect(mixHexColors("#102030", "currentColor", 0.5)).toBe("#102030");
   });
 });

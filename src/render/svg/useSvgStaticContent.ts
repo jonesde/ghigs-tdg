@@ -1,11 +1,10 @@
-import { computed } from "vue";
-import { fieldFillOf, hexChannels } from "@/render/themes/fieldFill.js";
-import { type MapThemeData, TILE_KINDS, type TileKind } from "@/render/themes/index.js";
-import { tileImagesOf, tileSymbolId, tileVariantIndex } from "@/render/themes/tileArt.js";
+import { computed, toRaw } from "vue";
+import type { MapThemeAnimation, MapThemeData } from "@/render/themes/index.js";
+import { towerPortraitContent } from "@/render/themes/towerPortrait.js";
 import type { Grid } from "@/sim/grid/Grid.js";
-import { mulberry32 } from "@/sim/grid/Map.js";
-import { progressiveTileRotation } from "@/sim/grid/ProgressiveMap.js";
 import { useMapThemeStore } from "@/stores/mapTheme.js";
+import { buildMarkPatternMarkup, type DecoratedMap } from "./GroundDecorationLayer.js";
+import { fallbackGround, groundDefsMarkup, groundMarkup } from "./groundMarkup.js";
 import { GRID_TILE_SIZE as TILE_SIZE } from "./types.js";
 
 interface BaseSvgParams {
@@ -104,22 +103,8 @@ function renderBaseSvg(params: BaseSvgParams): string {
   );
 }
 
-interface TileInfo {
-  type: "terrain" | "path" | "base" | "spawn" | "void";
-  height: number;
-}
-
-interface MapInfo {
-  width: number;
-  height: number;
-  tiles: TileInfo[][];
-  spawns: { x: number; y: number }[];
-  base: { x: number; y: number };
-  regionId?: number;
-  seed: number;
-  style?: string;
-  originTileX?: number;
-  originTileY?: number;
+export interface BoardMap extends DecoratedMap {
+  base: { x: number; y: number } | null;
 }
 
 function stripSvgWrapper(svgText: string): string {
@@ -131,76 +116,61 @@ function stripSvgWrapper(svgText: string): string {
   return svgText;
 }
 
-function buildSymbolsFromConstants(): string {
+function symbolMarkup(symbolId: string, viewBox: string, art: string): string {
+  return `<symbol id="${symbolId}" viewBox="${viewBox}">${stripSvgWrapper(art)}</symbol>`;
+}
+
+function frameSymbols(
+  symbolPrefix: string,
+  viewBox: string,
+  animation: MapThemeAnimation | null | undefined,
+): string[] {
+  const frames = animation?.referenceImages ?? [];
+  return frames.map((frame, frameIndex) => symbolMarkup(`${symbolPrefix}${frameIndex}`, viewBox, frame.svg));
+}
+
+const enemyViewBox = "-1 -1 2 2";
+const turretViewBox = "-16 -16 32 32";
+const tileViewBox = "0 0 36 36";
+
+// The moving parts of towers and enemies. Only the SVG entity managers draw them, and they are
+// most of a theme, so a run on the WebGL renderer keeps them out of the page.
+function unitSymbols(theme: MapThemeData): string {
   const symbolParts: string[] = [];
-  const activeTheme = useMapThemeStore().activeTheme ?? useMapThemeStore().defaultTheme;
-  if (!activeTheme) return "";
+  for (const [typeId, enemyVisual] of Object.entries(theme.enemies)) {
+    symbolParts.push(...frameSymbols(`enemy-${typeId}-f`, enemyViewBox, enemyVisual.walking));
+    symbolParts.push(...frameSymbols(`enemy-${typeId}-attack-f`, enemyViewBox, enemyVisual.attack));
+  }
+  for (const [typeId, towerVisual] of Object.entries(theme.towers)) {
+    if (towerVisual.mount) symbolParts.push(symbolMarkup(`tower-${typeId}-mount`, tileViewBox, towerVisual.mount));
+    symbolParts.push(...frameSymbols(`tower-${typeId}-f`, turretViewBox, towerVisual.animation));
+  }
+  return symbolParts.join("\n");
+}
 
-  for (const [typeId, enemyVisual] of Object.entries(activeTheme.enemies)) {
-    const walking = enemyVisual.walking;
-    if (!walking) continue;
-    for (let frameIndex = 0; frameIndex < walking.referenceImages.length; frameIndex++) {
-      const frame = walking.referenceImages[frameIndex]!;
-      symbolParts.push(
-        `<symbol id="enemy-${typeId}-f${frameIndex}" viewBox="-1 -1 2 2">${stripSvgWrapper(frame.svg)}</symbol>`,
-      );
-    }
-    const hitReaction = enemyVisual.hitReaction;
-    if (hitReaction) {
-      for (let frameIndex = 0; frameIndex < hitReaction.referenceImages.length; frameIndex++) {
-        const frame = hitReaction.referenceImages[frameIndex]!;
-        symbolParts.push(
-          `<symbol id="enemy-${typeId}-hit-f${frameIndex}" viewBox="-1 -1 2 2">${stripSvgWrapper(frame.svg)}</symbol>`,
-        );
-      }
-    }
-    const attack = enemyVisual.attack;
-    if (attack) {
-      for (let frameIndex = 0; frameIndex < attack.referenceImages.length; frameIndex++) {
-        const frame = attack.referenceImages[frameIndex]!;
-        symbolParts.push(
-          `<symbol id="enemy-${typeId}-attack-f${frameIndex}" viewBox="-1 -1 2 2">${stripSvgWrapper(frame.svg)}</symbol>`,
-        );
-      }
-    }
+// Tower pictures of the build preview, spawns, and map sites, which both renderers use.
+function boardSymbols(theme: MapThemeData): string {
+  const symbolParts: string[] = [];
+  for (const [typeId, towerVisual] of Object.entries(theme.towers)) {
+    const portrait = towerPortraitContent(towerVisual);
+    if (portrait) symbolParts.push(symbolMarkup(`tower-${typeId}-portrait`, tileViewBox, portrait));
   }
 
-  for (const [typeId, towerVisual] of Object.entries(activeTheme.towers)) {
-    const animation = towerVisual.animation;
-    if (!animation) continue;
-    for (let frameIndex = 0; frameIndex < animation.referenceImages.length; frameIndex++) {
-      const frame = animation.referenceImages[frameIndex]!;
-      symbolParts.push(
-        `<symbol id="tower-${typeId}-f${frameIndex}" viewBox="-16 -16 32 32">${stripSvgWrapper(frame.svg)}</symbol>`,
-      );
-    }
-  }
-
-  // Spawn symbols — use theme SVGs if available, otherwise fallback red rect
   const spawnFallback = `<rect x="2" y="2" width="32" height="32" fill="rgba(255,50,50,0.5)"/>`;
-  const spawnClosed = activeTheme.spawns?.closed ?? spawnFallback;
-  const spawnOpen = activeTheme.spawns?.open ?? spawnFallback;
-  const spawnTransition = activeTheme.spawns?.transition ?? spawnFallback;
-  symbolParts.push(`<symbol id="spawn-closed" viewBox="0 0 36 36">${stripSvgWrapper(spawnClosed)}</symbol>`);
-  symbolParts.push(`<symbol id="spawn-open" viewBox="0 0 36 36">${stripSvgWrapper(spawnOpen)}</symbol>`);
-  symbolParts.push(`<symbol id="spawn-transition" viewBox="0 0 36 36">${stripSvgWrapper(spawnTransition)}</symbol>`);
+  for (const state of ["closed", "open", "transition"] as const) {
+    symbolParts.push(symbolMarkup(`spawn-${state}`, tileViewBox, theme.spawns?.[state] ?? spawnFallback));
+  }
 
-  // Map site art (buildings, caches, boss packages), authored in the same 36x36
-  // space as tile art. MapSiteLayer falls back to its procedural marks when the
-  // theme ships no `sites` block, so nothing here is required.
-  const siteArt = activeTheme.sites;
+  // MapSiteLayer falls back to its procedural marks when the theme ships no `sites` block.
+  const siteArt = theme.sites;
   if (siteArt) {
     for (const [kind, content] of Object.entries(siteArt.buildings)) {
-      symbolParts.push(`<symbol id="site-building-${kind}" viewBox="0 0 36 36">${stripSvgWrapper(content)}</symbol>`);
+      symbolParts.push(symbolMarkup(`site-building-${kind}`, tileViewBox, content));
     }
     for (const [state, content] of Object.entries(siteArt.caches)) {
-      symbolParts.push(`<symbol id="site-cache-${state}" viewBox="0 0 36 36">${stripSvgWrapper(content)}</symbol>`);
+      symbolParts.push(symbolMarkup(`site-cache-${state}`, tileViewBox, content));
     }
-    if (siteArt.supplyDrop) {
-      symbolParts.push(
-        `<symbol id="site-supply-drop" viewBox="0 0 36 36">${stripSvgWrapper(siteArt.supplyDrop)}</symbol>`,
-      );
-    }
+    if (siteArt.supplyDrop) symbolParts.push(symbolMarkup("site-supply-drop", tileViewBox, siteArt.supplyDrop));
   }
 
   return symbolParts.join("\n");
@@ -222,165 +192,15 @@ export function buildStaticFiltersContent(): string {
   return `${glowFilter}\n${slowFilters.join("\n")}`;
 }
 
-/**
- * Builds <symbol> elements for every tile variant of every region (path +
- * terrain1-4), so gridContent can reference them via <use> for small, fast
- * strings. Variant 0 keeps the plain `tile-r{regionId}-{kind}` id.
- */
-function buildTileSymbols(activeTheme: MapThemeData | null): string {
-  if (!activeTheme) return "";
-  const parts: string[] = [];
-  for (const region of activeTheme.regions) {
-    for (const kind of TILE_KINDS) {
-      const variants = tileImagesOf(region.tiles, kind);
-      for (let variantIndex = 0; variantIndex < variants.length; variantIndex++) {
-        const symbolId = tileSymbolId(region.id, kind, variantIndex);
-        parts.push(`<symbol id="${symbolId}" viewBox="0 0 36 36">${stripSvgWrapper(variants[variantIndex]!)}</symbol>`);
-      }
-    }
-  }
-  return parts.join("\n");
-}
+const baseGradientMarkup =
+  `<linearGradient id="base-gradient" x1="0%" y1="0%" x2="100%" y2="100%">` +
+  `<stop offset="0%" stop-color="#4a3e2c" />` +
+  `<stop offset="100%" stop-color="#241d14" />` +
+  `</linearGradient>`;
 
-/**
- * Ported from Shapes.ts drawTile() — returns the SVG elements for a single cell
- * from the tile symbol the grid layer picked for it (see tileKindOf and the
- * variant hash in the gridContent loop).
- */
-function getTileSvg(symbolId: string, x: number, y: number, rotation: number): string {
-  const size = TILE_SIZE;
-  const cellCenter = size / 2;
-
-  // Theme ink may extend past the 36 viewBox. A fill-box rotation follows that ink and
-  // slides the cell off the grid. This viewport clips the overflow to the cell, and the
-  // rotation is around the cell center.
-  let svg = `<g transform="translate(${x}, ${y})">`;
-  svg += `<svg x="0" y="0" width="${size}" height="${size}"`;
-  svg += ` viewBox="0 0 ${size} ${size}" overflow="hidden">`;
-  if (rotation !== 0) {
-    svg += `<g transform="rotate(${rotation} ${cellCenter} ${cellCenter})">`;
-  }
-  svg += `<use href="#${symbolId}" width="${size}" height="${size}" />`;
-  if (rotation !== 0) {
-    svg += `</g>`;
-  }
-  svg += `</svg></g>`;
-  return svg;
-}
-
-// Spawn and base tiles paint with the path art; terrain height 1-4 selects the
-// ramp step, clamped because the ramp is four wide.
-function tileKindOf(tile: TileInfo): TileKind {
-  if (tile.type !== "terrain") return "path";
-  // TILE_KINDS is ["path", "terrain1".."terrain4"], so the clamped height is the index.
-  return TILE_KINDS[Math.min(4, Math.max(1, tile.height))]!;
-}
-
-interface ContourEdgeData {
-  cliffThin: string;
-  cliffThick: string;
-  border: string;
-}
-
-// Terrain keeps its authored height (1–4). Path, spawn, and base sit one step
-// below the lowest terrain, so a path edge against height 1 is the thin contour
-// and a taller neighbor is the thick contour. Adjacent walkable tiles share
-// level 0 and draw no interior edge.
-function contourLevel(tile: TileInfo): number {
-  return tile.type === "terrain" ? tile.height : 0;
-}
-
-function appendContourEdge(edges: ContourEdgeData, leftTile: TileInfo, rightTile: TileInfo, segment: string): void {
-  const heightDelta = Math.abs(contourLevel(leftTile) - contourLevel(rightTile));
-  if (heightDelta === 0) return;
-  if (heightDelta === 1) {
-    edges.cliffThin += `${segment} `;
-  } else {
-    edges.cliffThick += `${segment} `;
-  }
-}
-
-// Classifies each internal edge exactly once, via the right and bottom neighbors; the
-// top and left sides only ever emit border segments, since an interior top/left edge is
-// the classified bottom/right edge of the neighbor tile. OOB or void neighbors make
-// the segment a border.
-function buildContourEdges(map: MapInfo, originX: number, originY: number): ContourEdgeData {
-  const edges: ContourEdgeData = { cliffThin: "", cliffThick: "", border: "" };
-  const tileAt = (tileX: number, tileY: number): TileInfo | null =>
-    tileX < 0 || tileY < 0 || tileX >= map.width || tileY >= map.height ? null : map.tiles[tileY]![tileX]!;
-  for (let tileY = 0; tileY < map.height; tileY++) {
-    for (let tileX = 0; tileX < map.width; tileX++) {
-      const tile = map.tiles[tileY]![tileX]!;
-      if (tile.type === "void") continue;
-      const left = originX + tileX * TILE_SIZE;
-      const top = originY + tileY * TILE_SIZE;
-      const rightEdgeX = left + TILE_SIZE;
-      const bottomEdgeY = top + TILE_SIZE;
-      const rightTile = tileAt(tileX + 1, tileY);
-      if (!rightTile || rightTile.type === "void") {
-        edges.border += `M${rightEdgeX},${top} L${rightEdgeX},${bottomEdgeY} `;
-      } else {
-        appendContourEdge(edges, tile, rightTile, `M${rightEdgeX},${top} L${rightEdgeX},${bottomEdgeY}`);
-      }
-      const bottomTile = tileAt(tileX, tileY + 1);
-      if (!bottomTile || bottomTile.type === "void") {
-        edges.border += `M${left},${bottomEdgeY} L${rightEdgeX},${bottomEdgeY} `;
-      } else {
-        appendContourEdge(edges, tile, bottomTile, `M${left},${bottomEdgeY} L${rightEdgeX},${bottomEdgeY}`);
-      }
-      const topTile = tileAt(tileX, tileY - 1);
-      if (!topTile || topTile.type === "void") {
-        edges.border += `M${left},${top} L${rightEdgeX},${top} `;
-      }
-      const leftTile = tileAt(tileX - 1, tileY);
-      if (!leftTile || leftTile.type === "void") {
-        edges.border += `M${left},${top} L${left},${bottomEdgeY} `;
-      }
-    }
-  }
-  return edges;
-}
-
-function contourEdgeMarkup(edges: ContourEdgeData): string {
-  const strokeSpecs: { edgeName: string; pathData: string; strokeColor: string; strokeWidth: number }[] = [
-    { edgeName: "cliff-thin", pathData: edges.cliffThin, strokeColor: "rgba(0,0,0,0.45)", strokeWidth: 1.2 },
-    { edgeName: "cliff-thick", pathData: edges.cliffThick, strokeColor: "rgba(0,0,0,0.45)", strokeWidth: 1.8 },
-    { edgeName: "border", pathData: edges.border, strokeColor: "rgba(0,0,0,0.5)", strokeWidth: 1 },
-  ];
-  return strokeSpecs
-    .filter((strokeSpec) => strokeSpec.pathData.trim().length > 0)
-    .map(
-      (strokeSpec) =>
-        `<path data-edge="${strokeSpec.edgeName}" d="${strokeSpec.pathData.trim()}" fill="none" ` +
-        `stroke="${strokeSpec.strokeColor}" stroke-width="${strokeSpec.strokeWidth}" stroke-linecap="round" stroke-linejoin="round" />`,
-    )
-    .join("");
-}
-
-const BACKDROP_FALLBACK_RGB = "40,40,40";
-const BACKDROP_SCALE = 0.65;
-
-function regionBackdropRgb(terrain2Content: string | undefined): string {
-  const fieldFill = terrain2Content ? fieldFillOf(terrain2Content) : null;
-  const channels = fieldFill ? hexChannels(fieldFill) : null;
-  if (!channels) return BACKDROP_FALLBACK_RGB;
-  return channels.map((channel) => Math.round(channel * BACKDROP_SCALE)).join(",");
-}
-
-const VIGNETTE_GRADIENT =
-  `<radialGradient id="map-vignette" cx="50%" cy="50%" r="75%">` +
-  `<stop offset="55%" stop-color="rgba(0,0,0,0)" />` +
-  `<stop offset="100%" stop-color="rgba(0,0,0,0.32)" />` +
-  `</radialGradient>`;
-
-/**
- * Ported from Shapes.ts drawBase() via SvgBaseRenderer.ts renderBaseSvg().
- * Renders the base structure as an SVG string with rounded corners,
- * gradient fill, gem decorations, and hexagonal emblem.
- */
-function renderBaseStructure(base: { x: number; y: number }, regionBaseSvg: string, originX = 0, originY = 0): string {
-  const translateX = originX + (base.x - 1) * TILE_SIZE;
-  const translateY = originY + (base.y - 1) * TILE_SIZE;
+function renderBaseStructure(base: { x: number; y: number }, regionBaseSvg: string, map: BoardMap): string {
+  const translateX = ((map.originTileX ?? 0) + base.x - 1) * TILE_SIZE;
+  const translateY = ((map.originTileY ?? 0) + base.y - 1) * TILE_SIZE;
   if (regionBaseSvg) {
     return `<g id="base-structure" transform="translate(${translateX}, ${translateY})">${stripSvgWrapper(regionBaseSvg)}</g>`;
   }
@@ -388,90 +208,46 @@ function renderBaseStructure(base: { x: number; y: number }, regionBaseSvg: stri
 }
 
 export function useSvgStaticContent(
-  currentMap: { value: MapInfo | null },
+  currentMap: { value: BoardMap | null },
   currentGrid?: { value: Pick<Grid, "getBaseEdgeSegments"> | null },
 ) {
-  const staticFiltersContent = computed(() => buildStaticFiltersContent());
-  const staticSymbolsContent = computed(() => buildSymbolsFromConstants());
-  const staticDefsContent = computed(() => `${staticFiltersContent.value}\n${staticSymbolsContent.value}`);
+  const themeStore = useMapThemeStore();
+  const drawnTheme = computed(() => themeStore.activeTheme ?? themeStore.defaultTheme);
+  const regionId = computed(() => currentMap.value?.regionId ?? 0);
+  const regionVisual = computed(() => drawnTheme.value?.regions.find((region) => region.id === regionId.value));
+  const regionGround = computed(() => toRaw(regionVisual.value?.ground) ?? fallbackGround);
 
-  const mapDefsContent = computed(() => {
+  const symbolDefsContent = computed(
+    () =>
+      buildStaticFiltersContent() +
+      baseGradientMarkup +
+      buildMarkPatternMarkup() +
+      (drawnTheme.value ? boardSymbols(drawnTheme.value) : ""),
+  );
+  const unitSymbolsContent = computed(() => (drawnTheme.value ? unitSymbols(drawnTheme.value) : ""));
+  const groundDefsContent = computed(() => groundDefsMarkup(regionGround.value, regionId.value));
+
+  // The terrain alone. A map is replaced, never changed in place, so reading the raw object
+  // follows every change without a subscription per cell. Nothing about towers or sites may
+  // enter this string: v-html replaces the whole ground whenever it changes.
+  const groundContent = computed(() => {
     const map = currentMap.value;
-    if (!map) return "";
-    const activeTheme = useMapThemeStore().activeTheme;
-    const tileSymbols = buildTileSymbols(activeTheme);
-    return (
-      `<linearGradient id="base-gradient" x1="0%" y1="0%" x2="100%" y2="100%">` +
-      `<stop offset="0%" stop-color="#4a3e2c" />` +
-      `<stop offset="100%" stop-color="#241d14" />` +
-      `</linearGradient>` +
-      VIGNETTE_GRADIENT +
-      tileSymbols
-    );
+    return map ? groundMarkup(toRaw(map), regionGround.value) : "";
   });
 
-  // Static grid layer: backdrop, tiles, contour edges, vignette, base. Spawn
-  // markers live in SpawnManager's own imperative layer, because v-html
-  // replaces this layer's children whenever the string changes (currentMap,
-  // the active theme, or currentGrid all feed it) and would detach any node a
-  // manager captured earlier.
-  const gridContent = computed(() => {
+  const baseContent = computed(() => {
     const map = currentMap.value;
-    if (!map) return "";
-
-    const activeTheme = useMapThemeStore().activeTheme;
-    const regionId = map.regionId ?? 0;
-    const regionVisual = activeTheme?.regions.find((r) => r.id === regionId);
-    let svg = "";
-
-    // The backdrop is the tone behind void and unstamped cells: the region's
-    // mid-ramp field fill scaled 65% toward black.
-    const backdropRgb = regionBackdropRgb(tileImagesOf(regionVisual?.tiles, "terrain2")[0]);
-    const originTileX = map.originTileX ?? 0;
-    const originTileY = map.originTileY ?? 0;
-    const originX = originTileX * TILE_SIZE;
-    const originY = originTileY * TILE_SIZE;
-    const progressive = map.style === "progressive";
-    const mapWidthPx = map.width * TILE_SIZE;
-    const mapHeightPx = map.height * TILE_SIZE;
-    svg += `<rect x="${originX}" y="${originY}" width="${mapWidthPx}" height="${mapHeightPx}" fill="rgba(${backdropRgb},1)" />`;
-
-    const tileRng = progressive ? null : mulberry32(map.seed);
-    for (let ty = 0; ty < map.height; ty++) {
-      for (let tx = 0; tx < map.width; tx++) {
-        const tile = map.tiles[ty]![tx] as TileInfo;
-        if (tile.type === "void") continue;
-        const rotation = progressive
-          ? progressiveTileRotation(map.seed, originTileX + tx, originTileY + ty) * 90
-          : Math.floor(tileRng!() * 4) * 90;
-        const kind = tileKindOf(tile);
-        const variantCount = tileImagesOf(regionVisual?.tiles, kind).length;
-        const variantIndex = tileVariantIndex(map.seed, originTileX + tx, originTileY + ty, variantCount);
-        const symbolId = tileSymbolId(regionId, kind, variantIndex);
-        svg += getTileSvg(symbolId, originX + tx * TILE_SIZE, originY + ty * TILE_SIZE, rotation);
-      }
-    }
-
-    svg += contourEdgeMarkup(buildContourEdges(map, originX, originY));
-    svg += `<rect x="${originX}" y="${originY}" width="${mapWidthPx}" height="${mapHeightPx}" fill="url(#map-vignette)" />`;
-
-    if (map.base) {
-      svg += renderBaseStructure(map.base, regionVisual?.base || "", originX, originY);
-    }
-
+    if (!map?.base) return "";
+    let markup = renderBaseStructure(map.base, regionVisual.value?.base ?? "", map);
     // Red target-edge overlay: one <line> per exposed base-edge segment whose
     // outward tile is traversable (path/spawn). This mirrors `Grid.getBaseEdgeSegments`
     // used by Enemy.ts for base-attacking target selection, so the drawn edge is
     // exactly the edge enemies press toward — never a terrain-backed face.
-    const grid = currentGrid?.value;
-    if (map.base && grid) {
-      for (const segment of grid.getBaseEdgeSegments()) {
-        svg += `<line x1="${segment.x1}" y1="${segment.y1}" x2="${segment.x2}" y2="${segment.y2}" stroke="rgba(255,40,40,0.85)" stroke-width="2" filter="url(#glow)" />`;
-      }
+    for (const segment of currentGrid?.value?.getBaseEdgeSegments() ?? []) {
+      markup += `<line x1="${segment.x1}" y1="${segment.y1}" x2="${segment.x2}" y2="${segment.y2}" stroke="rgba(255,40,40,0.85)" stroke-width="2" filter="url(#glow)" />`;
     }
-
-    return svg;
+    return markup;
   });
 
-  return { staticDefsContent, mapDefsContent, gridContent };
+  return { symbolDefsContent, unitSymbolsContent, groundDefsContent, groundContent, baseContent, regionGround };
 }

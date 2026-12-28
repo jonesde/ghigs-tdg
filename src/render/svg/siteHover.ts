@@ -1,9 +1,10 @@
 import { buildingDetailLines, buildingLabels, packageClickRadiusTiles } from "@/sim/mapSites.js";
 import { cacheOpenGold } from "@/sim/runBonuses.js";
 import type { MapBuildingSnapshot, MapCacheSnapshot, SupplyDropSnapshot } from "@/sim/SimulationSnapshot.js";
+import { SITE_GLYPH_SIZE } from "./types.js";
 
-// Half of the 26-world-unit glyph box MapSiteLayer draws, plus a pixel of grace.
-const BUILDING_HOVER_HALF = 14;
+// Half of the glyph box MapSiteLayer draws, plus one world unit of grace.
+const BUILDING_HOVER_HALF = SITE_GLYPH_SIZE / 2 + 1;
 
 export type SiteHoverKind = "drop" | "cache" | "building";
 

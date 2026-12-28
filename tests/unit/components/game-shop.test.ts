@@ -3,9 +3,12 @@ import { mount } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import GameShop from "@/components/GameShop.vue";
+import { TowerIds } from "@/content/towerIds.js";
 import { useGameStore } from "@/stores/game.js";
+import { useMapThemeStore } from "@/stores/mapTheme.js";
 import { usePersistStore } from "@/stores/persist.js";
 import { useUiStore } from "@/stores/ui.js";
+import { mockDefaultTheme } from "../../helpers/mock-stores";
 
 interface MountResult {
   pinia: ReturnType<typeof createPinia>;
@@ -35,6 +38,27 @@ describe("GameShop", () => {
     const wrapper = mount(GameShop, { global: { plugins: [pinia] } });
     const towers = wrapper.findAll(".shop-tower");
     expect(towers.length).toBe(8);
+  });
+
+  it("shows a picture of each tower the theme has art for, and the icon for the others", () => {
+    const { pinia } = mountGameShop();
+    const themeStore = useMapThemeStore();
+    const { basic } = mockDefaultTheme.towers;
+    const wall = { ...basic, name: "Wall", mount: '<svg viewBox="0 0 36 36"><path d="M0 0h36v36z"/></svg>' };
+    const theme = {
+      ...mockDefaultTheme,
+      towers: { basic, sturdyWall: { ...wall, animation: null }, ice: { ...basic, icon: "*", animation: null } },
+    };
+    themeStore.defaultTheme = theme;
+    themeStore.activeTheme = theme;
+    const wrapper = mount(GameShop, { global: { plugins: [pinia] } });
+    const buttonOf = (type) => wrapper.findAll(".shop-tower")[Object.values(TowerIds).indexOf(type)];
+
+    expect(buttonOf("basic").find("svg.tower-portrait rect").exists()).toBe(true);
+    expect(buttonOf("sturdyWall").find("svg.tower-portrait path").exists()).toBe(true);
+    expect(buttonOf("basic").find(".tower-icon").exists()).toBe(false);
+    expect(buttonOf("ice").find("svg").exists()).toBe(false);
+    expect(buttonOf("ice").find(".tower-icon").text()).toBe("*");
   });
 
   it("displays tower cost for each type", () => {

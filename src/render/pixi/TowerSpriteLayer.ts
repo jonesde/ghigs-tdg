@@ -1,46 +1,67 @@
 import { Container, Graphics, Sprite, type Texture } from "pixi.js";
 import { getGameContent } from "@/content/gameContent.js";
 import { GRID_TILE_SIZE } from "@/content/gridConstants.js";
+import { fireClipFrameIndex } from "@/render/fireClip.js";
 import type { BaseSentrySnapshot, TowerSnapshot } from "@/sim/SimulationSnapshot.js";
 import { colorToNumber, type GlowTextures } from "./glowTextures.js";
 import { MotionTrack } from "./interpolation.js";
+import { createShadow, placeShadow } from "./spriteShadow.js";
 import type { ThemeTextureSet, TowerFrameSet } from "./themeTextures.js";
 
-const towerSpriteSize = GRID_TILE_SIZE * 0.75;
-const sentrySpriteSize = GRID_TILE_SIZE * 0.5;
+const mountSize = GRID_TILE_SIZE;
+// Half of it, 16.2 units, is where Tower.fire starts a projectile, so shots leave the muzzle.
+const turretSize = GRID_TILE_SIZE * 0.9;
+const sentrySize = GRID_TILE_SIZE * 0.5;
+const mountShadowDistance = 2.5;
+const turretShadowDistance = 2.5;
+const pipOffsetY = 12;
 const pipSilver = 0xc0c0c0;
 const pipGold = 0xffd84d;
 const pipGoldFirstIndex = 3;
 const muzzleFlashSeconds = 0.09;
 const towerBarWidth = 28;
+// Fixed instead of following the sprite size: any higher and the bar covers the level pips
+// of the tower one tile north.
+const towerBarTop = -19.5;
 
-// Frame of a one-shot fire animation `elapsed` seconds after it started, or the
-// rest frame once it has played out.
-function fireFrame(frames: TowerFrameSet | undefined, elapsed: number): number {
-  if (!frames || frames.duration <= 0 || frames.frames.length === 0) return 0;
-  if (elapsed >= frames.duration) return 0;
-  return Math.floor((elapsed / frames.duration) * frames.frames.length);
+interface TurretContainers {
+  turrets: Container;
+  turretShadows: Container;
+  flashes: Container;
 }
 
-class FiringSprite {
+interface TurretDrawOptions {
+  size: number;
+  blend: number;
+  animDt: number;
+  color: number;
+  // Stands in for a unit the theme has no art for at all.
+  drawsMissingArtDot: boolean;
+  opacity: number;
+  castsShadow: boolean;
+}
+
+// The part of a tower or base sentry that aims and fires.
+class TurretSprite {
   readonly sprite = new Sprite();
+  readonly shadow: Sprite;
   readonly flash: Sprite;
   readonly track: MotionTrack;
   private readonly dotTexture: Texture;
   private animationElapsed = Number.POSITIVE_INFINITY;
   private flashLife = 0;
   private lastFireAnimTime = 0;
-  seenAt = 0;
 
-  constructor(parent: Container, flashParent: Container, glow: GlowTextures, x: number, y: number, angle: number) {
+  constructor(containers: TurretContainers, glow: GlowTextures, x: number, y: number, angle: number) {
     this.sprite.anchor.set(0.5);
-    parent.addChild(this.sprite);
+    containers.turrets.addChild(this.sprite);
+    this.shadow = createShadow(containers.turretShadows);
     this.dotTexture = glow.softDot;
     this.flash = new Sprite(glow.glow);
     this.flash.anchor.set(0.5);
     this.flash.blendMode = "add";
     this.flash.visible = false;
-    flashParent.addChild(this.flash);
+    containers.flashes.addChild(this.flash);
     this.track = new MotionTrack(x, y, angle);
   }
 
@@ -48,24 +69,35 @@ class FiringSprite {
   noteFire(fireAnimTime: number): void {
     if (fireAnimTime > 0 && fireAnimTime !== this.lastFireAnimTime) {
       this.lastFireAnimTime = fireAnimTime;
+      // A tower aims and fires in one tick. Easing toward the new heading would show the
+      // discharge pointing away from the shot that leaves it.
+      this.track.reset(this.track.currentX, this.track.currentY, this.track.currentAngle);
       this.animationElapsed = 0;
       this.flashLife = muzzleFlashSeconds;
     }
   }
 
-  draw(frames: TowerFrameSet | undefined, size: number, blend: number, animDt: number, color: number): void {
-    const texture = frames?.frames[fireFrame(frames, this.animationElapsed)];
-    // A type the theme has no art for draws a tinted dot. The texture goes on before
-    // the scale is computed from its width.
-    const drawnTexture = texture ?? this.dotTexture;
-    if (this.sprite.texture !== drawnTexture) this.sprite.texture = drawnTexture;
-    this.sprite.tint = texture ? 0xffffff : color;
+  draw(frames: TowerFrameSet | undefined, options: TurretDrawOptions): void {
+    const { size, blend, animDt, color } = options;
+    const restTexture = frames?.frames[0];
+    const texture = frames?.frames[fireClipFrameIndex(this.animationElapsed, frames.duration, frames.frames.length)];
     const x = this.track.x(blend);
     const y = this.track.y(blend);
     const angle = this.track.angle(blend);
+    this.sprite.visible = texture !== undefined || options.drawsMissingArtDot;
+    // The texture goes on before the scale is computed from its width.
+    const drawnTexture = texture ?? this.dotTexture;
+    if (this.sprite.texture !== drawnTexture) this.sprite.texture = drawnTexture;
+    this.sprite.tint = texture ? 0xffffff : color;
+    this.sprite.alpha = options.opacity;
     this.sprite.position.set(x, y);
     this.sprite.rotation = angle;
-    this.sprite.scale.set(size / this.sprite.texture.width);
+    this.sprite.scale.set(size / drawnTexture.width);
+
+    this.shadow.visible = options.castsShadow && restTexture !== undefined;
+    if (this.shadow.visible) {
+      placeShadow(this.shadow, this.sprite, restTexture!, turretShadowDistance * (size / turretSize));
+    }
 
     if (this.flashLife > 0) {
       const reach = size * 0.5;
@@ -73,7 +105,7 @@ class FiringSprite {
       this.flash.position.set(x + Math.cos(angle) * reach, y + Math.sin(angle) * reach);
       this.flash.tint = color;
       this.flash.alpha = 0.7 * (this.flashLife / muzzleFlashSeconds);
-      this.flash.scale.set((size * 0.55) / 64);
+      this.flash.scale.set((size * 0.45) / this.flash.texture.width);
     } else {
       this.flash.visible = false;
     }
@@ -84,18 +116,30 @@ class FiringSprite {
 
   destroy(): void {
     this.sprite.destroy();
+    this.shadow.destroy();
     this.flash.destroy();
   }
 }
 
-// Towers and the base sentries: sprite with interpolated barrel rotation, the fire
-// animation and a muzzle flash per shot, level pips, and a bar while damaged.
+interface TowerVisual {
+  turret: TurretSprite;
+  mount: Sprite | null;
+  mountShadow: Sprite | null;
+  seenAt: number;
+}
+
+// Towers and the base sentries: a fixed mount under a turret with interpolated rotation, the
+// fire animation and a muzzle flash per shot, level pips, and a bar while damaged. Each part
+// has its own container, so a shadow never lies on a neighboring mount.
 export class TowerSpriteLayer {
-  readonly bodies = new Container();
+  readonly mountShadows = new Container();
+  readonly mounts = new Container();
+  readonly turretShadows = new Container();
+  readonly turrets = new Container();
   readonly flashes = new Container();
   readonly marks = new Graphics();
-  private towers = new Map<string, FiringSprite>();
-  private sentries: FiringSprite[] = [];
+  private towers = new Map<string, TowerVisual>();
+  private sentries: TurretSprite[] = [];
   private latestTowers: TowerSnapshot[] = [];
   private latestSentries: BaseSentrySnapshot[] = [];
   private baseLevel = 1;
@@ -121,28 +165,28 @@ export class TowerSpriteLayer {
     for (const tower of towers) {
       let visual = this.towers.get(tower.id);
       if (!visual) {
-        visual = new FiringSprite(this.bodies, this.flashes, this.glow, tower.x, tower.y, tower.angle || 0);
+        visual = this.createTowerVisual(tower);
         this.towers.set(tower.id, visual);
       } else {
-        visual.track.push(tower.x, tower.y, tower.angle || 0);
+        visual.turret.track.push(tower.x, tower.y, tower.angle || 0);
       }
-      visual.noteFire(tower.fireAnimTime);
+      visual.turret.noteFire(tower.fireAnimTime);
       visual.seenAt = this.generation;
     }
     for (const [towerId, visual] of this.towers) {
       if (visual.seenAt === this.generation) continue;
-      visual.destroy();
+      this.destroyTowerVisual(visual);
       this.towers.delete(towerId);
     }
     while (this.sentries.length < sentries.length) {
       const sentry = sentries[this.sentries.length]!;
-      this.sentries.push(new FiringSprite(this.bodies, this.flashes, this.glow, sentry.x, sentry.y, sentry.angle));
+      this.sentries.push(new TurretSprite(this, this.glow, sentry.x, sentry.y, sentry.angle));
     }
     while (this.sentries.length > sentries.length) this.sentries.pop()?.destroy();
     sentries.forEach((sentry, index) => {
-      const visual = this.sentries[index]!;
-      visual.track.push(sentry.x, sentry.y, sentry.angle || 0);
-      visual.noteFire(sentry.fireAnimTime);
+      const turret = this.sentries[index]!;
+      turret.track.push(sentry.x, sentry.y, sentry.angle || 0);
+      turret.noteFire(sentry.fireAnimTime);
     });
   }
 
@@ -152,16 +196,30 @@ export class TowerSpriteLayer {
     for (const tower of this.latestTowers) {
       const visual = this.towers.get(tower.id);
       if (!visual) continue;
-      const color = colorToNumber(tower.color, 0x8fbc8f);
-      visual.draw(this.textures.towers.get(tower.type), towerSpriteSize, blend, animDt, color);
-      visual.sprite.alpha = tower.isGhost ? ghostOpacity : 1;
-      this.drawPips(tower.x, tower.y + 12, tower.level - 1);
+      const opacity = tower.isGhost ? ghostOpacity : 1;
+      this.drawMount(visual, tower, opacity);
+      visual.turret.draw(this.textures.towers.get(tower.type), {
+        size: turretSize,
+        blend,
+        animDt,
+        color: colorToNumber(tower.color, 0x8fbc8f),
+        drawsMissingArtDot: visual.mount === null,
+        opacity,
+        castsShadow: !tower.isGhost,
+      });
+      this.drawPips(tower.x, tower.y + pipOffsetY, tower.level - 1);
       this.drawTowerBar(tower);
     }
     this.latestSentries.forEach((sentry, index) => {
-      const visual = this.sentries[index];
-      if (!visual) return;
-      visual.draw(this.textures.towers.get(sentry.sprite), sentrySpriteSize, blend, animDt, 0xffd84d);
+      this.sentries[index]?.draw(this.textures.towers.get(sentry.sprite), {
+        size: sentrySize,
+        blend,
+        animDt,
+        color: 0xffd84d,
+        drawsMissingArtDot: true,
+        opacity: 1,
+        castsShadow: true,
+      });
     });
     if (this.baseCenter) {
       this.drawPips(this.baseCenter.x, this.baseCenter.y + GRID_TILE_SIZE * 1.5 + 4, this.baseLevel - 1);
@@ -169,10 +227,36 @@ export class TowerSpriteLayer {
   }
 
   dispose(): void {
-    for (const visual of this.towers.values()) visual.destroy();
+    for (const visual of this.towers.values()) this.destroyTowerVisual(visual);
     this.towers.clear();
-    for (const visual of this.sentries) visual.destroy();
+    for (const turret of this.sentries) turret.destroy();
     this.sentries = [];
+  }
+
+  private createTowerVisual(tower: TowerSnapshot): TowerVisual {
+    const turret = new TurretSprite(this, this.glow, tower.x, tower.y, tower.angle || 0);
+    const mountTexture = this.textures.towers.get(tower.type)?.mount;
+    if (!mountTexture) return { turret, mount: null, mountShadow: null, seenAt: 0 };
+    const mount = new Sprite(mountTexture);
+    mount.anchor.set(0.5);
+    mount.scale.set(mountSize / mountTexture.width);
+    this.mounts.addChild(mount);
+    return { turret, mount, mountShadow: createShadow(this.mountShadows), seenAt: 0 };
+  }
+
+  private drawMount(visual: TowerVisual, tower: TowerSnapshot, opacity: number): void {
+    const { mount, mountShadow } = visual;
+    if (!mount || !mountShadow) return;
+    mount.position.set(tower.x, tower.y);
+    mount.alpha = opacity;
+    mountShadow.visible = !tower.isGhost;
+    placeShadow(mountShadow, mount, mount.texture, mountShadowDistance);
+  }
+
+  private destroyTowerVisual(visual: TowerVisual): void {
+    visual.turret.destroy();
+    visual.mount?.destroy();
+    visual.mountShadow?.destroy();
   }
 
   // Silver pips for levels 2-4, gold from level 5, so the fourth pip does not
@@ -191,7 +275,7 @@ export class TowerSpriteLayer {
     if (tower.maxHealth <= 0 || tower.health >= tower.maxHealth) return;
     const fraction = Math.max(0, tower.health / tower.maxHealth);
     const left = tower.x - towerBarWidth / 2;
-    const top = tower.y - towerSpriteSize / 2 - 6;
+    const top = tower.y + towerBarTop;
     this.marks.rect(left - 0.5, top - 0.5, towerBarWidth + 1, 4).fill({ color: 0x000000, alpha: 0.6 });
     const color = fraction > 0.5 ? 0x3ddc5a : fraction > 0.25 ? 0xf2d23c : 0xe8433a;
     this.marks.rect(left, top, towerBarWidth * fraction, 3).fill(color);

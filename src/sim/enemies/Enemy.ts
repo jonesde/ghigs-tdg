@@ -2,7 +2,7 @@ import type RAPIER from "@dimforge/rapier2d-compat";
 import type { CrowdAgent } from "recast-navigation";
 import { getGameContent } from "@/content/gameContent.js";
 import type { EnemyMeta } from "@/content/schemas/enemies.js";
-import type { EnemyVisualMeta, MapThemeAnimation, MapThemeData } from "@/render/themes/index.js";
+import type { SimEnemyVisual, SimTheme } from "@/render/themes/simThemeBundle.js";
 import type { BossAbilityId } from "@/sim/bossAbilities.js";
 import { decideBreach } from "@/sim/navmesh/BreachDecision.js";
 import { restoreCrowdAgentVelocity } from "@/sim/navmesh/CrowdManager.js";
@@ -10,7 +10,7 @@ import { fromRecast, toRecast } from "@/sim/navmesh/coords.js";
 import { type BlockedApproach, towerFaceWorld } from "@/sim/navmesh/NavDistanceField.js";
 import { launchEnemy } from "@/sim/physics/launchEnemy.js";
 import type { Tower } from "@/sim/towers/Tower.js";
-import { type DamageModifiers, damageAfterArmor, plainHit, trueDamage } from "./damage.js";
+import { burnDamage, type DamageModifiers, damageAfterArmor, plainHit } from "./damage.js";
 import { computeEnemyWaveStats } from "./enemyWaveStats.js";
 import {
   breadthFirstTilePath,
@@ -44,7 +44,7 @@ const flightContainmentReplanCooldownSeconds = 0.25;
 // ballistic window (scaled by body mass and tile size into an impulse).
 const stuckNudgeTilesPerSecond = 4;
 
-const orthogonalOffsets: readonly TilePoint[] = [
+export const orthogonalOffsets: readonly TilePoint[] = [
   { x: 1, y: 0 },
   { x: -1, y: 0 },
   { x: 0, y: 1 },
@@ -79,6 +79,15 @@ export interface AttackTarget {
 // effective slow through different float paths, and exact equality fragmented
 // one logical stack into unbounded near-duplicate entries.
 const slowStackQuantization = 1e4;
+
+// An enemy faces where its body moved over about this long. Neighbors in a crowd change the
+// velocity of a body on every tick, and the drawn model would tremble with it.
+const facingAverageSeconds = 0.1;
+// A slower body than this does not turn: in a queue its neighbors shift it in any direction. The
+// limit is a drift in tiles per second, not a share of the walking speed alone, because a fast
+// enemy behind a slow one covers real ground at a small share of its own speed.
+const facingDriftTilesPerSecond = 0.14;
+const facingWalkingShare = 0.3;
 
 interface SlowEntry {
   eff: number;
@@ -257,10 +266,6 @@ export class Enemy {
   // can drive it; assigned at spawn, cleared on remove.
   agent: CrowdAgent | null = null;
   shape: unknown;
-  walking: MapThemeAnimation | null;
-  hitReaction: MapThemeAnimation | null;
-  visualMeta: EnemyVisualMeta | null;
-  theme: MapThemeData | null;
   resist: number;
   slowResist: number;
   // Fraction of incoming knockback impulse ignored (0..1). Boss/tank types use
@@ -300,6 +305,12 @@ export class Enemy {
   }
   onPathBlocked!: boolean;
   moveAngle!: number;
+  // Heading the renderer draws. moveAngle follows the body, so a knockback or a push while
+  // parked would spin the model; the sim never reads this one.
+  facingAngle: number = 0;
+  // Moving average of the body's velocity, for facingAngle alone.
+  private averageVelocityX = 0;
+  private averageVelocityY = 0;
   // Tower the enemy is currently attacking/blocked by (live, non-ghost), or null.
   blockedByTower: Tower | null = null;
   // True once the enemy has reached the base and is now attacking it (does not despawn).
@@ -317,7 +328,6 @@ export class Enemy {
   attackSpeed: number = 0;
   attackTimer: number = 0;
   attackAnimTime: number = 0;
-  attackAnimation: MapThemeAnimation | null = null;
   // Commander / engine routing mode.
   // default → base; hold → park at tile; route → waypoint then base; siege → attack tower.
   routingMode: "default" | "hold" | "route" | "siege" = "default";
@@ -414,8 +424,8 @@ export class Enemy {
     grid: GridRef,
     wave: number,
     difficultyTick: number = 0,
-    theme: MapThemeData | null = null,
-    defaultVisual: EnemyVisualMeta | null = null,
+    theme: SimTheme | null = null,
+    defaultVisual: SimEnemyVisual | null = null,
     baseTarget: AttackTarget | null = null,
     regionFactor = 1,
   ) {
@@ -426,15 +436,10 @@ export class Enemy {
     this.level = level;
     this.meta = meta;
     this.flyingHeight = readFlyingHeight(meta);
-    this.theme = theme;
-    const enemyVisual = (theme?.enemies[type] ?? null) as EnemyVisualMeta | null;
+    const enemyVisual = theme?.enemies[type];
     this.color = enemyVisual?.color || defaultVisual?.color || "#e85a6a";
     this.radius = meta.radius * grid.tileSize * 0.5;
     this.shape = enemyVisual?.shape || defaultVisual?.shape || "circle";
-    this.walking = enemyVisual?.walking || null;
-    this.hitReaction = enemyVisual?.hitReaction || null;
-    this.attackAnimation = enemyVisual?.attack || null;
-    this.visualMeta = enemyVisual;
     this.resist = meta.resist || 0;
     this.slowResist = meta.slowResist || 0;
     this.knockResist = meta.knockResist || 0;
@@ -484,6 +489,7 @@ export class Enemy {
     this.hitAnimTime = 0;
     this._gameSeconds = 0;
     this.moveAngle = 0;
+    this.facingAngle = 0;
     this.markTargetMult = 0;
     this.markTargetTimer = 0;
     this.antiHealTimer = 0;
@@ -638,7 +644,7 @@ export class Enemy {
     }
     this.hp -= dmg;
     if (this.hp < 0) this.hp = 0;
-    this.hitAnimTime = this._gameSeconds;
+    if (!modifiers.overTime) this.hitAnimTime = this._gameSeconds;
     if (this.hp <= 0) this.removed = true;
     return absorbed + dmg;
   }
@@ -807,9 +813,9 @@ export class Enemy {
         // Burn bypasses shields and armor but still takes enemy resist via
         // takeDamage. Credit the applied damage to the inflicting tower so the DPS
         // graph and milestone progression include burn.
-        const burnDamage = this.takeDamage(burnEntry.dps * dt, trueDamage);
+        const appliedDamage = this.takeDamage(burnEntry.dps * dt, burnDamage);
         if (burnEntry.sourceTowerId) {
-          enemyManager?.creditDamage?.(burnEntry.sourceTowerId, burnDamage);
+          enemyManager?.creditDamage?.(burnEntry.sourceTowerId, appliedDamage);
         }
         if (burnEntry.timer <= 0) {
           this.burnStack.splice(burnIndex, 1);
@@ -1242,6 +1248,49 @@ export class Enemy {
       if (Math.hypot(linvel.x, linvel.y) >= moveSpeedEpsilon) {
         this.moveAngle = Math.atan2(linvel.y, linvel.x);
       }
+    }
+    this.updateFacingAngle(dt);
+  }
+
+  private updateFacingAngle(dt: number): void {
+    const isParked = this.attackingBase || this.motionLock === "park";
+    if (isParked || this.ballisticTimer > 0 || this.stunTimer > 0) {
+      this.averageVelocityX = 0;
+      this.averageVelocityY = 0;
+    }
+    if (this.ballisticTimer > 0 || this.stunTimer > 0) return;
+    if (this.attackingBase) {
+      const base = this.grid.getBase();
+      const center = this.grid.tileToWorld(base.x, base.y);
+      const halfBase = this.grid.tileSize * 1.5;
+      const wallX = Math.max(center.x - halfBase, Math.min(center.x + halfBase, this.x));
+      const wallY = Math.max(center.y - halfBase, Math.min(center.y + halfBase, this.y));
+      if (wallX !== this.x || wallY !== this.y) this.facingAngle = Math.atan2(wallY - this.y, wallX - this.x);
+      return;
+    }
+    if (this.motionLock === "park") {
+      if (!this.siegeTower) return;
+      const deltaX = this.siegeTower.x - this.x;
+      const deltaY = this.siegeTower.y - this.y;
+      // A flyer can park right above its tower, where the smallest push would turn it around.
+      if (Math.hypot(deltaX, deltaY) >= this.grid.tileSize * 0.25) this.facingAngle = Math.atan2(deltaY, deltaX);
+      return;
+    }
+    if (!this.body) {
+      this.facingAngle = this.moveAngle;
+      return;
+    }
+    const linvel = this.body.linvel();
+    const newestShare = 1 - Math.exp(-dt / facingAverageSeconds);
+    this.averageVelocityX += (linvel.x - this.averageVelocityX) * newestShare;
+    this.averageVelocityY += (linvel.y - this.averageVelocityY) * newestShare;
+    const walkingTilesPerSecond = this.speed * this.slowFactor * this.hasteFactor;
+    const slowestTurn =
+      Math.min(facingDriftTilesPerSecond, walkingTilesPerSecond * facingWalkingShare) * this.grid.tileSize;
+    // The average alone would still turn an enemy that was just stopped toward the next push.
+    const averageSpeed = Math.hypot(this.averageVelocityX, this.averageVelocityY);
+    if (Math.min(averageSpeed, Math.hypot(linvel.x, linvel.y)) >= slowestTurn) {
+      this.facingAngle = Math.atan2(this.averageVelocityY, this.averageVelocityX);
     }
   }
 

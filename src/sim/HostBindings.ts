@@ -1,5 +1,4 @@
 import type { TowerId } from "@/content/towerIds.js";
-import type { EnemyVisualMeta, MapThemeData, TowerVisualMeta } from "@/render/themes/index.js";
 import type { EndScreenPayload } from "./GameRunState.js";
 import type { PersistState } from "./PersistState.js";
 import type { BankedRunRewards, RunCheckpoint } from "./runCheckpoint.js";
@@ -67,13 +66,4 @@ export interface HostBindings extends SoundPlayer {
   // A wave-boundary checkpoint to keep for resume, or null when the run ended and the
   // host must drop the kept one if it is this run's. Optional so tests and tools without persistence can omit it.
   saveCheckpoint?(checkpoint: RunCheckpoint | null): void;
-}
-
-// Bundle of theme data passed from the host (SvgGameRoot.vue) into the engine.
-// Avoids the engine importing the theme Pinia store. Phase 2 populates the
-// defaultVisuals records; Phase 1 passes them as empty records.
-export interface ThemeBundle {
-  active: MapThemeData | null;
-  defaultTowerVisuals: Record<string, TowerVisualMeta>;
-  defaultEnemyVisuals: Record<string, EnemyVisualMeta>;
 }

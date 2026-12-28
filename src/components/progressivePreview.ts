@@ -1,38 +1,14 @@
-import { fieldFillOf } from "@/render/themes/fieldFill.js";
+import { fallbackGround, surfaceOfLevel } from "@/render/svg/groundMarkup.js";
 import type { RegionVisualMeta } from "@/render/themes/index.js";
-import { tileImagesOf } from "@/render/themes/tileArt.js";
 import { type BlockTemplate, localTile, type PlacedBlock, progressiveBlockSize } from "@/sim/grid/ProgressiveMap.js";
-
-const fallbackPathFill = "#7d7259";
-const fallbackTerrainFills = ["#5d6b5d", "#475347", "#333d33", "#222922"];
-const terrainTileKeys = ["terrain1", "terrain2", "terrain3", "terrain4"] as const;
-
-// Variant 0 carries the field fill every variant shares, so the block preview
-// reads the same ramp the stamped map paints.
-function fieldFillOfVariant(
-  regionVisual: RegionVisualMeta | undefined | null,
-  tileKey: (typeof terrainTileKeys)[number] | "path",
-): string | null {
-  const primaryVariant = tileImagesOf(regionVisual?.tiles, tileKey)[0];
-  return primaryVariant ? fieldFillOf(primaryVariant) : null;
-}
-
-function pathFillOf(regionVisual: RegionVisualMeta | undefined | null): string {
-  return fieldFillOfVariant(regionVisual, "path") ?? fallbackPathFill;
-}
-
-function terrainFillOf(regionVisual: RegionVisualMeta | undefined | null, heightStep: number): string {
-  const tileKey = terrainTileKeys[heightStep - 1]!;
-  return fieldFillOfVariant(regionVisual, tileKey) ?? fallbackTerrainFills[heightStep - 1]!;
-}
 
 export function progressivePreviewFill(
   tile: { type: string; height: number },
   regionVisual: RegionVisualMeta | undefined | null,
 ): string {
-  if (tile.type === "path") return pathFillOf(regionVisual);
-  const heightStep = Math.min(4, Math.max(1, Math.round(tile.height)));
-  return terrainFillOf(regionVisual, heightStep);
+  const { surfaces } = regionVisual?.ground ?? fallbackGround;
+  if (tile.type === "path") return surfaces.path.fill;
+  return surfaces[surfaceOfLevel(Math.min(4, Math.max(1, Math.round(tile.height))))].fill;
 }
 
 const pathContourStrokeRatio = 0.1;

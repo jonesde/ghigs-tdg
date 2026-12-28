@@ -91,8 +91,9 @@ and Commander Stubbs now attack the wall in the way; let every siege do the same
 ### 3.6 Smaller items (S each)
 
 - `TowerPanel.vue` shows neither pierce count, stun, nor slow, so Piercer and Multi-Pierce change nothing visible.
-- Projectiles and lightning aimed at flyers end at the ground point under the lifted sprite. Add the target's flying
-  height to those snapshot entries, or lower the lift in `EnemySpriteLayer.ts`.
+- A ground enemy that is stunned while it walks to a commander's hold tile stays parked where the stun hit it.
+  `Enemy.computeIntent` does not end the park in hold mode, and `CrowdManager` skips parked enemies before its hold
+  check.
 - A flyer knocked onto a tile ringed by higher terrain hovers there for good (seen once: map index 40, tile 5,5).
 - A restore refills Last Stand, zeroes the healing statistic, and plays one "place" sound per tower.
 - The end screen of a resumed run can show more gems than it added, because replayed rewards are not paid twice.

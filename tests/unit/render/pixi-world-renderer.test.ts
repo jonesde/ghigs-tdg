@@ -1,8 +1,8 @@
-import { Application } from "pixi.js";
+import { Application, type Container } from "pixi.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CombatEffectsLayer } from "@/render/pixi/CombatEffectsLayer.js";
 import { EnemySpriteLayer } from "@/render/pixi/EnemySpriteLayer.js";
-import { PixiWorldRenderer } from "@/render/pixi/PixiWorldRenderer.js";
+import { lightningBoltColor, PixiWorldRenderer } from "@/render/pixi/PixiWorldRenderer.js";
 import { TowerSpriteLayer } from "@/render/pixi/TowerSpriteLayer.js";
 import type { SimulationSnapshot } from "@/sim/SimulationSnapshot.js";
 import { buildSnapshot } from "@/sim/SnapshotSerializer.js";
@@ -26,7 +26,7 @@ function rendererWithStubApplication() {
     application,
     enemies: new EnemySpriteLayer(emptyThemeTextures(), glow),
     towers: new TowerSpriteLayer(emptyThemeTextures(), glow),
-    effects: new CombatEffectsLayer(glow),
+    effects: new CombatEffectsLayer(emptyThemeTextures(), glow, 0xffffff),
   });
   renderer.setViewRect(viewRect);
   const { world } = renderer as unknown as { world: { position: { x: number; y: number } } };
@@ -57,6 +57,58 @@ describe("PixiWorldRenderer init", () => {
       eventMode: "none",
       eventFeatures: { move: false, globalMove: false, click: false, wheel: false },
     });
+  });
+});
+
+describe("PixiWorldRenderer containers", () => {
+  it("stacks shadows, units, shots and marks in one fixed order", async () => {
+    vi.spyOn(Application.prototype, "init").mockImplementation(async function (this: Application) {
+      Object.assign(this, { renderer: { canvas: document.createElement("canvas") } });
+    });
+    const renderer = new PixiWorldRenderer();
+    expect(await renderer.init(document.createElement("div"), themeInput)).toBe(true);
+    const { world, enemies, towers, effects } = renderer as unknown as {
+      world: Container;
+      enemies: EnemySpriteLayer;
+      towers: TowerSpriteLayer;
+      effects: CombatEffectsLayer;
+    };
+    const expectedOrder = [
+      towers.mountShadows,
+      enemies.groundShadows,
+      towers.mounts,
+      towers.turretShadows,
+      towers.turrets,
+      enemies.airShadows,
+      enemies.ground,
+      effects.trails,
+      effects.projectileGlows,
+      effects.shots,
+      enemies.deaths,
+      enemies.air,
+      towers.flashes,
+      effects.particles,
+      effects.arcs,
+      enemies.pops,
+      towers.marks,
+      enemies.bars,
+      enemies.labels,
+    ];
+    expect(world.children.map((child) => expectedOrder.indexOf(child))).toEqual(expectedOrder.map((_, index) => index));
+    const additive = world.children.filter((child) => child.blendMode === "add");
+    expect(additive).toEqual([effects.trails, effects.projectileGlows, effects.arcs, enemies.pops]);
+  });
+});
+
+describe("lightning bolt color", () => {
+  const lightning = (color: string) => ({ lightning: { name: "", color, icon: "", animation: null } });
+
+  it("is the lightning tower's theme color, mixed toward white", () => {
+    const theme = { id: "world", label: "World", towers: lightning("#000000"), enemies: {}, regions: [] };
+    const defaults = lightning("#205088");
+    expect(lightningBoltColor({ ...themeInput, theme, defaultTowerVisuals: defaults })).toBe(0x737373);
+    expect(lightningBoltColor({ ...themeInput, defaultTowerVisuals: defaults })).toBe(0x849fbe);
+    expect(lightningBoltColor(themeInput)).toBeGreaterThan(0);
   });
 });
 

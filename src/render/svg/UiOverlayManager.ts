@@ -8,18 +8,25 @@ import type {
   TowerSnapshot,
   WaveTopTowerSnapshot,
 } from "../../sim/SimulationSnapshot.js";
+import { enemyBarHeight, enemyBarTop, enemyBarWidth, enemyDrawSize, enemyLabelBottom } from "../enemyDrawSize.js";
 import {
   BOSS_TEXT_POOL_SIZE,
   HP_BAR_POOL_SIZE,
   SHIELD_BAR_POOL_SIZE,
   SVG_NS,
   TOWER_HP_BAR_POOL_SIZE,
-  TOWER_SCALED_SIZE,
 } from "./types.js";
 
 // The medals are stamped when a wave ends, so they cover the whole between-waves
 // countdown rather than a copy of its length that could drift from the pack.
 const waveTopMedals = ["🥇", "🥈", "🥉"];
+
+const bossLabelFontSize = 6;
+const towerBarWidth = 28;
+// Offsets from the tower's center. They do not follow the turret's size: between them they
+// leave room for the level pips of the tower one tile north.
+const towerBarTop = -19.5;
+const towerMedalCenter = -25.5;
 
 export class UiOverlayManager {
   private hpBarPool: SVGRectElement[] = [];
@@ -29,6 +36,7 @@ export class UiOverlayManager {
   private pendingTextPool: SVGTextElement[] = [];
   // Dirty-check caches: parallel arrays indexed by bar group (every 3 elements = 1 bar)
   private hpLastTransform: string[] = [];
+  private hpLastBarWidth: number[] = [];
   private hpLastWidth: string[] = [];
   private hpLastFill: string[] = [];
   private shieldLastTransform: string[] = [];
@@ -52,16 +60,14 @@ export class UiOverlayManager {
     for (let i = 0; i < HP_BAR_POOL_SIZE; i++) {
       const bg = document.createElementNS(SVG_NS, "rect");
       bg.style.visibility = "hidden";
-      bg.setAttribute("width", "24");
-      bg.setAttribute("height", "3");
+      bg.setAttribute("height", String(enemyBarHeight));
       bg.setAttribute("fill", "#000000");
       bg.setAttribute("opacity", "0.6");
       layer.appendChild(bg);
 
       const border = document.createElementNS(SVG_NS, "rect");
       border.style.visibility = "hidden";
-      border.setAttribute("width", "24");
-      border.setAttribute("height", "3");
+      border.setAttribute("height", String(enemyBarHeight));
       border.setAttribute("fill", "none");
       border.setAttribute("stroke", "#000000");
       border.setAttribute("stroke-width", "0.5");
@@ -69,13 +75,13 @@ export class UiOverlayManager {
 
       const fg = document.createElementNS(SVG_NS, "rect");
       fg.style.visibility = "hidden";
-      fg.setAttribute("width", "24");
-      fg.setAttribute("height", "3");
+      fg.setAttribute("height", String(enemyBarHeight));
       fg.setAttribute("fill", "#00ff00");
       layer.appendChild(fg);
 
       this.hpBarPool.push(bg, border, fg);
       this.hpLastTransform.push("");
+      this.hpLastBarWidth.push(0);
       this.hpLastWidth.push("");
       this.hpLastFill.push("");
     }
@@ -87,8 +93,7 @@ export class UiOverlayManager {
     for (let i = 0; i < SHIELD_BAR_POOL_SIZE; i++) {
       const fg = document.createElementNS(SVG_NS, "rect");
       fg.style.visibility = "hidden";
-      fg.setAttribute("width", "24");
-      fg.setAttribute("height", "3");
+      fg.setAttribute("height", String(enemyBarHeight));
       fg.setAttribute("fill", "#00ffff");
       layer.appendChild(fg);
 
@@ -101,7 +106,7 @@ export class UiOverlayManager {
       const text = document.createElementNS(SVG_NS, "text");
       text.style.visibility = "hidden";
       text.setAttribute("fill", "#ffffff");
-      text.setAttribute("font-size", "6");
+      text.setAttribute("font-size", String(bossLabelFontSize));
       text.setAttribute("font-weight", "bold");
       text.setAttribute("font-family", "sans-serif");
       text.setAttribute("text-anchor", "middle");
@@ -144,7 +149,7 @@ export class UiOverlayManager {
     for (let i = 0; i < TOWER_HP_BAR_POOL_SIZE; i++) {
       const bg = document.createElementNS(SVG_NS, "rect");
       bg.style.visibility = "hidden";
-      bg.setAttribute("width", "28");
+      bg.setAttribute("width", String(towerBarWidth));
       bg.setAttribute("height", "4");
       bg.setAttribute("fill", "#000000");
       bg.setAttribute("opacity", "0.6");
@@ -152,7 +157,7 @@ export class UiOverlayManager {
 
       const border = document.createElementNS(SVG_NS, "rect");
       border.style.visibility = "hidden";
-      border.setAttribute("width", "28");
+      border.setAttribute("width", String(towerBarWidth));
       border.setAttribute("height", "4");
       border.setAttribute("fill", "none");
       border.setAttribute("stroke", "#000000");
@@ -161,7 +166,7 @@ export class UiOverlayManager {
 
       const fg = document.createElementNS(SVG_NS, "rect");
       fg.style.visibility = "hidden";
-      fg.setAttribute("width", "28");
+      fg.setAttribute("width", String(towerBarWidth));
       fg.setAttribute("height", "4");
       fg.setAttribute("fill", "#00ff00");
       layer.appendChild(fg);
@@ -203,8 +208,10 @@ export class UiOverlayManager {
       // One bar row per enemy. A live shield shares the health row, so the health
       // fill is the background the cyan drains away to reveal.
       const hasShield = enemy.shield > 0 && enemy.maxShield > 0;
-      const barX = enemy.x - 12;
-      const barY = enemy.y - 12;
+      const drawSize = enemyDrawSize(enemy.type);
+      const barWidth = enemyBarWidth(drawSize);
+      const barX = enemy.x - barWidth / 2;
+      const barY = enemy.y + enemyBarTop(drawSize);
       const barTransform = `translate(${barX}, ${barY})`;
 
       const hpGroupIdx = hpBarGroup;
@@ -213,6 +220,11 @@ export class UiOverlayManager {
         border.setAttribute("transform", barTransform);
         fg.setAttribute("transform", barTransform);
         this.hpLastTransform[hpGroupIdx] = barTransform;
+      }
+      if (this.hpLastBarWidth[hpGroupIdx] !== barWidth) {
+        bg.setAttribute("width", String(barWidth));
+        border.setAttribute("width", String(barWidth));
+        this.hpLastBarWidth[hpGroupIdx] = barWidth;
       }
       // Full-HP enemies render no bar (matches the text renderer and the
       // damaged-only tower bars), except while a shield is up — the shield bar
@@ -225,7 +237,7 @@ export class UiOverlayManager {
       fg.style.visibility = showHpBar ? "visible" : "hidden";
 
       if (showHpBar) {
-        const hpWidth = `${24 * hpPercent}`;
+        const hpWidth = `${barWidth * hpPercent}`;
         const hpFill = hpPercent > 0.5 ? "#00ff00" : hpPercent > 0.25 ? "#ffff00" : "#ff0000";
         if (this.hpLastWidth[hpGroupIdx] !== hpWidth) {
           fg.setAttribute("width", hpWidth);
@@ -248,7 +260,7 @@ export class UiOverlayManager {
         shieldFg.style.visibility = "visible";
 
         const shieldPercent = Math.max(0, Math.min(1, enemy.shield / enemy.maxShield));
-        const shieldWidth = `${24 * shieldPercent}`;
+        const shieldWidth = `${barWidth * shieldPercent}`;
         if (this.shieldLastWidth[shieldBarGroup] !== shieldWidth) {
           shieldFg.setAttribute("width", shieldWidth);
           this.shieldLastWidth[shieldBarGroup] = shieldWidth;
@@ -260,7 +272,8 @@ export class UiOverlayManager {
         const text = this.bossTextPool[bossIndex]!;
         bossIndex++;
         text.style.visibility = "visible";
-        const bossTransform = `translate(${enemy.x}, ${enemy.y - 20})`;
+        const labelY = enemy.y + enemyLabelBottom(drawSize) - bossLabelFontSize / 2;
+        const bossTransform = `translate(${enemy.x}, ${labelY})`;
         if (this.bossLastTransform[bossGroup] !== bossTransform) {
           text.setAttribute("transform", bossTransform);
           this.bossLastTransform[bossGroup] = bossTransform;
@@ -298,9 +311,8 @@ export class UiOverlayManager {
       const towerFg = this.towerHpBarPool[towerHpBarGroup * 3 + 2]!;
       towerHpBarGroup++;
 
-      const towerBarWidth = 28;
       const barX = tower.x - towerBarWidth / 2;
-      const barY = tower.y - TOWER_SCALED_SIZE / 2 - 6;
+      const barY = tower.y + towerBarTop;
       const towerBarTransform = `translate(${barX}, ${barY})`;
       if (this.towerHpLastTransform[towerHpBarGroup - 1] !== towerBarTransform) {
         towerBg.setAttribute("transform", towerBarTransform);
@@ -313,7 +325,7 @@ export class UiOverlayManager {
       towerFg.style.visibility = "visible";
 
       const towerHpPercent = Math.max(0, tower.health / tower.maxHealth);
-      const towerHpWidth = `${28 * towerHpPercent}`;
+      const towerHpWidth = `${towerBarWidth * towerHpPercent}`;
       const towerHpFill = towerHpPercent > 0.5 ? "#00ff00" : towerHpPercent > 0.25 ? "#ffff00" : "#ff0000";
       if (this.towerHpLastWidth[towerHpBarGroup - 1] !== towerHpWidth) {
         towerFg.setAttribute("width", towerHpWidth);
@@ -354,7 +366,7 @@ export class UiOverlayManager {
         const medalText = waveTopMedals[entry.rank - 1] ?? String(entry.rank);
         medal.style.visibility = "visible";
         medal.textContent = medalText;
-        medal.setAttribute("transform", `translate(${medalX}, ${medalY - TOWER_SCALED_SIZE / 2 - 12})`);
+        medal.setAttribute("transform", `translate(${medalX}, ${medalY + towerMedalCenter})`);
         medalIndex++;
       }
     }
@@ -454,6 +466,7 @@ export class UiOverlayManager {
       }
     }
     this.hpLastTransform = [];
+    this.hpLastBarWidth = [];
     this.hpLastWidth = [];
     this.hpLastFill = [];
     for (const el of this.shieldBarPool) {

@@ -1,4 +1,6 @@
 import { getGameContent } from "@/content/gameContent.js";
+import type { MapThemeData } from "@/render/themes/index.js";
+import { enemyDrawSize, enemyStunRadius } from "../enemyDrawSize.js";
 import { LIGHTNING_POOL_SIZE, STUN_POOL_SIZE, SVG_NS, GRID_TILE_SIZE as TILE_SIZE } from "./types.js";
 
 const towerBase = getGameContent().towers.base;
@@ -22,11 +24,14 @@ interface StunEffect {
   // enemy's live position so it stays on the enemy instead of trailing the point
   // the bolt resolved at; null falls back to the shipped x/y.
   targetId: number | null;
+  // Fits the ring to the stunned enemy's sprite, and stays when that enemy is gone.
+  radius: number;
 }
 
 // Structural view of the enemy a stun mark follows. EnemySnapshot satisfies it.
 interface StunTargetView {
   id: number;
+  type: string;
   x: number;
   y: number;
 }
@@ -74,10 +79,23 @@ const lightningSegments = 5;
 const lightningStrokeWidth = 2;
 const lightningLifeSeconds = 1 / 3;
 const lightningPerpOffset = 6;
-const lightningColorPrimary = "#40a0ff";
+const defaultLightningColor = "#40a0ff";
+
+// The stroke is the whole bolt here, so the tower's own color is too dark on some worlds.
+function lightningStroke(theme: MapThemeData | null): string {
+  const towerColor = theme?.towers.lightning?.color;
+  return towerColor ? `color-mix(in srgb, ${towerColor} 55%, white)` : defaultLightningColor;
+}
+
+const buildOutlineWidth = 2;
+const validBuildOutline = "rgba(0,255,0,0.85)";
+const validBuildFill = "rgba(0,255,0,0.1)";
+const invalidBuildOutline = "rgba(255,40,40,0.95)";
+const invalidBuildFill = "rgba(255,0,0,0.16)";
 
 const stunArcSegments = 8;
-const stunArcRadius = 14;
+// For a mark whose enemy is not in the snapshot.
+const defaultStunRadius = 14;
 const stunWiggleRange = 4;
 const stunFlashHz = 9;
 const stunPulseHz = 2;
@@ -121,20 +139,19 @@ export class EffectManager {
 
   private nextLightningId: number = 0;
 
-  private buildPreviewSpriteLastId = "";
-  private buildPreviewSpriteLastTransform = "";
-  private buildPreviewSpriteLastSize = "";
-  private buildPreviewSpriteLastColor = "";
   private lastBuildPreviewKey: string | null = null;
   private lastSelectedTowerId: string | null = null;
   private lastSelectedTowerLevel: number = 0;
   private lastSelectedTowerRange: number = Number.NaN;
 
+  constructor(private theme: MapThemeData | null = null) {}
+
   init(layer: SVGGElement): void {
+    const boltColor = lightningStroke(this.theme);
     for (let i = 0; i < LIGHTNING_POOL_SIZE; i++) {
       const polyline = document.createElementNS(SVG_NS, "polyline");
       polyline.setAttribute("fill", "none");
-      polyline.setAttribute("stroke", lightningColorPrimary);
+      polyline.setAttribute("stroke", boltColor);
       polyline.setAttribute("stroke-width", String(lightningStrokeWidth));
       polyline.setAttribute("stroke-linecap", "round");
       polyline.setAttribute("stroke-linejoin", "round");
@@ -151,16 +168,20 @@ export class EffectManager {
       this.stunPool.push(group);
     }
 
-    this.buildPreviewEl = document.createElementNS(SVG_NS, "rect");
-    this.buildPreviewEl.setAttribute("fill", "rgba(0,255,0,0.3)");
-    this.buildPreviewEl.setAttribute("stroke", "none");
-    this.buildPreviewEl.style.visibility = "hidden";
-    layer.appendChild(this.buildPreviewEl);
-
     this.buildPreviewSpriteEl = document.createElementNS(SVG_NS, "use");
+    this.buildPreviewSpriteEl.setAttribute("width", String(TILE_SIZE));
+    this.buildPreviewSpriteEl.setAttribute("height", String(TILE_SIZE));
     this.buildPreviewSpriteEl.style.visibility = "hidden";
     this.buildPreviewSpriteEl.style.opacity = "0.6";
     layer.appendChild(this.buildPreviewSpriteEl);
+
+    // Above the picture, which covers the whole tile and would hide the answer.
+    this.buildPreviewEl = document.createElementNS(SVG_NS, "rect");
+    this.buildPreviewEl.setAttribute("width", String(TILE_SIZE - buildOutlineWidth));
+    this.buildPreviewEl.setAttribute("height", String(TILE_SIZE - buildOutlineWidth));
+    this.buildPreviewEl.setAttribute("stroke-width", String(buildOutlineWidth));
+    this.buildPreviewEl.style.visibility = "hidden";
+    layer.appendChild(this.buildPreviewEl);
 
     this.rangeCircleEl = document.createElementNS(SVG_NS, "circle");
     this.rangeCircleEl.setAttribute("fill", "rgba(0,255,0,0.05)");
@@ -294,7 +315,7 @@ export class EffectManager {
       this.stunEffects.set(key, existing);
       return key;
     }
-    const effect: StunEffect = { x, y, remainingLife, maxLife: stunMarkSeconds, targetId };
+    const effect: StunEffect = { x, y, remainingLife, maxLife: stunMarkSeconds, targetId, radius: defaultStunRadius };
     this.evictOldestStun();
     this.stunEffects.set(key, effect);
     return key;
@@ -309,7 +330,6 @@ export class EffectManager {
   syncFromGameEngine(
     buildTilePos: { tileX: number; tileY: number } | null,
     selectedTowerType: string | null,
-    buildPreviewColor: string | null,
     selectedTower: SelectedTowerView | null,
     buildValid: boolean,
     dt: number,
@@ -318,7 +338,7 @@ export class EffectManager {
   ): void {
     this.syncLightning(dt);
     this.syncStun(dt);
-    this.syncBuildPreview(buildTilePos, selectedTowerType, buildPreviewColor, buildValid, grid, buildRangeTiles);
+    this.syncBuildPreview(buildTilePos, selectedTowerType, buildValid, grid, buildRangeTiles);
     this.syncUpgradeButton(selectedTower, grid);
   }
 
@@ -480,7 +500,14 @@ export class EffectManager {
       const elapsed = effect.maxLife - effect.remainingLife;
       const lifeRatio = Math.max(0, effect.remainingLife / effect.maxLife);
 
-      const points = this.generateStunArcPoints(0, 0, stunArcSegments, elapsed);
+      // A mark with a live enemy follows it; without one (or once the enemy has
+      // left the snapshot's enemy list) it stays where the bolt resolved.
+      const target = effect.targetId === null ? undefined : this.enemiesById.get(effect.targetId);
+      const drawX = target?.x ?? effect.x;
+      const drawY = target?.y ?? effect.y;
+      if (target) effect.radius = enemyStunRadius(enemyDrawSize(target.type));
+
+      const points = this.generateStunArcPoints(effect.radius, stunArcSegments, elapsed);
 
       const outerArc = group.childNodes[0] as SVGPolylineElement;
       const innerArc = group.childNodes[1] as SVGPolylineElement;
@@ -494,12 +521,6 @@ export class EffectManager {
       const flash = Math.sin(elapsed * stunFlashHz * Math.PI * 2) > 0.2;
       const innerOpacity = (flash ? 1.0 : 0.08) * stunStrokeOpacityScale;
       innerArc.setAttribute("opacity", innerOpacity.toFixed(3));
-
-      // A mark with a live enemy follows it; without one (or once the enemy has
-      // left the snapshot's enemy list) it stays where the bolt resolved.
-      const target = effect.targetId === null ? undefined : this.enemiesById.get(effect.targetId);
-      const drawX = target?.x ?? effect.x;
-      const drawY = target?.y ?? effect.y;
 
       group.setAttribute("transform", `translate(${drawX.toFixed(1)}, ${drawY.toFixed(1)})`);
       group.setAttribute("opacity", lifeRatio.toFixed(3));
@@ -521,13 +542,13 @@ export class EffectManager {
     }
   }
 
-  private generateStunArcPoints(centerX: number, centerY: number, segments: number, timeSeed: number): string {
+  private generateStunArcPoints(radius: number, segments: number, timeSeed: number): string {
     const points: string[] = [];
     let firstPoint = "";
     for (let i = 0; i < segments; i++) {
       const baseAngle = (i / segments) * Math.PI * 2 - Math.PI / 2;
-      const baseX = centerX + Math.cos(baseAngle) * stunArcRadius;
-      const baseY = centerY + Math.sin(baseAngle) * stunArcRadius;
+      const baseX = Math.cos(baseAngle) * radius;
+      const baseY = Math.sin(baseAngle) * radius;
       const tangentX = -Math.sin(baseAngle);
       const tangentY = Math.cos(baseAngle);
       const jitter = (Math.sin(timeSeed + i * 3.7) * 0.5 + 0.5) * 2 - 1;
@@ -568,7 +589,6 @@ export class EffectManager {
   private syncBuildPreview(
     buildTilePos: { tileX: number; tileY: number } | null,
     selectedTowerType: string | null,
-    buildPreviewColor: string | null,
     buildValid: boolean,
     grid?: SplashGridQuery | null,
     buildRangeTiles?: number | null,
@@ -586,46 +606,18 @@ export class EffectManager {
       const centerX = tileX + TILE_SIZE / 2;
       const centerY = tileY + TILE_SIZE / 2;
 
-      if (this.buildPreviewEl) {
-        this.buildPreviewEl.style.visibility = "visible";
-        this.buildPreviewEl.setAttribute("transform", `translate(${tileX}, ${tileY})`);
-        this.buildPreviewEl.setAttribute("width", String(TILE_SIZE));
-        this.buildPreviewEl.setAttribute("height", String(TILE_SIZE));
-        this.buildPreviewEl.setAttribute("fill", buildValid ? "rgba(0,255,0,0.3)" : "rgba(255,0,0,0.3)");
-      }
-
       if (this.buildPreviewSpriteEl) {
         this.buildPreviewSpriteEl.style.visibility = "visible";
-        const spriteId = `tower-${selectedTowerType}-f0`;
-        if (spriteId !== this.buildPreviewSpriteLastId) {
-          this.buildPreviewSpriteEl.setAttribute("href", `#${spriteId}`);
-          this.buildPreviewSpriteLastId = spriteId;
-        }
-        const previewSize = TILE_SIZE * 0.56;
-        const halfPreview = previewSize / 2;
-        const spriteTransform = `translate(${centerX - halfPreview}, ${centerY - halfPreview})`;
-        if (spriteTransform !== this.buildPreviewSpriteLastTransform) {
-          this.buildPreviewSpriteEl.setAttribute("transform", spriteTransform);
-          this.buildPreviewSpriteLastTransform = spriteTransform;
-        }
-        const sizeStr = String(previewSize);
-        if (sizeStr !== this.buildPreviewSpriteLastSize) {
-          this.buildPreviewSpriteEl.setAttribute("width", sizeStr);
-          this.buildPreviewSpriteEl.setAttribute("height", sizeStr);
-          this.buildPreviewSpriteLastSize = sizeStr;
-        }
-        if (buildValid) {
-          if (buildPreviewColor && buildPreviewColor !== this.buildPreviewSpriteLastColor) {
-            this.buildPreviewSpriteEl.style.color = buildPreviewColor;
-            this.buildPreviewSpriteLastColor = buildPreviewColor;
-          }
-        } else {
-          const redColor = "rgba(255,0,0,0.8)";
-          if (redColor !== this.buildPreviewSpriteLastColor) {
-            this.buildPreviewSpriteEl.style.color = redColor;
-            this.buildPreviewSpriteLastColor = redColor;
-          }
-        }
+        this.buildPreviewSpriteEl.setAttribute("href", `#tower-${selectedTowerType}-portrait`);
+        this.buildPreviewSpriteEl.setAttribute("transform", `translate(${tileX}, ${tileY})`);
+      }
+
+      if (this.buildPreviewEl) {
+        const inset = buildOutlineWidth / 2;
+        this.buildPreviewEl.style.visibility = "visible";
+        this.buildPreviewEl.setAttribute("transform", `translate(${tileX + inset}, ${tileY + inset})`);
+        this.buildPreviewEl.setAttribute("stroke", buildValid ? validBuildOutline : invalidBuildOutline);
+        this.buildPreviewEl.setAttribute("fill", buildValid ? validBuildFill : invalidBuildFill);
       }
 
       const baseRangeTiles = towerBase[selectedTowerType]?.range ?? 3.5;

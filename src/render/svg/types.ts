@@ -3,8 +3,10 @@ export const SVG_NS = "http://www.w3.org/2000/svg";
 import { GRID_TILE_SIZE } from "@/content/gridConstants.js";
 
 export { GRID_TILE_SIZE };
-export const TOWER_SCALED_SIZE = GRID_TILE_SIZE * 0.75;
-export const ENEMY_SCALED_SIZE = GRID_TILE_SIZE * 0.75;
+
+// World units a building, cache, or boss package is drawn at, inside its 36-unit tile. The
+// site hover test reads it too, so the tooltip covers what is drawn.
+export const SITE_GLYPH_SIZE = 30;
 
 /*
 | Render Manager   | Pool           | Size | Const Name            | Exhaustion Strategy | Behavior                              |

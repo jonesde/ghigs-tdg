@@ -7,6 +7,7 @@ import {
   progressivePatternMarkup,
   progressivePreviewFill,
 } from "@/components/progressivePreview.js";
+import { fallbackGround } from "@/render/svg/groundMarkup.js";
 import type { MapThemeData, RegionVisualMeta } from "@/render/themes/index.js";
 import * as commandBus from "@/sim/commandBus.js";
 import { GameState } from "@/sim/GameRunState.js";
@@ -23,20 +24,21 @@ import { mockDefaultTheme } from "../../helpers/mock-stores.js";
 const knownPathFill = "#a01020";
 const knownTerrainFills = ["#b03040", "#c05060", "#d07080", "#e090a0"];
 
-function tileSvgWithFill(fill: string): string {
-  return `<svg viewBox="0 0 36 36"><rect width="36" height="36" fill="${fill}"/></svg>`;
-}
+const surfaceWithFill = (fill: string) => ({ fill, detail: "", decorations: [] });
 
 function mockRegionVisualWithKnownFills(regionId: number): RegionVisualMeta {
   return {
     id: regionId,
     name: "Known Region",
-    tiles: {
-      path: [tileSvgWithFill(knownPathFill), tileSvgWithFill("#551122")],
-      terrain1: [tileSvgWithFill(knownTerrainFills[0]!)],
-      terrain2: [tileSvgWithFill(knownTerrainFills[1]!)],
-      terrain3: [tileSvgWithFill(knownTerrainFills[2]!)],
-      terrain4: [tileSvgWithFill(knownTerrainFills[3]!)],
+    ground: {
+      ...fallbackGround,
+      surfaces: {
+        path: surfaceWithFill(knownPathFill),
+        terrain1: surfaceWithFill(knownTerrainFills[0]!),
+        terrain2: surfaceWithFill(knownTerrainFills[1]!),
+        terrain3: surfaceWithFill(knownTerrainFills[2]!),
+        terrain4: surfaceWithFill(knownTerrainFills[3]!),
+      },
     },
     base: "",
     mapImage: "",
@@ -50,16 +52,17 @@ function mockThemeWithKnownFills(): MapThemeData {
 
 describe("progressivePreviewFill", () => {
   it("falls back to the neutral ramp without a region visual", () => {
-    expect(progressivePreviewFill({ type: "path", height: 1 }, undefined)).toBe("#7d7259");
-    expect(progressivePreviewFill({ type: "terrain", height: 1 }, null)).toBe("#5d6b5d");
-    expect(progressivePreviewFill({ type: "terrain", height: 2 }, undefined)).toBe("#475347");
-    expect(progressivePreviewFill({ type: "terrain", height: 3 }, undefined)).toBe("#333d33");
-    expect(progressivePreviewFill({ type: "terrain", height: 4 }, undefined)).toBe("#222922");
-    expect(progressivePreviewFill({ type: "terrain", height: 0 }, undefined)).toBe("#5d6b5d");
-    expect(progressivePreviewFill({ type: "terrain", height: 5 }, undefined)).toBe("#222922");
+    const { path, terrain1, terrain2, terrain3, terrain4 } = fallbackGround.surfaces;
+    expect(progressivePreviewFill({ type: "path", height: 1 }, undefined)).toBe(path.fill);
+    expect(progressivePreviewFill({ type: "terrain", height: 1 }, null)).toBe(terrain1.fill);
+    expect(progressivePreviewFill({ type: "terrain", height: 2 }, undefined)).toBe(terrain2.fill);
+    expect(progressivePreviewFill({ type: "terrain", height: 3 }, undefined)).toBe(terrain3.fill);
+    expect(progressivePreviewFill({ type: "terrain", height: 4 }, undefined)).toBe(terrain4.fill);
+    expect(progressivePreviewFill({ type: "terrain", height: 0 }, undefined)).toBe(terrain1.fill);
+    expect(progressivePreviewFill({ type: "terrain", height: 5 }, undefined)).toBe(terrain4.fill);
   });
 
-  it("returns the theme's field fills for the region's tiles", () => {
+  it("returns the region's ground fills", () => {
     const regionVisual = mockRegionVisualWithKnownFills(0);
     expect(progressivePreviewFill({ type: "path", height: 1 }, regionVisual)).toBe(knownPathFill);
     expect(progressivePreviewFill({ type: "terrain", height: 1 }, regionVisual)).toBe(knownTerrainFills[0]);

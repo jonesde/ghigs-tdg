@@ -2,6 +2,7 @@
 import { computed, ref } from "vue";
 import { getGameContent } from "@/content/gameContent.js";
 import { type TowerId, TowerIds } from "@/content/towerIds.js";
+import { towerPortraitContent } from "@/render/themes/towerPortrait.js";
 import {
   computeTowerCoreStats,
   computeTowerMaxHealth,
@@ -50,7 +51,7 @@ interface TowerHelpRow {
   key: string;
   name: string;
   color: string;
-  sprite: string | null;
+  portrait: string;
   variantLabel: string | null;
   startsGroup: boolean;
   cost: number;
@@ -75,7 +76,7 @@ const towerRows = computed<TowerHelpRow[]>(() => {
         key: `${towerId}-${variant ?? "base"}`,
         name: visual?.name ?? towerId,
         color: visual?.color ?? "",
-        sprite: visual?.animation?.referenceImages[0]?.svg ?? null,
+        portrait: visual ? towerPortraitContent(visual) : "",
         variantLabel: variant ? (getGameContent().towers.variants[towerId]?.[variant]?.name ?? variant) : null,
         startsGroup: variantIndex === 0,
         cost: getGameContent().towers.meta[towerId]?.cost ?? 0,
@@ -136,7 +137,9 @@ function isIdle(row: TowerHelpRow): boolean {
         <tbody>
           <tr v-for="row in towerRows" :key="row.key" :class="{ 'group-start': row.startsGroup }">
             <td class="sprite-cell">
-              <span v-if="row.sprite" class="sprite" :style="{ color: row.color }" v-html="row.sprite" />
+              <span v-if="row.portrait" class="sprite">
+                <svg viewBox="0 0 36 36" aria-hidden="true" v-html="row.portrait" />
+              </span>
               <span v-else class="sprite sprite-fallback" :style="{ color: row.color }">{{ row.name.slice(0, 1) }}</span>
             </td>
             <td class="name-col">
@@ -239,23 +242,20 @@ function isIdle(row: TowerHelpRow): boolean {
   border-top: none;
 }
 
-.sprite-col {
-  width: 40px;
-}
-
+.sprite-col,
 .sprite-cell {
-  width: 40px;
+  width: 48px;
 }
 
 .sprite {
   display: inline-flex;
-  width: 28px;
-  height: 28px;
+  width: 36px;
+  height: 36px;
   align-items: center;
   justify-content: center;
 }
 
-.sprite :deep(svg) {
+.sprite svg {
   width: 100%;
   height: 100%;
 }

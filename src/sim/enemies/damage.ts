@@ -8,6 +8,8 @@ export interface DamageModifiers {
   readonly armorPierce: number;
   // Multiplier on damage dealt to a shield; HP damage after the shield breaks is unscaled.
   readonly shieldBreaker: number;
+  // One tick of a continuing effect, which draws no hit reaction.
+  readonly overTime?: boolean;
 }
 
 export const plainHit: DamageModifiers = { shieldPiercing: false, armorPierce: 0, shieldBreaker: 1 };
@@ -18,6 +20,9 @@ export const armorIgnoringHit: DamageModifiers = { shieldPiercing: false, armorP
 
 // Damage over time and instant kills: past both shield and armor, still reduced by resist.
 export const trueDamage: DamageModifiers = { shieldPiercing: true, armorPierce: 1, shieldBreaker: 1 };
+
+// Burn lands every tick. Counting each as a hit would hold the renderer in one endless hit reaction.
+export const burnDamage: DamageModifiers = { ...trueDamage, overTime: true };
 
 export function damageAfterArmor(amount: number, armor: number, armorPierce: number, minFraction: number): number {
   const effectiveArmor = armor * (1 - armorPierce);

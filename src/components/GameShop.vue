@@ -2,6 +2,7 @@
 import { computed, onMounted, onUnmounted, ref } from "vue";
 import { usePanelDrag } from "@/composables/usePanelDrag.js";
 import { type TowerId, TowerIds } from "@/content/towerIds.js";
+import { towerPortraitContent } from "@/render/themes/towerPortrait.js";
 import { dispatchCommand } from "@/sim/commandBus.js";
 import { buildCost } from "@/sim/towers/towerEconomy.js";
 import { useGameStore } from "@/stores/game.js";
@@ -36,6 +37,15 @@ function getTowerDisplayColor(type: TowerId): string {
 function getTowerDisplayIcon(type: TowerId): string {
   return themeStore.getTowerVisual(type)?.icon || "\u2500";
 }
+
+const towerPortraits = computed(() => {
+  const portraits = {} as Record<TowerId, string>;
+  for (const type of towerList) {
+    const visual = themeStore.getTowerVisual(type);
+    portraits[type] = visual ? towerPortraitContent(visual) : "";
+  }
+  return portraits;
+});
 
 const barRef = ref<HTMLElement | null>(null);
 const barStyle = computed(() => ({ top: `${gameStore.gameShopPos.y}px`, left: `${gameStore.gameShopPos.x}px` }));
@@ -156,7 +166,14 @@ onUnmounted(() => {
         :aria-pressed="gameStore.selectedTowerType === id"
         @click="toggleBuild(id)"
       >
-        <span class="tower-icon" :style="{ color: getTowerDisplayColor(id) }">{{ getTowerDisplayIcon(id) }}</span>
+        <svg
+          v-if="towerPortraits[id]"
+          class="tower-portrait"
+          viewBox="0 0 36 36"
+          aria-hidden="true"
+          v-html="towerPortraits[id]"
+        />
+        <span v-else class="tower-icon" :style="{ color: getTowerDisplayColor(id) }">{{ getTowerDisplayIcon(id) }}</span>
         <span class="tower-name-wrap">
           <span v-for="word in getTowerDisplayName(id).split(' ')" :key="word" class="tower-name">{{ word }}</span>
         </span>
@@ -220,13 +237,13 @@ onUnmounted(() => {
 .shop-tower {
   display: flex;
   flex-direction: row;
-  gap: 10px;
+  gap: 6px;
   align-items: center;
   justify-content: space-between;
   width: 150px;
   flex-shrink: 0;
   height: 48px;
-  padding: 0 10px;
+  padding: 0 8px 0 5px;
   border-radius: 6px;
   border: 2px solid var(--color-line);
   background: var(--color-surface);
@@ -255,6 +272,12 @@ onUnmounted(() => {
 .shop-tower:disabled {
   opacity: 0.4;
   cursor: not-allowed;
+}
+
+.tower-portrait {
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
 }
 
 .tower-icon {
