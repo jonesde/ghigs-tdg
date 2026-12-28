@@ -6,6 +6,7 @@ import type { RouteRecordRaw } from "vue-router";
 import { createMemoryHistory, createRouter } from "vue-router";
 import SkillTree from "@/components/SkillTree.vue";
 import { getGameContent } from "@/content/gameContent.js";
+import { TowerIds } from "@/content/towerIds.js";
 import { resetCommandBusForTests } from "@/sim/commandBus.js";
 import { useGameStore } from "@/stores/game.js";
 import { usePersistStore } from "@/stores/persist.js";
@@ -126,11 +127,22 @@ describe("SkillTree", () => {
     expect(wrapper.text()).toContain("Specialization B");
   });
 
-  it("displays gem cost for each upgrade", () => {
-    // biome-ignore lint/correctness/noUnusedVariables: unused stores from mount helper
-    const { pinia, gameStore, persistStore, uiStore, router } = mountSkillTree();
+  // The first tower column lists levels, then both specializations, then the add-ons.
+  function firstColumnNodes(wrapper: ReturnType<typeof mount>) {
+    return wrapper.findAll(".skill-col")[0].findAll(".skill-node");
+  }
+
+  it("shows each node's gem cost from the pack, and a check mark once it is owned", () => {
+    const { pinia, persistStore, router } = mountSkillTree();
+    persistStore.unlocked[TowerIds.BASIC].levels[2] = true;
     const wrapper = mount(SkillTree, { global: { plugins: [router, pinia] } });
-    expect(wrapper.text()).toContain("💎");
+    const { levelCosts, addonCosts } = getGameContent().skillTree;
+    const variantCosts = [levelCosts[4], levelCosts[5], levelCosts[6]];
+    const costs = [levelCosts[3], ...variantCosts, ...variantCosts, ...addonCosts];
+    expect(firstColumnNodes(wrapper).map((node) => node.find(".node-cost").text())).toEqual([
+      "✓",
+      ...costs.map((cost) => `${cost} 💎`),
+    ]);
   });
 
   it("shows general add-ons section", () => {
@@ -140,14 +152,32 @@ describe("SkillTree", () => {
     expect(wrapper.text()).toContain("Starting Gold");
   });
 
-  it("shows refund option for unlocked skills", () => {
-    // biome-ignore lint/correctness/noUnusedVariables: unused stores from mount helper
-    const { pinia, gameStore, persistStore, uiStore, router } = mountSkillTree();
-    const unlocked = persistStore.unlocked;
-    unlocked.basic.levels[2] = true;
+  it("refunds an owned node after a confirmation", async () => {
+    const { pinia, persistStore, uiStore, router } = mountSkillTree();
+    const cost = getGameContent().skillTree.levelCosts[2];
+    persistStore.unlocked[TowerIds.BASIC].levels[2] = true;
+    persistStore.gems = 5;
     const wrapper = mount(SkillTree, { global: { plugins: [router, pinia] } });
-    const unlockedNodes = wrapper.findAll(".skill-node.unlocked");
-    expect(unlockedNodes.length).toBeGreaterThan(0);
+    const node = firstColumnNodes(wrapper)[0];
+    expect(node.classes()).toContain("unlocked");
+    await node.trigger("click");
+    expect(uiStore.confirmDialog?.message).toContain(`refund ${cost} 💎`);
+    expect(persistStore.gems).toBe(5);
+    uiStore.executeConfirm();
+    await wrapper.vm.$nextTick();
+    expect(persistStore.gems).toBe(5 + cost);
+    expect(node.classes()).not.toContain("unlocked");
+  });
+
+  it("keeps an owned node during a run and says when refunds open", async () => {
+    const { pinia, persistStore, uiStore, router } = mountSkillTree();
+    persistStore.unlocked[TowerIds.BASIC].levels[2] = true;
+    uiStore.showSkillTree = true;
+    const wrapper = mount(SkillTree, { global: { plugins: [router, pinia] } });
+    await firstColumnNodes(wrapper)[0].trigger("click");
+    expect(uiStore.confirmDialog).toBeNull();
+    expect(uiStore.notification?.message).toBe("Refunds open between runs");
+    expect(persistStore.unlocked[TowerIds.BASIC].levels[2]).toBe(true);
   });
 
   it("navigates back on close when not in game", async () => {
@@ -160,12 +190,22 @@ describe("SkillTree", () => {
     expect(router.currentRoute.value.path).toBe("/");
   });
 
-  it("highlights available upgrades with node-cost", () => {
-    // biome-ignore lint/correctness/noUnusedVariables: unused stores from mount helper
-    const { pinia, gameStore, persistStore, uiStore, router } = mountSkillTree();
+  it("dims a node until its gems and the node before it are there", async () => {
+    const { pinia, persistStore, router } = mountSkillTree();
+    const cost = getGameContent().skillTree.levelCosts[2];
+    persistStore.gems = cost - 1;
     const wrapper = mount(SkillTree, { global: { plugins: [router, pinia] } });
-    const nodeHeaders = wrapper.findAll(".node-header");
-    expect(nodeHeaders.length).toBeGreaterThan(0);
+    const [levelThree, levelFour] = firstColumnNodes(wrapper);
+    expect(levelThree.classes()).toContain("unavailable");
+    persistStore.gems = cost;
+    await wrapper.vm.$nextTick();
+    expect(levelThree.classes()).not.toContain("unavailable");
+    persistStore.gems = 10_000;
+    await wrapper.vm.$nextTick();
+    expect(levelFour.classes()).toContain("unavailable");
+    await levelThree.trigger("click");
+    expect(levelFour.classes()).not.toContain("unavailable");
+    expect(persistStore.gems).toBe(10_000 - cost);
   });
 
   it("renders gem count display", () => {
