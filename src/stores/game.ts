@@ -292,8 +292,9 @@ interface GameStateShape {
   // What the gems in memory already hold of the stored run's rewards while storage refuses the
   // save. Recorded on the checkpoint by the next save that succeeds.
   unsavedBankedRewards: BankedRunRewards | null;
-  // Set by Save and Quit: the worker is stopped without ending the run.
-  keepRunOnLeave: boolean;
+  // Set by leaveGame while the way out of the game screen is under way. "keep" stops the worker
+  // without ending the run.
+  leavingRun: "keep" | "end" | null;
   supplyDrops: SupplyDropSnapshot[];
   mapCaches: MapCacheSnapshot[];
   mapBuildings: MapBuildingSnapshot[];
@@ -360,7 +361,7 @@ export const useGameStore = defineStore("game", {
     runSellMode: null,
     pendingCheckpoint: null,
     resumeWave: null,
-    keepRunOnLeave: false,
+    leavingRun: null,
     unsavedBankedRewards: null,
     supplyDrops: [],
     mapCaches: [],
@@ -671,7 +672,6 @@ export const useGameStore = defineStore("game", {
 
     clearWorker() {
       this.worker = null;
-      this.keepRunOnLeave = false;
     },
 
     triggerEnd(victoryFlag: boolean, data: Omit<EndScreenPayload, "victory">) {

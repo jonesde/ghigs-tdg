@@ -39,6 +39,7 @@ import { useRouter } from "vue-router";
 import { forgetRelayRun } from "@/commanders/relay.js";
 import { currentBuildTile } from "@/composables/buildTile.js";
 import { useInput } from "@/composables/Input.js";
+import { leaveGame } from "@/composables/leaveRun.js";
 import { progressivePlacementCommand, rotateProgressiveBlockAt } from "@/composables/progressivePlacement.js";
 import { getGameContent } from "@/content/gameContent.js";
 import { type TowerId, TowerIds } from "@/content/towerIds.js";
@@ -1087,7 +1088,7 @@ function offerMenuAfterFailedStart(): void {
     onConfirm() {
       // Ends the run state first, or the leave guard of the game screen would ask again.
       gameStore.resetToMenu();
-      router.push("/");
+      leaveGame(router, "/");
     },
   });
 }

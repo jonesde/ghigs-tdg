@@ -171,7 +171,7 @@ describe("PauseMenu", () => {
     expect(saveButton.attributes("disabled")).toBeUndefined();
     expect(saveButton.text()).toContain("Resumes at wave 8");
     await saveButton.trigger("click");
-    expect(gameStore.keepRunOnLeave).toBe(true);
+    expect(gameStore.leavingRun).toBe("keep");
     await waitForPath(router, "/");
     expect(uiStore.confirmDialog).toBeNull();
   });

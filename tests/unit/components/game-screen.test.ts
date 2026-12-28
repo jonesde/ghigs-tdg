@@ -338,7 +338,7 @@ describe("GameScreen", () => {
         expect(uiStore.confirmDialog?.message).toContain("wave 8");
         uiStore.executeConfirm();
         expect(commandTypes).toEqual(["action:togglePause"]);
-        expect(gameStore.keepRunOnLeave).toBe(true);
+        expect(gameStore.leavingRun).toBe("keep");
         expect(push).toHaveBeenCalledExactlyOnceWith("/");
       });
 
@@ -347,8 +347,16 @@ describe("GameScreen", () => {
         expect(uiStore.confirmDialog?.alternative?.label).toBe("End Run");
         uiStore.chooseConfirmAlternative();
         expect(commandTypes).toEqual(["action:togglePause", "action:endRun"]);
-        expect(gameStore.keepRunOnLeave).toBe(false);
+        expect(gameStore.leavingRun).toBe("end");
         expect(push).toHaveBeenCalledWith("/game-over");
+      });
+
+      it("asks nothing when Back is pressed again on the way out", () => {
+        const { gameStore, uiStore } = pressBack(8);
+        uiStore.executeConfirm();
+        expect(gameStore.leavingRun).toBe("keep");
+        window.dispatchEvent(new PopStateEvent("popstate"));
+        expect(uiStore.confirmDialog).toBeNull();
       });
 
       it("pauses a running game for the question, and resumes it on Stay", () => {

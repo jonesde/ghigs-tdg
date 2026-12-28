@@ -1,6 +1,6 @@
 import { createPinia, setActivePinia } from "pinia";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { saveAndQuit } from "@/composables/saveAndQuit.js";
+import { endRun, saveAndQuit } from "@/composables/leaveRun.js";
 import router from "@/router/index.js";
 import { GameState } from "@/sim/GameRunState.js";
 import type { GeneratedMap } from "@/sim/grid/Map.js";
@@ -102,10 +102,69 @@ describe("Router — navigation guards", () => {
       await saveAndQuit(router);
       expect(worker.postMessage).toHaveBeenCalledExactlyOnceWith({ type: "dispose", keepRun: true });
       expect(router.currentRoute.value.path).toBe("/");
-      expect(gameStore.keepRunOnLeave).toBe(false);
+      expect(gameStore.leavingRun).toBeNull();
       // Forward in the browser would otherwise start a new run on it.
       await router.push("/game");
       expect(router.currentRoute.value.path).toBe("/map-select");
+    });
+
+    describe("while browser Back is pressed", () => {
+      const exits = {
+        "Save and Quit": { leave: saveAndQuit, path: "/" },
+        "End Run": { leave: endRun, path: "/game-over" },
+      };
+
+      // The game screen keeps an extra history entry, so Back stays on the same address.
+      async function enterGame(worker: Worker): Promise<void> {
+        gameStore.worker = worker;
+        gameStore.map = { name: "Test Map", regionId: 0 } as unknown as GeneratedMap;
+        gameStore.mapIndex = 0;
+        gameStore.state = GameState.PAUSED;
+        await router.push("/game");
+        history.pushState(history.state, "", location.href);
+      }
+
+      async function pressBack(): Promise<void> {
+        const arrived = new Promise((resolve) => window.addEventListener("popstate", resolve, { once: true }));
+        history.back();
+        await arrived;
+      }
+
+      it.each(
+        Object.entries(exits).flatMap(([label, exit]) =>
+          (["with the click", "while the worker stops"] as const).map((moment) => ({ label, exit, moment })),
+        ),
+      )("$label still leaves when it comes $moment", async ({ exit, moment }) => {
+        const worker = makeMockWorker();
+        const answerDispose = vi.mocked(worker.postMessage).getMockImplementation() as () => void;
+        vi.mocked(worker.postMessage).mockImplementation(() => {});
+        const disposed = () => vi.waitUntil(() => vi.mocked(worker.postMessage).mock.calls.length > 0);
+        await enterGame(worker);
+        const left = exit.leave(router);
+        if (moment === "while the worker stops") await disposed();
+        await pressBack();
+        await disposed();
+        answerDispose();
+        await left;
+        expect(gameStore.worker).toBeNull();
+        expect(gameStore.leavingRun).toBeNull();
+        expect(router.currentRoute.value.path).toBe(exit.path);
+      });
+    });
+
+    it("shows the end screen when the run ended just before Save and Quit", async () => {
+      const worker = makeMockWorker();
+      const answerDispose = vi.mocked(worker.postMessage).getMockImplementation() as () => void;
+      vi.mocked(worker.postMessage).mockImplementation(() => {
+        gameStore.state = GameState.GAME_OVER;
+        answerDispose();
+      });
+      gameStore.worker = worker;
+      gameStore.map = { name: "Test Map", regionId: 0 } as unknown as GeneratedMap;
+      gameStore.mapIndex = 0;
+      await router.push("/game");
+      await saveAndQuit(router);
+      expect(router.currentRoute.value.path).toBe("/game-over");
     });
 
     it("calls persistStore.save() when leaving game route", async () => {

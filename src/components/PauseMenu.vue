@@ -2,7 +2,7 @@
 import { computed } from "vue";
 import { useRouter } from "vue-router";
 import { BUILTIN_STUBBS, BUILTIN_STUBBY } from "@/commanders/index.js";
-import { saveAndQuit } from "@/composables/saveAndQuit.js";
+import { endRun, saveAndQuit } from "@/composables/leaveRun.js";
 import { maxDifficultyTick } from "@/content/difficulty.js";
 import { getGameContent } from "@/content/gameContent.js";
 import { dispatchCommand } from "@/sim/commandBus.js";
@@ -33,18 +33,13 @@ function closeMenu() {
   uiStore.closePauseMenu();
 }
 
-function endRun() {
+function askToEndRun() {
   uiStore.showConfirm({
     title: "End Run",
     message: "End the current run and return to the main menu?",
     confirmLabel: "End Run",
     cancelLabel: "Cancel",
-    onConfirm: () => {
-      // Finalize gems/history/endScreen via the worker before leaving /game.
-      // dispose also safety-nets endGame if this races teardown.
-      dispatchCommand({ commandId: 0, type: "action:endRun" });
-      router.push("/game-over");
-    },
+    onConfirm: () => endRun(router),
   });
 }
 
@@ -71,7 +66,7 @@ function handleCommanderChange(event: Event) {
             gameStore.resumeWave === null ? "Clear a wave first" : `Resumes at wave ${gameStore.resumeWave}`
           }}</span>
         </button>
-        <button class="menu-btn" @click="endRun()">
+        <button class="menu-btn" @click="askToEndRun()">
           End Run
         </button>
         <button class="menu-btn" @click="openSkillTree()">

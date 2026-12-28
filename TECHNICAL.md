@@ -369,10 +369,12 @@ A run starts only in its own world: `loadSelectedWorld` (`composables/selectedWo
 generates a map to play, and tells the player when the world's theme does not load. `replayRun.ts` and `resumeRun.ts`
 load the world of their run instead, and compare it with `activeTheme`.
 
-Save and Quit (`composables/saveAndQuit.ts`), in the pause menu and in the dialog that browser Back opens, leaves the
-run without ending it, so the checkpoint stays: `gameStore.keepRunOnLeave` lets the leave guard through and makes the
-router send `keepRun`. The run comes back as it was at the last cleared wave, not as it was when the player left. While
-`resumeWave` is null there is nothing to come back to, and only End Run is offered.
+Every way out of the game screen goes through `leaveGame` (`composables/leaveRun.ts`): it starts the navigation again
+when browser Back cancels it, because the worker may already be stopped, and `gameStore.leavingRun` lets it past the
+leave guard. Save and Quit, in the pause menu and in the dialog that browser Back opens, leaves the run without ending
+it, so the checkpoint stays: `leavingRun` is then "keep", and the router sends `keepRun`. The run comes back as it was
+at the last cleared wave, not as it was when the player left. While `resumeWave` is null there is nothing to come back
+to, and only End Run is offered.
 
 Continue on the main menu (`composables/resumeRun.ts`) restores the world and difficulty, starts the map as a fresh
 run would, and passes the checkpoint in the worker `init` message. `restoreCheckpoint` replays the progressive

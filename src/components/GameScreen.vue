@@ -2,8 +2,7 @@
 import { computed, onMounted, onUnmounted, watch } from "vue";
 import { onBeforeRouteLeave, useRouter } from "vue-router";
 import { modalDialogOpen } from "@/composables/Input.js";
-import { saveAndQuit } from "@/composables/saveAndQuit.js";
-import { dispatchCommand } from "@/sim/commandBus.js";
+import { endRun, leaveGame, saveAndQuit } from "@/composables/leaveRun.js";
 import { GameState } from "@/sim/GameRunState.js";
 import { useGameStore } from "@/stores/game.js";
 import { useUiStore } from "@/stores/ui.js";
@@ -35,8 +34,8 @@ const gameUrl = location.href;
 watch(
   () => gameStore.state,
   (state) => {
-    if (state === GameState.GAME_OVER) router.push("/game-over");
-    else if (state === GameState.VICTORY) router.push("/victory");
+    if (state === GameState.GAME_OVER) leaveGame(router, "/game-over");
+    else if (state === GameState.VICTORY) leaveGame(router, "/victory");
   },
   { immediate: true },
 );
@@ -44,7 +43,7 @@ watch(
 // A browser may skip the extra history entry on Back, because no click followed it, and
 // go straight to the screen before the run. The end screens are the only regular way out.
 onBeforeRouteLeave((to) => {
-  if (!gameStore.isInGame || gameStore.keepRunOnLeave) return true;
+  if (!gameStore.isInGame || gameStore.leavingRun) return true;
   if (to.path === "/game-over" || to.path === "/victory") return true;
   askToLeave();
   return false;
@@ -52,7 +51,7 @@ onBeforeRouteLeave((to) => {
 
 function onPopState() {
   // The leave guard answers for a press that reached another route.
-  if (location.href !== gameUrl) return;
+  if (location.href !== gameUrl || gameStore.leavingRun) return;
   // Every Back press consumes the extra history entry, so every press restores it.
   history.pushState(history.state, "", gameUrl);
   askToLeave();
@@ -76,7 +75,7 @@ function askToLeave() {
       ...answers,
       message: "No wave is cleared yet, so there is nothing to resume later. Leaving ends the run.",
       confirmLabel: "End Run",
-      onConfirm: endRun,
+      onConfirm: confirmEndRun,
     });
   } else {
     uiStore.showConfirm({
@@ -87,16 +86,15 @@ function askToLeave() {
         leaveDialogOpen = false;
         saveAndQuit(router);
       },
-      alternative: { label: "End Run", onChoose: endRun },
+      alternative: { label: "End Run", onChoose: confirmEndRun },
     });
   }
   leaveDialogOpen = true;
 }
 
-function endRun() {
+function confirmEndRun() {
   leaveDialogOpen = false;
-  dispatchCommand({ commandId: 0, type: "action:endRun" });
-  router.push("/game-over");
+  endRun(router);
 }
 
 onMounted(() => {

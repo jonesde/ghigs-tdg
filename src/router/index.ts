@@ -55,7 +55,7 @@ router.beforeEach(async (to: RouteLocationNormalized, from: RouteLocationNormali
   // Leaving /game — dispose the worker, wait for the "disposed" ack so the
   // final persist flush is not dropped, then terminate and save progress (fix #3).
   if (from.name === "game" && to.name !== "game" && gameStore.worker) {
-    await awaitDisposeWorker(gameStore.worker, gameStore.keepRunOnLeave);
+    await awaitDisposeWorker(gameStore.worker, gameStore.leavingRun === "keep");
   }
 
   if (prevState === GameState.GAME_OVER && to.name !== "game-over" && to.name !== "victory") {
