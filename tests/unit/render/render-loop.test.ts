@@ -30,6 +30,18 @@ describe("RenderLoop", () => {
     loop.stop();
   });
 
+  it("logs a later error that differs from the last one", () => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    const messages = ["bad frame", "bad frame", "bad texture"];
+    const loop = new RenderLoop(() => {
+      throw new Error(messages.shift());
+    });
+    loop.start();
+    for (let frame = 0; frame < 3; frame++) globalThis.flushRaf();
+    loop.stop();
+    expect(logged).toHaveBeenCalledTimes(2);
+  });
+
   it("stays stopped when the frame itself stops it", () => {
     const renderFrame = vi.fn(() => loop.stop());
     const loop = new RenderLoop(renderFrame);

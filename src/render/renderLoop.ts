@@ -1,11 +1,11 @@
 // Drives one callback per animation frame until stopped. A frame that throws must not
 // end the loop: SvgGameRoot acks snapshots from it, and without acks the worker stops
-// posting. The error is logged once, because the same fault usually repeats 60 times a
-// second.
+// posting. A repeat of the last error is not logged again, because the same fault usually
+// repeats 60 times a second.
 export class RenderLoop {
   private frameHandle: number | null = null;
   private running = false;
-  private errorLogged = false;
+  private lastLoggedError = "";
 
   constructor(private readonly renderFrame: () => void) {}
 
@@ -26,8 +26,9 @@ export class RenderLoop {
     try {
       this.renderFrame();
     } catch (error) {
-      if (!this.errorLogged) console.error("Render frame failed", error);
-      this.errorLogged = true;
+      const description = String(error);
+      if (description !== this.lastLoggedError) console.error("Render frame failed", error);
+      this.lastLoggedError = description;
     } finally {
       if (this.running) this.frameHandle = requestAnimationFrame(this.runFrame);
     }

@@ -187,7 +187,11 @@ describe("SoundManager", () => {
 
     afterEach(() => vi.unstubAllGlobals());
 
-    it.each(["pointerdown", "keydown"])("starts the context from the first %s and then stops listening", (gesture) => {
+    it.each([
+      "pointerdown",
+      "pointerup",
+      "keydown",
+    ])("starts the context from the first %s and then stops listening", (gesture) => {
       SuspendedAudioContext.resumeAllowed = true;
       window.dispatchEvent(new Event(gesture));
       const context = sm.audioContext;

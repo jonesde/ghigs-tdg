@@ -26,7 +26,7 @@ const MASTER_GAIN = 0.9;
 const NOISE_BUFFER_SECONDS = 0.25;
 const SILENT_GAIN = 0.0001;
 const RELEASE_GAIN = 0.001;
-const UNLOCK_EVENTS = ["pointerdown", "keydown"] as const;
+const UNLOCK_EVENTS = ["pointerdown", "pointerup", "keydown"] as const;
 
 const PHRASES: Partial<Record<SoundName, ToneVoice[]>> = {
   upgrade: [
@@ -266,7 +266,7 @@ export class SoundManager {
   }
 
   // A muted player opens no context, and a touch pointerdown is not yet a gesture the
-  // browser accepts, so the listeners stay until the context runs.
+  // browser accepts (its pointerup is), so the listeners stay until the context runs.
   private unlock = (): void => {
     if (!this.enabled) return;
     this.ensure();

@@ -5,6 +5,7 @@ import { nextTick } from "vue";
 import SvgGameRoot from "@/components/SvgGameRoot.vue";
 import type { GameEngine } from "@/sim/GameEngine.js";
 import { progressiveConfigFromMap } from "@/sim/grid/ProgressiveMap.js";
+import { ParticleSystem } from "@/sim/ParticleSystem.js";
 import type { SimulationSnapshot } from "@/sim/SimulationSnapshot.js";
 import { buildSnapshot } from "@/sim/SnapshotSerializer.js";
 import { getLatestSnapshot } from "@/sim/SnapshotStore.js";
@@ -106,6 +107,22 @@ describe("SvgGameRoot", () => {
     globalThis.flushRaf();
     globalThis.flushRaf();
     expect(ackedFrames()).toHaveLength(3);
+  });
+
+  it("ages effects by the simulated time between drawn snapshots, not by one worker tick", async () => {
+    const wrapper = await mountRun();
+    const aged = vi.spyOn(ParticleSystem.prototype, "update");
+    const first = buildSnapshot(engine, 1 / 60);
+    const deliverAt = (simSeconds: number, frameId: number) => {
+      deliver({ ...first, frameId, meta: { ...first.meta, simSeconds } });
+      globalThis.flushRaf();
+    };
+    deliverAt(10, first.frameId);
+    aged.mockClear();
+    deliverAt(10 + 3 / 60, first.frameId + 1);
+    expect(aged).toHaveBeenCalledTimes(1);
+    expect(aged.mock.calls[0]![0]).toBeCloseTo(3 / 60, 6);
+    wrapper.unmount();
   });
 
   it("clears the snapshot mirror for the next run on unmount, and keeps it clear", async () => {

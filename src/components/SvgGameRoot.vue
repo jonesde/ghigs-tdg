@@ -1188,7 +1188,7 @@ function drawSnapshot(snapshot: SimulationSnapshot, frameStartedAt: number, fram
     projectileManager.syncFromGameEngine(snapshot.projectiles);
     projectilesMs = spanEnd(perfEnabled, "render.projectiles", projectilesStartedAt);
     // Particles are simulated on the main thread: the worker ships sparse spawn
-    // requests, and the main-thread ParticleSystem advances once per posted
+    // requests, and the main-thread ParticleSystem advances once per rendered
     // snapshot on the game clock (frozen while paused, scaled by timeScale).
     const particlesStartedAt = spanStart(perfEnabled);
     particleManager.syncFromGameEngine(mainParticleSystem.getRenderData());
