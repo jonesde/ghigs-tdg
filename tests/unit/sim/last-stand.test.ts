@@ -23,14 +23,15 @@ describe("Last Stand", () => {
     enemy.x = center.x + 20;
     enemy.y = center.y;
     const hpBefore = enemy.hp;
+    enemy.applyStun(10);
 
     expect(applyCommand(engine, { commandId: 1, type: "action:lastStand" })).toBe(true);
     expect(enemy.hp).toBeLessThan(hpBefore);
-    expect(enemy.stunTimer).toBeGreaterThan(0);
+    const { cooldownSeconds, stunSeconds } = getGameContent().towers.baseDefense.lastStand;
+    expect(enemy.stunTimer).toBeCloseTo(stunSeconds, 6);
     const { stuns } = engine.projectileManager!.getRenderVisualEffects();
     expect(stuns.map((stun) => stun.targetId)).toEqual([enemy.id]);
-    const cooldown = getGameContent().towers.baseDefense.lastStand.cooldownSeconds;
-    expect(engine.lastStandCooldown()).toBeCloseTo(cooldown, 6);
+    expect(engine.lastStandCooldown()).toBeCloseTo(cooldownSeconds, 6);
     expect(applyCommand(engine, { commandId: 2, type: "action:lastStand" })).toBe(false);
   });
 });

@@ -559,6 +559,12 @@ export class Enemy {
     this.stunTimer += addedSeconds;
   }
 
+  // For Last Stand, whose long cooldown already limits it.
+  applyUncappedStun(duration: number) {
+    const seconds = this.type === "boss" ? duration * getGameContent().enemies.bossStunReduction : duration;
+    this.stunTimer = Math.max(this.stunTimer, seconds);
+  }
+
   applyBurn(dps: number, duration: number, sourceTowerId?: string) {
     // One burn per tower, and the burns of different towers add up to enemies.maxBurnStacks.
     // A tower's weaker hit leaves its running burn alone while that has more damage left to

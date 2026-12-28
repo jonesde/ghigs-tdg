@@ -2385,7 +2385,7 @@ export class GameEngine {
       const dealt = enemy.takeDamage(enemy.maxHp * share, armorIgnoringHit) ?? 0;
       defense.totalDamageDealt += dealt;
       defense.waveDamage += dealt;
-      enemy.applyStun(settings.stunSeconds);
+      enemy.applyUncappedStun(settings.stunSeconds);
       this.projectileManager?.markStunned(enemy);
       enemy.applyKnockback(settings.knockbackTiles * grid.tileSize);
     });

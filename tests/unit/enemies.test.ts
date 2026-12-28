@@ -464,6 +464,18 @@ describe("Enemy", () => {
       expect(enemy.stunTimer).toBeCloseTo(1.0 * getGameContent().enemies.bossStunReduction, 4);
     });
 
+    it("runs an uncapped stun in full beside the capped ones, shorter on a boss", () => {
+      const enemy = spawn("minion", 1, 0, 1);
+      enemy.applyStun(10);
+      enemy.applyUncappedStun(1.2);
+      expect(enemy.stunTimer).toBeCloseTo(1.2, 8);
+      enemy.applyUncappedStun(0.4);
+      expect(enemy.stunTimer).toBeCloseTo(1.2, 8);
+      const boss = spawn("boss", 1, 0, 1);
+      boss.applyUncappedStun(1.2);
+      expect(boss.stunTimer).toBeCloseTo(1.2 * getGameContent().enemies.bossStunReduction, 8);
+    });
+
     it("truncates a single over-cap stun to stunCapPerSecond", () => {
       const enemy = new Enemy("minion", 1, 0, grid, 1, 0);
       enemy.applyStun(2.0);
@@ -638,15 +650,15 @@ describe("Enemy", () => {
       const enemy = spawn("minion", 1, 0, 1);
       enemy.applyStun(1.0);
       expect(enemy.stunTimer).toBeCloseTo(stunCapPerSecond, 4);
-      tickEnemy(enemy, 0.5);
-      expect(enemy.stunTimer).toBeCloseTo(stunCapPerSecond - 0.5, 4);
+      tickEnemy(enemy, stunCapPerSecond / 2);
+      expect(enemy.stunTimer).toBeCloseTo(stunCapPerSecond / 2, 4);
     });
 
     it("does not move while stunned", () => {
       const enemy = spawn("minion", 1, 0, 1);
       const startX = enemy.x;
       enemy.applyStun(1.0);
-      tickEnemy(enemy, 0.5);
+      tickEnemy(enemy, stunCapPerSecond / 2);
       expect(enemy.x).toBe(startX);
     });
 
@@ -889,7 +901,7 @@ describe("Enemy", () => {
       // The empty manager stub leaves the breach lookups unset, so
       // evaluateBreachDecision early-returns and the recovery is the only actor.
       const manager = {} as unknown as Parameters<Enemy["computeIntent"]>[1];
-      if (stunSeconds > 0) enemy.applyStun(stunSeconds);
+      if (stunSeconds > 0) enemy.applyUncappedStun(stunSeconds);
       return { enemy, manager };
     }
 
@@ -930,12 +942,8 @@ describe("Enemy", () => {
       const grid = new Grid(makeBastionMap());
       const physicsWorld = new PhysicsWorld(grid);
       try {
-        // Stun credit caps at stunCapPerSecond per window, so the stun
-        // holds for the cap, not the full recovery window. Step inside the
-        // cap: no nudge may fire while the park is stun-held.
         const { enemy, manager } = makePinnedWalker(grid, physicsWorld, 10);
-        expect(enemy.stunTimer).toBeCloseTo(stunCapPerSecond, 8);
-        const steps = Math.ceil(0.6 / fixedDeltaSeconds);
+        const steps = Math.ceil(getGameContent().enemies.stuckRecoverySeconds / fixedDeltaSeconds);
         for (let step = 0; step < steps; step++) enemy.computeIntent(fixedDeltaSeconds, manager);
         expect(enemy.stunTimer).toBeGreaterThan(0);
         expect(enemy.ballisticTimer).toBe(0);
