@@ -19,7 +19,7 @@ Defend your base against 100 waves of enemies across 36 procedurally-generated m
 
 ### Game Features
 - **36 maps** across 3 regions, each with increasing difficulty and different gem multipliers (region names are themed — Verdant Marches, Sunscorch Coast, Thornpeak Wilds in the default theme)
-- **Map themes** selectable from the main menu or the map-select screen: swap the visual identity of towers, enemies and maps (tower and enemy sprites, tile images, base art, spawn and site art, region map images, region names, menu background) without affecting gameplay stats; the Aftermath and Chrithmath themes also ship a full maps catalog override with their own level boards
+- **Map themes** selectable from the main menu or the map-select screen: swap the visual identity of towers, enemies and maps (tower and enemy sprites, ground, base art, spawn and site art, region map images, region names, menu background) without affecting gameplay stats; the Aftermath and Chrithmath themes also ship a full maps catalog override with their own level boards
 - **8 tower types** with 2 specializations each (A or B), chosen when a level 4 tower upgrades to level 5
 - **11 enemy types** including runners, armored tanks, shielded units, healers and menders, four kinds of flyers, and bosses with rolled abilities
 - **Armor, shields, and execute**: flat armor punishes small hits (Heavy, Sniper, Railgun, and Fragment pierce it), Rapid shreds shields, Marksman executes low-health enemies
