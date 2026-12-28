@@ -65,6 +65,7 @@ describe("SvgGameRoot", () => {
     engine = createTestEngine(mapIndex);
     gameStore.initMap(mapIndex, engine.runState.map!, null);
     const wrapper = mount(SvgGameRoot, { global: { plugins: [pinia] } });
+    await vi.waitUntil(() => workers.length > 0, { timeout: 4000 });
     await settle();
     return wrapper;
   }

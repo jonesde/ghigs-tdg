@@ -11,6 +11,7 @@ import { useGameStore } from "@/stores/game.js";
 import { useMapThemeStore } from "@/stores/mapTheme.js";
 import { usePersistStore } from "@/stores/persist.js";
 import { useUiStore } from "@/stores/ui.js";
+import { waitForPath } from "../../helpers/navigation.js";
 
 interface MountResult {
   pinia: ReturnType<typeof createPinia>;
@@ -205,8 +206,7 @@ describe("MapSelect", () => {
     const playButton = wrapper.find(".details-play-btn");
     expect(playButton.text()).toBe("Play");
     await playButton.trigger("click");
-    await flushNavigation();
-    expect(router.currentRoute.value.path).toBe("/game");
+    await waitForPath(router, "/game");
   });
 
   it("starts the map on double click", async () => {
@@ -214,8 +214,7 @@ describe("MapSelect", () => {
     const { pinia, gameStore, persistStore, uiStore, router } = mountMapSelect();
     const wrapper = mount(MapSelect, { global: { plugins: [router, pinia] } });
     await markerByLabel(wrapper, "1")!.trigger("dblclick");
-    await flushNavigation();
-    expect(router.currentRoute.value.path).toBe("/game");
+    await waitForPath(router, "/game");
   });
 
   it("shows an on-map play button under the pre-selected map level and starts from it", async () => {
@@ -226,8 +225,7 @@ describe("MapSelect", () => {
     const playButton = wrapper.find(".map-play-button");
     expect(playButton.exists()).toBe(true);
     await playButton.trigger("click");
-    await flushNavigation();
-    expect(router.currentRoute.value.path).toBe("/game");
+    await waitForPath(router, "/game");
   });
 
   it("keeps locked markers inert and disables the Play button", async () => {
@@ -384,8 +382,7 @@ describe("MapSelect", () => {
     );
     expect(playButton).toBeTruthy();
     playButton!.click();
-    await new Promise((resolve) => setTimeout(resolve, 100));
-    expect(router.currentRoute.value.path).toBe("/game");
+    await waitForPath(router, "/game");
     expect(gameStore.mapIndex).toBe(customRandomMapIndex);
     expect(gameStore.map.seed).toBe(777);
     expect(gameStore.randomMapParams.seed).toBe(777);
@@ -420,8 +417,7 @@ describe("MapSelect", () => {
     );
     expect(playButton).toBeTruthy();
     playButton!.click();
-    await new Promise((resolve) => setTimeout(resolve, 100));
-    expect(router.currentRoute.value.path).toBe("/game");
+    await waitForPath(router, "/game");
     expect(gameStore.mapIndex).toBe(customProgressiveMapIndex);
     expect(gameStore.map.style).toBe("progressive");
     expect(gameStore.map.regionId).toBe(0);
@@ -446,8 +442,7 @@ describe("MapSelect", () => {
       (button) => button.textContent === "Play Progressive Map",
     );
     playButton!.click();
-    await new Promise((resolve) => setTimeout(resolve, 100));
-    expect(router.currentRoute.value.path).toBe("/game");
+    await waitForPath(router, "/game");
     expect(gameStore.map.seed).toBeGreaterThanOrEqual(0);
     expect(gameStore.map.seed).toBeLessThan(999999);
   });

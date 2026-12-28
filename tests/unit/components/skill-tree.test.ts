@@ -11,6 +11,7 @@ import { resetCommandBusForTests } from "@/sim/commandBus.js";
 import { useGameStore } from "@/stores/game.js";
 import { usePersistStore } from "@/stores/persist.js";
 import { useUiStore } from "@/stores/ui.js";
+import { waitForPath } from "../../helpers/navigation.js";
 
 const sellOptionGemCost = getGameContent().economy.sellOptionGemCost;
 
@@ -184,10 +185,10 @@ describe("SkillTree", () => {
     // biome-ignore lint/correctness/noUnusedVariables: unused stores from mount helper
     const { pinia, gameStore, persistStore, uiStore, router } = mountSkillTree();
     const wrapper = mount(SkillTree, { global: { plugins: [router, pinia] } });
+    await router.push("/skill-tree");
     const backBtn = wrapper.findAll("button").find((button) => button.text().includes("Back"))!;
     await backBtn.trigger("click");
-    await new Promise((resolve) => setTimeout(resolve, 100));
-    expect(router.currentRoute.value.path).toBe("/");
+    await waitForPath(router, "/");
   });
 
   it("dims a node until its gems and the node before it are there", async () => {

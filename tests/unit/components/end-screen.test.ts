@@ -9,6 +9,7 @@ import { createFreshGemBreakdown, customProgressiveMapIndex, customRandomMapInde
 import { useGameStore } from "@/stores/game.js";
 import { usePersistStore } from "@/stores/persist.js";
 import { useUiStore } from "@/stores/ui.js";
+import { waitForPath } from "../../helpers/navigation.js";
 
 interface MountResult {
   pinia: ReturnType<typeof createPinia>;
@@ -128,18 +129,17 @@ describe("EndScreen", () => {
     const wrapper = mount(EndScreen, { props: { won: true }, global: { plugins: [router, pinia] } });
     const upgradeBtn = wrapper.findAll("button").find((button) => button.text().includes("Upgrades"))!;
     await upgradeBtn.trigger("click");
-    await new Promise((resolve) => setTimeout(resolve, 100));
-    expect(router.currentRoute.value.path).toBe("/skill-tree");
+    await waitForPath(router, "/skill-tree");
   });
 
   it("navigates to / on return to menu", async () => {
     // biome-ignore lint/correctness/noUnusedVariables: unused stores from mount helper
     const { pinia, gameStore, persistStore, uiStore, router } = mountEndScreen();
     const wrapper = mount(EndScreen, { props: { won: false }, global: { plugins: [router, pinia] } });
+    await router.push("/game-over");
     const menuBtn = wrapper.findAll("button").find((button) => button.text().includes("Main Menu"))!;
     await menuBtn.trigger("click");
-    await new Promise((resolve) => setTimeout(resolve, 100));
-    expect(router.currentRoute.value.path).toBe("/");
+    await waitForPath(router, "/");
   });
 
   it("replays a custom progressive run from the history entry params", async () => {
@@ -161,7 +161,7 @@ describe("EndScreen", () => {
     const wrapper = mount(EndScreen, { props: { won: true }, global: { plugins: [router, pinia] } });
     const replayButton = wrapper.findAll("button").find((button) => button.text() === "Play Again")!;
     await replayButton.trigger("click");
-    await vi.waitUntil(() => gameStore.mapIndex === customProgressiveMapIndex, { timeout: 5000 });
+    await vi.waitUntil(() => gameStore.mapIndex === customProgressiveMapIndex, { timeout: 4000 });
     expect(gameStore.map.style).toBe("progressive");
     expect(gameStore.map.regionId).toBe(1);
     expect(gameStore.map.level).toBe(4);
@@ -184,8 +184,7 @@ describe("EndScreen", () => {
       expect(playNextButton(wrapper).text()).toBe("Play Next: Region 1 Map 2");
 
       await playNextButton(wrapper).trigger("click");
-      await new Promise((resolve) => setTimeout(resolve, 100));
-      expect(router.currentRoute.value.path).toBe("/game");
+      await waitForPath(router, "/game");
       expect(gameStore.mapIndex).toBe(1);
       expect(gameStore.map.regionId).toBe(0);
       expect(gameStore.map.level).toBe(2);

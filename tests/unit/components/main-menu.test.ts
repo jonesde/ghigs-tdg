@@ -13,6 +13,7 @@ import { useGameStore } from "@/stores/game.js";
 import { useMapThemeStore } from "@/stores/mapTheme.js";
 import { usePersistStore } from "@/stores/persist.js";
 import { useUiStore } from "@/stores/ui.js";
+import { waitForPath } from "../../helpers/navigation.js";
 
 const themeBgSvg = "<svg viewBox='0 0 1600 900'><rect width='1600' height='900' fill='themebgmarker'/></svg>";
 
@@ -169,8 +170,7 @@ describe("MainMenu", () => {
     const wrapper = mount(MainMenu, { global: { plugins: [router, pinia] } });
     const selectMapBtn = wrapper.findAll("button").find((button) => button.text().includes("Select Map"))!;
     await selectMapBtn.trigger("click");
-    await flushNavigation();
-    expect(router.currentRoute.value.path).toBe("/map-select");
+    await waitForPath(router, "/map-select");
   });
 
   it("navigates to /skill-tree on skill tree click when not in game", async () => {
@@ -179,8 +179,7 @@ describe("MainMenu", () => {
     const wrapper = mount(MainMenu, { global: { plugins: [router, pinia] } });
     const skillBtn = wrapper.findAll("button").find((button) => button.text().includes("Upgrades"))!;
     await skillBtn.trigger("click");
-    await new Promise((resolve) => setTimeout(resolve, 100));
-    expect(router.currentRoute.value.path).toBe("/skill-tree");
+    await waitForPath(router, "/skill-tree");
   });
 
   it("renders a world card for every theme in the manifest", () => {
@@ -204,7 +203,7 @@ describe("MainMenu", () => {
     themeStore.loadedThemes = {};
     themeStore.menuBackgrounds = {};
     mount(MainMenu, { global: { plugins: [router, pinia] } });
-    await flushNavigation();
+    await vi.waitUntil(() => themeStore.menuBackgrounds["the-aftermath"], { timeout: 4000 });
     // Card previews resolve from the sidecars alone — here the real shipped
     // Aftermath background — while the unselected world is never loaded in full.
     // That is what keeps the rail off the theme-size catalog.
@@ -274,10 +273,9 @@ describe("MainMenu", () => {
     const playButton = card.find(".world-play-btn");
     expect(playButton.text()).toBe("▶ Play Region 1 · Map 1");
     await playButton.trigger("click");
-    await flushNavigation();
+    await waitForPath(router, "/map-select");
     expect(persistStore.lastSelectedThemeId).toBe("default");
     expect(persistStore.lastSelectedMapIndex).toBe(0);
-    expect(router.currentRoute.value.path).toBe("/map-select");
   });
 
   it("selects the active world's farthest map without switching worlds", async () => {
@@ -287,10 +285,9 @@ describe("MainMenu", () => {
     const wrapper = mount(MainMenu, { global: { plugins: [router, pinia] } });
     const card = wrapper.findAll(".world-card").find((c) => c.text().includes("Polymath"))!;
     await card.find(".world-play-btn").trigger("click");
-    await flushNavigation();
+    await waitForPath(router, "/map-select");
     expect(persistStore.lastSelectedThemeId).toBe("default");
     expect(persistStore.lastSelectedMapIndex).toBe(14);
-    expect(router.currentRoute.value.path).toBe("/map-select");
   });
 
   it("hides the custom map dialogs until a New Game section button opens them", () => {
@@ -383,8 +380,7 @@ describe("MainMenu", () => {
     );
     expect(playButton).toBeTruthy();
     playButton!.click();
-    await flushNavigation();
-    expect(router.currentRoute.value.path).toBe("/game");
+    await waitForPath(router, "/game");
     expect(gameStore.mapIndex).toBe(customRandomMapIndex);
     expect(gameStore.map.seed).toBe(777);
     expect(gameStore.randomMapParams.seed).toBe(777);
@@ -412,8 +408,7 @@ describe("MainMenu", () => {
     );
     expect(playButton).toBeTruthy();
     playButton!.click();
-    await flushNavigation();
-    expect(router.currentRoute.value.path).toBe("/game");
+    await waitForPath(router, "/game");
     expect(gameStore.mapIndex).toBe(customProgressiveMapIndex);
     expect(gameStore.map.style).toBe("progressive");
     expect(gameStore.map.entryCount).toBe(3);

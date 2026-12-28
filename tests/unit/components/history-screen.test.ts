@@ -82,7 +82,7 @@ describe("HistoryScreen", () => {
   it("replays a custom generated map from its saved parameters", async () => {
     const { wrapper, router } = mountHistory([{ ...campaignEntry, mapIndex: customRandomMapIndex, randomMapParams }]);
     await wrapper.get(".play-btn").trigger("click");
-    await vi.waitUntil(() => router.currentRoute.value.path === "/game", { timeout: 5000 });
+    await vi.waitUntil(() => router.currentRoute.value.path === "/game", { timeout: 4000 });
     const gameStore = useGameStore();
     expect(gameStore.mapIndex).toBe(customRandomMapIndex);
     expect(gameStore.map?.seed).toBe(randomMapParams.seed);

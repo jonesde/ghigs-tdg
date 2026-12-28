@@ -535,6 +535,8 @@ first. Configs posted to the worker must be plain copies (a Pinia proxy fails `p
   the commander workers.
 - `tests/unit/components/` mounts Vue components with Pinia; `tests/setup.ts` provides localStorage, a canvas mock,
   and `performance.now`.
+- No test is retried, so a test that fails sometimes is a bug. Wait for the result (`vi.waitUntil`,
+  `tests/helpers/navigation.ts`) instead of a fixed time, or use fake timers as the worker round trip does.
 - `tests/balance/` (`balanceRunner.ts`, `greedyBot.ts`, `strategyBot.ts`, `matrix.balance.ts`,
   `campaign.balance.ts`) plays whole runs through `applyCommand` with bots and unlock profiles (`fresh`, `mid`,
   `late`, `full`), or the first region as a campaign that spends its gems between maps. The environment variables

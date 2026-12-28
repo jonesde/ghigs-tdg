@@ -11,11 +11,17 @@
  * with a bare mock would break stepping. We therefore override only the two
  * members the worker touches (`postMessage`, `onmessage`) and restore them
  * afterwards.
+ *
+ * Time is Vitest's fake clock: the worker's loop is a setTimeout that measures
+ * performance.now(), so on the real clock a busy machine decides how many ticks
+ * fit into a wait, and the exact snapshot counts below fail at random.
  */
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Command } from "@/sim/Command.js";
 import { Grid } from "@/sim/grid/Grid.js";
 import { getMap } from "@/sim/grid/Map.js";
+import { initNavMesh } from "@/sim/navmesh/recastContext.js";
+import { initPhysics } from "@/sim/physics/rapierContext.js";
 import type { RunCheckpoint } from "@/sim/runCheckpoint.js";
 import type { MainToWorkerMessage, WorkerToMainMessage } from "@/sim/WorkerProtocol.js";
 import { createTestPersistState, createTestThemeBundle } from "../helpers/mock-stores";
@@ -48,9 +54,17 @@ describe("worker round-trip", () => {
   // the worker registered via `self.onmessage = ...`.
   const mockSelf = workerScope;
 
+  // The first init compiles both WASM modules on real threads, which a fake clock
+  // cannot wait for. Later inits resolve at once.
+  beforeAll(async () => {
+    await initPhysics();
+    await initNavMesh();
+  });
+
   // Re-install the capture interceptor before each test (afterEach restores it,
   // so the next test must re-apply it).
   beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "performance"] });
     workerScope.postMessage = (msg: WorkerToMainMessage) => {
       posted.push(msg);
     };
@@ -59,6 +73,7 @@ describe("worker round-trip", () => {
   afterEach(() => {
     workerScope.postMessage = originalPostMessage;
     ackReceived = 0;
+    vi.useRealTimers();
   });
   function sendInit(): void {
     mockSelf.onmessage!({
@@ -74,19 +89,11 @@ describe("worker round-trip", () => {
   function snapshotCount(): number {
     return snapshotMessages(posted).length;
   }
-  function wait(ms: number): Promise<void> {
-    return new Promise((resolve) => setTimeout(resolve, ms));
+  async function wait(milliseconds: number): Promise<void> {
+    await vi.advanceTimersByTimeAsync(milliseconds);
   }
-  // Polls until `condition` is true or `timeoutMs` elapses. Used in place of a
-  // fixed setTimeout wait so the assertions are robust to scheduling contention
-  // when many test files run in parallel (the worker's loop is setTimeout-driven
-  // and a short fixed wait can be starved under load).
   async function waitFor(condition: () => boolean, timeoutMs = 1000, intervalMs = 10): Promise<boolean> {
-    const start = Date.now();
-    while (Date.now() - start < timeoutMs) {
-      if (condition()) return true;
-      await new Promise((resolve) => setTimeout(resolve, intervalMs));
-    }
+    for (let waitedMs = 0; waitedMs < timeoutMs && !condition(); waitedMs += intervalMs) await wait(intervalMs);
     return condition();
   }
 
@@ -182,7 +189,7 @@ describe("worker round-trip", () => {
       },
     });
 
-    await new Promise((resolve) => setTimeout(resolve, 80));
+    await wait(80);
     mockSelf.onmessage!({ data: { type: "dispose" } });
 
     const finalSnapshots = snapshotMessages(posted);
@@ -219,8 +226,6 @@ describe("worker round-trip", () => {
     posted.length = 0;
     await import("@/sim/WorkerEntry.js");
     sendInit();
-    // waitFor instead of a fixed wait: a starved loop can post the baseline after a
-    // fixed window, which would count it against the command's forced post below.
     await waitFor(() => snapshotCount() > 0);
 
     // Paused + idle: only the baseline snapshot was posted.
@@ -362,7 +367,7 @@ describe("worker round-trip", () => {
     driver.stop();
 
     // Posts made after the running start must track the acks the worker actually
-    // received. Tolerance absorbs setTimeout/rAF timer jitter. A command sent
+    // received. The tolerance is the two timers being out of step. A command sent
     // mid-segment would add +1; none is sent here, so upper bound is ackCount.
     const postsAfterStart = snapshotCount() - postsBeforeAckLoop;
     const acks = driver.acks();
