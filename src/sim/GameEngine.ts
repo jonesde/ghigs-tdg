@@ -510,6 +510,7 @@ export class GameEngine {
     this.nextWavePreview = null;
     this.refreshNextWavePreview();
 
+    this._applyStartingBonuses();
     this.waveGraphTracker = new WaveGraphTracker(
       this.runState,
       this.persistState,
@@ -518,7 +519,6 @@ export class GameEngine {
       this.baseDefense,
     );
 
-    this._applyStartingBonuses();
     // Sites stay out of the navmesh. Reservations only block construction.
     this.syncMapSites(null);
 
@@ -2187,6 +2187,7 @@ export class GameEngine {
     setGold(this.runState, checkpoint.gold + refundedGold);
     this.refreshAllTowerBonuses();
     this.runState.baseHealth = Math.min(this.runState.maxBaseHealth, checkpoint.baseHealth);
+    this.waveGraphTracker?.sampleBaseline();
     this.nextWavePreview = null;
     this.refreshNextWavePreview();
     // The save is taken on the clear, before that clear's hold draws its offer, so

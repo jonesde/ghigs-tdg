@@ -66,9 +66,15 @@ export class WaveGraphTracker {
 
     this._containerWidth = waveGraphDotWidth;
     this._maxDots = waveGraphDotCapacity(this._containerWidth);
+    this.sampleBaseline();
+  }
+
+  // Dots report change since this sample. A restored checkpoint calls it again, or the
+  // first dot would count the whole saved run's damage and the fresh map's lower health.
+  sampleBaseline(): void {
     this._prevTotalDamage = this._sumTotalDamage();
-    this._prevGems = persistState.gems;
-    this._intervalMinBaseHealth = runState.baseHealth;
+    this._prevGems = this.persistState.gems;
+    this._intervalMinBaseHealth = this.runState.baseHealth;
   }
 
   update(dt: number): void {
