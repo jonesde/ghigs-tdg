@@ -55,11 +55,6 @@ export class ContactProcessor {
     }
   }
 
-  // Drops all tower contacts while keeping base contacts and pin metrics.
-  clearTowerContacts(): void {
-    this.enemyTowerContact.clear();
-  }
-
   // Process one collision event pair. `started` true = begin contact.
   handleCollision(body1: RAPIER.RigidBody | null, body2: RAPIER.RigidBody | null, started: boolean): void {
     const tag1 = tagFromBody(body1);
@@ -152,10 +147,6 @@ export class ContactProcessor {
         enemy.motionLock = "none";
       }
     }
-  }
-
-  applyToEnemies(enemies: Enemy[]): void {
-    this.applyContactFlags(enemies);
   }
 
   private pickContactTower(enemy: Enemy, towerIds: Set<string> | undefined): Tower | null {

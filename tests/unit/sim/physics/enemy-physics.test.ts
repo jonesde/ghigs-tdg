@@ -63,7 +63,7 @@ describe("Enemy ON branches (body set) driven manually", () => {
     const endDist = Math.hypot(enemy.centerX - baseCenter.x, enemy.centerY - baseCenter.y);
     expect(endDist).toBeLessThan(startDist);
 
-    const bodyPos = physicsWorld.getEnemyPosition(enemy);
+    const bodyPos = enemy.body.translation();
     expect(Math.abs(enemy.x - bodyPos.x)).toBeLessThan(1e-6);
     expect(Math.abs(enemy.y - bodyPos.y)).toBeLessThan(1e-6);
 

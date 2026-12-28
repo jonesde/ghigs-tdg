@@ -238,7 +238,6 @@ describe("undoing a progressive placement with towers built in the undo window",
     expect(engine.runState.selectedTowerId).toBeNull();
     expect([...grid.terrainTowers]).toEqual([`${survivor.tileX},${survivor.tileY}`]);
     expect(grid.blocked.size).toBe(0);
-    expect(grid.blockCount).toBe(0);
 
     place(engine, block);
     expect(buildAt(engine, "sniper", terrain.tileX, terrain.tileY)?.type).toBe("sniper");

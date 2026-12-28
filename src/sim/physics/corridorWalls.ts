@@ -292,22 +292,3 @@ export function buildCorridorSegments(grid: Grid): CorridorSegment[] {
 
   return segments;
 }
-
-export function corridorSegmentsToPolyline(segments: CorridorSegment[]): {
-  vertices: Float32Array;
-  indices: Uint32Array;
-} {
-  const vertices = new Float32Array(segments.length * 4);
-  const indices = new Uint32Array(segments.length * 2);
-  for (let segmentIndex = 0; segmentIndex < segments.length; segmentIndex++) {
-    const segment = segments[segmentIndex]!;
-    const vertexIndex = segmentIndex * 2;
-    vertices[vertexIndex * 2] = segment.x1;
-    vertices[vertexIndex * 2 + 1] = segment.y1;
-    vertices[vertexIndex * 2 + 2] = segment.x2;
-    vertices[vertexIndex * 2 + 3] = segment.y2;
-    indices[segmentIndex * 2] = vertexIndex;
-    indices[segmentIndex * 2 + 1] = vertexIndex + 1;
-  }
-  return { vertices, indices };
-}

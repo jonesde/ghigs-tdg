@@ -56,22 +56,6 @@ export interface GeneratedMap {
   originTileY?: number;
 }
 
-function _carveStraight(tiles: Tile[][], from: Point, nextWaypoint: Point) {
-  let curX = from.x;
-  let curY = from.y;
-  while (curY !== nextWaypoint.y) {
-    tiles[curY]![curX]!.type = "path";
-    tiles[curY]![curX]!.height = 1;
-    curY += Math.sign(nextWaypoint.y - curY);
-  }
-  while (curX !== nextWaypoint.x) {
-    tiles[curY]![curX]!.type = "path";
-    tiles[curY]![curX]!.height = 1;
-    curX += Math.sign(nextWaypoint.x - curX);
-  }
-  tiles[curY]![curX]!.type = "path";
-}
-
 // Carves an axis-aligned corridor between two points. `width` is the intended
 // tile width of the corridor: width<=1 is a single tile, width 2-3 spans 3 tiles,
 // width 4-5 spans 5, and so on (half-extent = floor(width/2)). The previous

@@ -7,11 +7,7 @@ import {
   corridorWallInsetWorld,
   maxGroundEnemyRadiusWorld,
 } from "@/sim/navmesh/navmeshConfig.js";
-import {
-  buildCorridorSegments,
-  type CorridorSegment,
-  corridorSegmentsToPolyline,
-} from "@/sim/physics/corridorWalls.js";
+import { buildCorridorSegments, type CorridorSegment } from "@/sim/physics/corridorWalls.js";
 import { makeBastionMap, makeOneWideCornerMap, makeSerpentineMap } from "../../../helpers/mock-grid.js";
 
 const endpointEpsilon = 1e-6;
@@ -87,17 +83,6 @@ describe("NavMeshBuilder.getCorridorGeometry", () => {
       expect(y).toBeGreaterThanOrEqual(0);
       expect(y).toBeLessThanOrEqual(maxY);
     }
-  });
-});
-
-describe("walkable-tile corridor wall outline", () => {
-  it("emits chamfered boundary segments packed as a polyline", () => {
-    const grid = new Grid(makeBastionMap());
-    const segments = buildCorridorSegments(grid);
-    expect(segments.length).toBeGreaterThan(0);
-    const polyline = corridorSegmentsToPolyline(segments);
-    expect(polyline.vertices.length).toBe(segments.length * 4);
-    expect(polyline.indices.length).toBe(segments.length * 2);
   });
 });
 

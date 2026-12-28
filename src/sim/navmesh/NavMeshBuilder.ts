@@ -180,10 +180,6 @@ export class NavMeshBuilder {
     return path;
   }
 
-  isReachable(startWorld: WorldPoint, goalWorld: WorldPoint): boolean {
-    return this.findPath(startWorld, goalWorld).length > 0;
-  }
-
   nearestWalkableWorld(point: WorldPoint): WorldPoint | null {
     if (!this.navMeshQuery) return null;
     const halfExtents: Vector3 = { x: this.grid.tileSize, y: this.grid.tileSize, z: this.grid.tileSize };

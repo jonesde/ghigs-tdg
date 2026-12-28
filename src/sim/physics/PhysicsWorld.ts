@@ -35,7 +35,7 @@ const corridorGroup = 0x0020;
 const allGroups = 0xffff;
 
 // Query scratch Balls: one shared Ball per PhysicsWorld is reused across every
-// range/cast query (radius reassigned per call) so per-tick query allocation stays
+// range query (radius reassigned per call) so per-tick query allocation stays
 // at zero after construction. compat Balls are pure-JS (no free()), but hoisting
 // still removes the per-query garbage. The counter exists so tests can assert that.
 let scratchBallAllocationCount = 0;
@@ -66,7 +66,7 @@ export class PhysicsWorld {
   // Step length CCD was armed against. GameEngine.update passes the speed-scaled
   // step; setTimeScale restamps live bodies before the next spawn.
   private stepSeconds = fixedDeltaSeconds;
-  // Shared query shape reused by every range/cast query (see module comment).
+  // Shared query shape reused by every range query (see module comment).
   private queryBall: RAPIER.Ball | null = null;
 
   constructor(grid: Grid) {
@@ -381,78 +381,6 @@ export class PhysicsWorld {
       undefined,
       this.isEnemyCollider,
     );
-  }
-
-  castShapeFirstEnemy(
-    originX: number,
-    originY: number,
-    dirX: number,
-    dirY: number,
-    ballRadius: number,
-    maxDistance: number,
-    excluded?: RAPIER.Collider | Set<RAPIER.Collider> | null,
-  ): { enemy: Enemy; collider: RAPIER.Collider } | null {
-    const length = Math.hypot(dirX, dirY) || 1;
-    const velocity = { x: (dirX / length) * maxDistance, y: (dirY / length) * maxDistance };
-    const excludedSet = excluded instanceof Set ? excluded : excluded ? new Set([excluded]) : null;
-    const hit = this.world.castShape(
-      { x: originX, y: originY },
-      0,
-      velocity,
-      this.scratchBall(ballRadius),
-      0,
-      1,
-      true,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      (collider) => {
-        if (excludedSet?.has(collider)) return false;
-        return this.isEnemyCollider(collider);
-      },
-    );
-    if (!hit) return null;
-    const enemy = this.enemyFromCollider(hit.collider);
-    if (!enemy) return null;
-    return { enemy, collider: hit.collider };
-  }
-
-  castShapePierce(
-    originX: number,
-    originY: number,
-    dirX: number,
-    dirY: number,
-    ballRadius: number,
-    maxDistance: number,
-    maxHits: number,
-    cb: (enemy: Enemy) => boolean,
-    groundOnly = false,
-  ): void {
-    const excluded = new Set<RAPIER.Collider>();
-    let hits = 0;
-    while (hits < maxHits) {
-      const result = this.castShapeFirstEnemy(originX, originY, dirX, dirY, ballRadius, maxDistance, excluded);
-      if (!result) break;
-      // Ground-only casts pass over flyers without consuming a pierce slot so
-      // maxHits still lands on hittable ground enemies behind them.
-      if (groundOnly && result.enemy.flyingHeight > 0) {
-        excluded.add(result.collider);
-        continue;
-      }
-      hits++;
-      const keepGoing = cb(result.enemy);
-      if (!keepGoing) break;
-      excluded.add(result.collider);
-    }
-  }
-
-  setEnemyVelocity(enemy: Enemy, vx: number, vy: number): void {
-    enemy.body?.setLinvel({ x: vx, y: vy }, true);
-  }
-
-  getEnemyPosition(enemy: Enemy): { x: number; y: number } | null {
-    return enemy.body ? enemy.body.translation() : null;
   }
 
   step(dt: number = fixedDeltaSeconds): void {

@@ -21,7 +21,6 @@ interface GridLayoutSnapshot {
   worldOriginX: number;
   worldOriginY: number;
   pathVersion: number;
-  blockCount: number;
 }
 
 interface MapData {
@@ -61,7 +60,6 @@ export class Grid {
   pathVersion: number = 0;
   // Null once the set changed outside setReservedTerrain, so the next call always writes.
   private reservedSignature: string | null = null;
-  private _blockCount: number = 0;
 
   constructor(map: MapData) {
     this.width = map.width;
@@ -123,7 +121,6 @@ export class Grid {
       worldOriginX: this.worldOriginX,
       worldOriginY: this.worldOriginY,
       pathVersion: this.pathVersion,
-      blockCount: this._blockCount,
     };
   }
 
@@ -143,11 +140,6 @@ export class Grid {
     this.worldOriginX = snapshot.worldOriginX;
     this.worldOriginY = snapshot.worldOriginY;
     this.pathVersion = snapshot.pathVersion;
-    this._blockCount = snapshot.blockCount;
-  }
-
-  get blockCount(): number {
-    return this._blockCount;
   }
 
   // Replaces the reservation set without bumping pathVersion. The main thread
@@ -213,7 +205,6 @@ export class Grid {
       const towerKey = `${x},${y}`;
       if (this.blocked.has(towerKey)) return false;
       this.blocked.add(towerKey);
-      this._blockCount++;
       this.pathVersion++;
       return true;
     } else {
@@ -237,7 +228,6 @@ export class Grid {
   unregisterTower(x: number, y: number): boolean {
     const towerKey = `${x},${y}`;
     const wasBlocking = this.blocked.delete(towerKey);
-    if (wasBlocking) this._blockCount--;
     const wasGhost = this.ghostTowers.delete(towerKey);
     const wasOnTerrain = this.terrainTowers.delete(towerKey);
     if (!wasBlocking && !wasGhost && !wasOnTerrain) return false;
@@ -257,7 +247,7 @@ export class Grid {
       return;
     }
     const towerKey = `${x},${y}`;
-    if (this.blocked.delete(towerKey)) this._blockCount--;
+    this.blocked.delete(towerKey);
     this.ghostTowers.add(towerKey);
     this.pathVersion++;
   }
@@ -265,16 +255,12 @@ export class Grid {
   // A ghosted path tower is restored to a live blocking state: the key moves
   // back into `blocked` and the navmesh obstacle is re-added at update() time.
   // A restore after a batch clear arrives with the key already out of
-  // ghostTowers, so a path tile always re-blocks idempotently here and the
-  // count only moves when the key was actually missing. Terrain towers never
+  // ghostTowers, so a path tile always re-blocks here. Terrain towers never
   // join `blocked`; the pathVersion bump still refreshes their cuboid.
   clearTowerGhost(x: number, y: number): void {
     const towerKey = `${x},${y}`;
     this.ghostTowers.delete(towerKey);
-    if (this.isPath(x, y) && !this.blocked.has(towerKey)) {
-      this.blocked.add(towerKey);
-      this._blockCount++;
-    }
+    if (this.isPath(x, y)) this.blocked.add(towerKey);
     this.pathVersion++;
   }
 
@@ -284,13 +270,7 @@ export class Grid {
   // wave start clears isGhost on terrain towers before calling this, and those
   // towers are not in the set.
   batchClearGhosts(): void {
-    for (const key of this.ghostTowers) {
-      // Set add is idempotent but the count is not: only count a key that was
-      // not already blocked (e.g. a re-ghosted tile after a prior batch clear).
-      if (this.blocked.has(key)) continue;
-      this.blocked.add(key);
-      this._blockCount++;
-    }
+    for (const key of this.ghostTowers) this.blocked.add(key);
     this.ghostTowers.clear();
     this.pathVersion++;
   }

@@ -170,13 +170,13 @@ describe("Grid", () => {
       grid.setTowerGhost(0, 0);
       expect(grid.blocked.size).toBe(0);
       expect(grid.ghostTowers.size).toBe(0);
-      expect(grid.blockCount).toBe(0);
+      expect(grid.blocked.size).toBe(0);
       expect(grid.pathVersion).toBe(versionBeforeGhost + 1);
 
       grid.clearTowerGhost(0, 0);
       expect(grid.blocked.size).toBe(0);
       expect(grid.ghostTowers.size).toBe(0);
-      expect(grid.blockCount).toBe(0);
+      expect(grid.blocked.size).toBe(0);
       expect(grid.pathVersion).toBe(versionBeforeGhost + 2);
     });
 
@@ -184,18 +184,18 @@ describe("Grid", () => {
       const pathTile = { x: 3, y: 3 };
       expect(grid.isPath(pathTile.x, pathTile.y)).toBe(true);
       grid.registerTower(pathTile.x, pathTile.y);
-      expect(grid.blockCount).toBe(1);
+      expect(grid.blocked.size).toBe(1);
       expect(grid.blocked.has("3,3")).toBe(true);
 
       grid.setTowerGhost(pathTile.x, pathTile.y);
       expect(grid.blocked.has("3,3")).toBe(false);
       expect(grid.ghostTowers.has("3,3")).toBe(true);
-      expect(grid.blockCount).toBe(0);
+      expect(grid.blocked.size).toBe(0);
 
       grid.clearTowerGhost(pathTile.x, pathTile.y);
       expect(grid.blocked.has("3,3")).toBe(true);
       expect(grid.ghostTowers.size).toBe(0);
-      expect(grid.blockCount).toBe(1);
+      expect(grid.blocked.size).toBe(1);
     });
   });
 
@@ -260,14 +260,14 @@ describe("Grid", () => {
       grid.registerTower(3, 3);
       grid.registerTower(4, 3);
       grid.setTowerGhost(3, 3);
-      expect(grid.blockCount).toBe(1);
+      expect(grid.blocked.size).toBe(1);
       grid.batchClearGhosts();
       expect(grid.blocked.has("3,3")).toBe(true);
       expect(grid.ghostTowers.size).toBe(0);
-      expect(grid.blockCount).toBe(2);
+      expect(grid.blocked.size).toBe(2);
       const versionAfterBatch = grid.pathVersion;
       grid.batchClearGhosts();
-      expect(grid.blockCount).toBe(2);
+      expect(grid.blocked.size).toBe(2);
       expect(grid.pathVersion).toBe(versionAfterBatch + 1);
     });
 
@@ -275,12 +275,12 @@ describe("Grid", () => {
       grid.registerTower(3, 3);
       grid.setTowerGhost(3, 3);
       grid.batchClearGhosts();
-      expect(grid.blockCount).toBe(1);
+      expect(grid.blocked.size).toBe(1);
       grid.clearTowerGhost(3, 3);
       expect(grid.blocked.has("3,3")).toBe(true);
-      expect(grid.blockCount).toBe(1);
+      expect(grid.blocked.size).toBe(1);
       grid.clearTowerGhost(3, 3);
-      expect(grid.blockCount).toBe(1);
+      expect(grid.blocked.size).toBe(1);
     });
   });
 

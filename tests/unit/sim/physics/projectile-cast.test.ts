@@ -3,7 +3,6 @@
 
 import { createPinia, setActivePinia } from "pinia";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { Enemy } from "@/sim/enemies/Enemy.js";
 import { EnemyManager } from "@/sim/enemies/EnemyManager.js";
 import { Grid } from "@/sim/grid/Grid.js";
 import { getMap } from "@/sim/grid/Map.js";
@@ -17,110 +16,6 @@ import { mockDefaultTheme } from "../../../helpers/mock-stores.js";
 
 // Explicit sweep ball for these query tests. Gameplay hits use the glyph radius plus slop.
 const ball = 11;
-
-describe("PhysicsWorld swept casts", () => {
-  let grid: Grid;
-  let pw: PhysicsWorld;
-  beforeEach(() => {
-    grid = new Grid(getMap(0));
-    pw = new PhysicsWorld(grid);
-  });
-  afterEach(() => {
-    pw.dispose();
-  });
-
-  function addAt(x: number, y: number): Enemy {
-    const e = new Enemy("minion", 1, 0, grid, 1);
-    e.x = x;
-    e.y = y;
-    e.centerX = x;
-    e.centerY = y;
-    pw.addEnemy(e);
-    return e;
-  }
-
-  function addFlyerAt(x: number, y: number): Enemy {
-    const e = new Enemy("flyer", 1, 0, grid, 1);
-    e.x = x;
-    e.y = y;
-    e.centerX = x;
-    e.centerY = y;
-    pw.addEnemy(e);
-    return e;
-  }
-
-  it("continuous cast catches an enemy a discrete check would tunnel past", () => {
-    addAt(200, 200);
-    pw.step();
-    // Origin (100,200), dir +x, sweep covers 300px -> passes through (200,200).
-    const hit = pw.castShapeFirstEnemy(100, 200, 1, 0, ball, 300);
-    expect(hit).not.toBeNull();
-    expect(hit!.enemy.x).toBeCloseTo(200);
-  });
-
-  it("pierce returns multiple enemies along a line, closest-first", () => {
-    addAt(150, 200);
-    addAt(200, 200);
-    addAt(250, 200);
-    pw.step();
-    const hits: number[] = [];
-    pw.castShapePierce(100, 200, 1, 0, ball, 300, 3, (e) => {
-      hits.push(e.x);
-      return true;
-    });
-    expect(hits).toEqual([150, 200, 250]);
-  });
-
-  it("ignores towers/walls and returns only enemies (Risk 3)", () => {
-    // Only a tower on the line: no enemy -> must be ignored (null).
-    pw.rebuildTowers({ towers: [{ tileX: 0, tileY: 0, isGhost: false, x: 150, y: 200 }] });
-    pw.step();
-    expect(pw.castShapeFirstEnemy(100, 200, 1, 0, ball, 300)).toBeNull();
-
-    // An enemy behind the tower: cast must return it (tower excluded).
-    const e = addAt(200, 200);
-    pw.step();
-    const hit = pw.castShapeFirstEnemy(100, 200, 1, 0, ball, 300);
-    expect(hit).not.toBeNull();
-    expect(hit!.enemy).toBe(e);
-    // Excluding the enemy's collider leaves only the ignored tower -> null.
-    expect(pw.castShapeFirstEnemy(100, 200, 1, 0, ball, 300, hit!.collider)).toBeNull();
-  });
-
-  it("ground-only casts pass over a flyer without consuming a pierce slot", () => {
-    addFlyerAt(150, 200);
-    const ground = addAt(250, 200);
-    pw.step();
-    const hits: number[] = [];
-    pw.castShapePierce(
-      100,
-      200,
-      1,
-      0,
-      ball,
-      300,
-      1,
-      (enemy) => {
-        hits.push(enemy.id);
-        return true;
-      },
-      true,
-    );
-    expect(hits).toEqual([ground.id]);
-  });
-
-  it("casts without ground-only still hit the flyer first", () => {
-    const flyer = addFlyerAt(150, 200);
-    addAt(250, 200);
-    pw.step();
-    const hits: number[] = [];
-    pw.castShapePierce(100, 200, 1, 0, ball, 300, 1, (enemy) => {
-      hits.push(enemy.id);
-      return false;
-    });
-    expect(hits).toEqual([flyer.id]);
-  });
-});
 
 describe("EnemyManager cast delegate", () => {
   let manager: EnemyManager;

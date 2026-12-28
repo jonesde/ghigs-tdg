@@ -64,7 +64,7 @@ describe("PhysicsWorld — lifecycle & containment (flag OFF, direct constructio
 
     for (let i = 0; i < 120; i++) physicsWorld.step();
 
-    const d = dist(physicsWorld.getEnemyPosition(e1), physicsWorld.getEnemyPosition(e2));
+    const d = dist(e1.body.translation(), e2.body.translation());
     expect(d).toBeGreaterThanOrEqual(2 * e1.radius - 1e-2);
   });
 
@@ -84,15 +84,15 @@ describe("PhysicsWorld — lifecycle & containment (flag OFF, direct constructio
 
     const SPEED = 400;
     for (let i = 0; i < 120; i++) {
-      const pos = physicsWorld.getEnemyPosition(enemy);
+      const pos = enemy.body.translation();
       const dx = baseCenter.x - pos.x;
       const dy = baseCenter.y - pos.y;
       const len = Math.hypot(dx, dy) || 1;
-      physicsWorld.setEnemyVelocity(enemy, (dx / len) * SPEED, (dy / len) * SPEED);
+      enemy.body.setLinvel({ x: (dx / len) * SPEED, y: (dy / len) * SPEED }, true);
       physicsWorld.step();
     }
 
-    const pos = physicsWorld.getEnemyPosition(enemy);
+    const pos = enemy.body.translation();
     const d = Math.hypot(pos.x - baseCenter.x, pos.y - baseCenter.y);
     expect(d).toBeGreaterThanOrEqual(1.5 * grid.tileSize - enemy.radius - 1e-2);
   });
@@ -118,15 +118,15 @@ describe("PhysicsWorld — lifecycle & containment (flag OFF, direct constructio
 
     const SPEED = 300;
     for (let i = 0; i < 200; i++) {
-      const pos = physicsWorld.getEnemyPosition(enemy);
+      const pos = enemy.body.translation();
       const dx = towerCenter.x - pos.x;
       const dy = towerCenter.y - pos.y;
       const len = Math.hypot(dx, dy) || 1;
-      physicsWorld.setEnemyVelocity(enemy, (dx / len) * SPEED, (dy / len) * SPEED);
+      enemy.body.setLinvel({ x: (dx / len) * SPEED, y: (dy / len) * SPEED }, true);
       physicsWorld.step();
     }
 
-    const pos = physicsWorld.getEnemyPosition(enemy);
+    const pos = enemy.body.translation();
     const d = Math.hypot(pos.x - towerCenter.x, pos.y - towerCenter.y);
     expect(d).toBeGreaterThanOrEqual(grid.tileSize / 2 - enemy.radius - 1e-2);
   });
@@ -154,19 +154,19 @@ describe("PhysicsWorld — lifecycle & containment (flag OFF, direct constructio
 
     const SPEED = 200;
     for (let i = 0; i < 120; i++) {
-      physicsWorld.setEnemyVelocity(enemy, pushX * SPEED, pushY * SPEED);
+      enemy.body.setLinvel({ x: pushX * SPEED, y: pushY * SPEED }, true);
       physicsWorld.step();
       // If the enemy somehow drifted onto the corridor centerline, nudge it back out.
-      const pos = physicsWorld.getEnemyPosition(enemy);
+      const pos = enemy.body.translation();
       const cur = grid.tileToWorld(tile.x, tile.y);
       const dx = pos.x - cur.x;
       const dy = pos.y - cur.y;
       if (Math.hypot(dx, dy) < 1e-3) {
-        physicsWorld.setEnemyVelocity(enemy, pushX * SPEED, pushY * SPEED);
+        enemy.body.setLinvel({ x: pushX * SPEED, y: pushY * SPEED }, true);
       }
     }
 
-    const pos = physicsWorld.getEnemyPosition(enemy);
+    const pos = enemy.body.translation();
     const nearest = nearestPathCenter(grid, pos.x, pos.y);
     expect(nearest.distance).toBeLessThanOrEqual(grid.tileSize);
   });
@@ -176,16 +176,16 @@ describe("PhysicsWorld — lifecycle & containment (flag OFF, direct constructio
     enemy.x = enemy.centerX;
     enemy.y = enemy.centerY;
     physicsWorld.addEnemy(enemy);
-    expect(physicsWorld.getEnemyPosition(enemy)).not.toBeNull();
+    expect(enemy.body.translation()).not.toBeNull();
 
     expect(() => physicsWorld.dispose()).not.toThrow();
 
-    // Freeing the world invalidates the backing rigid body; getEnemyPosition must
-    // not resolve to a live position (it either throws or returns null).
+    // Freeing the world invalidates the backing rigid body; its translation
+    // must not resolve to a live position (it either throws or returns null).
     let after = null;
     let threw = false;
     try {
-      after = physicsWorld.getEnemyPosition(enemy);
+      after = enemy.body.translation();
     } catch {
       threw = true;
     }

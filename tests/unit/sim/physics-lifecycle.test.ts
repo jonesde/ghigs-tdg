@@ -124,7 +124,7 @@ describe("ContactProcessor pruning", () => {
     expect(processor.getCorridorPinCount(5)).toBe(0);
   });
 
-  it("removeTower and clearTowerContacts drop tower records but keep base contacts", () => {
+  it("removeTower drops tower records but keeps base contacts", () => {
     const processor = new ContactProcessor({ getEnemyById: () => null, getTowerById: () => null });
     processor.handleCollision(fakeBody({ kind: "enemy", enemyId: 6 }), fakeBody({ kind: "base" }), true);
     processor.handleCollision(
@@ -133,15 +133,6 @@ describe("ContactProcessor pruning", () => {
       true,
     );
     processor.removeTower("tower-gone");
-    expect(processor.getEnemyTowerContact(6)).toBeNull();
-    expect(processor.isEnemyTouchingBase(6)).toBe(true);
-
-    processor.handleCollision(
-      fakeBody({ kind: "enemy", enemyId: 6 }),
-      fakeBody({ kind: "tower", towerId: "tower-other", tileX: 2, tileY: 2 }),
-      true,
-    );
-    processor.clearTowerContacts();
     expect(processor.getEnemyTowerContact(6)).toBeNull();
     expect(processor.isEnemyTouchingBase(6)).toBe(true);
   });
@@ -291,7 +282,6 @@ describe("PhysicsWorld query scratch Balls", () => {
       const allocationsBefore = getPhysicsQueryBallAllocations();
       for (let queryIndex = 0; queryIndex < 20; queryIndex++) {
         physicsWorld.forEachEnemyInRange(10, 10, 50 + queryIndex, () => {});
-        physicsWorld.castShapePierce(0, 0, 1, 0, 5, 100, 3, () => true);
       }
       expect(getPhysicsQueryBallAllocations() - allocationsBefore).toBeLessThanOrEqual(1);
     } finally {
