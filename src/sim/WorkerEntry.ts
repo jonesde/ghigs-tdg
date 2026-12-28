@@ -561,7 +561,14 @@ self.onmessage = async (event: MessageEvent<MainToWorkerMessage>) => {
         } else {
           engine.loadMap(msg.mapIndex);
         }
-        if (msg.checkpoint) engine.restoreCheckpoint(msg.checkpoint);
+        if (msg.checkpoint && !engine.restoreCheckpoint(msg.checkpoint)) {
+          // Cross-module: a toast on the main thread. Without it the fresh map looks like the
+          // resumed run, and its first wave clear overwrites the save.
+          host.notifyUi({
+            type: "showNotification",
+            message: "The saved run could not be restored. A new run was started.",
+          });
+        }
       } catch (err) {
         engine?.dispose();
         engine = null;

@@ -16,8 +16,10 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Command } from "@/sim/Command.js";
 import { Grid } from "@/sim/grid/Grid.js";
 import { getMap } from "@/sim/grid/Map.js";
+import type { RunCheckpoint } from "@/sim/runCheckpoint.js";
 import type { MainToWorkerMessage, WorkerToMainMessage } from "@/sim/WorkerProtocol.js";
 import { createTestPersistState, createTestThemeBundle } from "../helpers/mock-stores";
+import { freshEngine } from "../helpers/simFixtures";
 
 type WorkerMessageHandler = ((event: { data: MainToWorkerMessage }) => void) | null;
 
@@ -467,6 +469,39 @@ describe("worker round-trip", () => {
     const acks = driver.acks();
     expect(postsAfterStart).toBeGreaterThanOrEqual(acks - 2);
     expect(postsAfterStart).toBeLessThanOrEqual(acks + 2);
+    sendDispose();
+  });
+
+  it("tells the player when the saved run cannot be restored, and only then", async () => {
+    gw.self = mockSelf;
+    await import("@/sim/WorkerEntry.js");
+    const saved = freshEngine(36);
+    const checkpoint = saved.captureCheckpoint()!;
+    saved.dispose();
+    const otherBoard = structuredClone(checkpoint);
+    otherBoard.progressive!.config.seed += 1;
+
+    async function noticesAfterResuming(sent: RunCheckpoint): Promise<string[]> {
+      posted.length = 0;
+      mockSelf.onmessage!({
+        data: {
+          type: "init",
+          persistState: createTestPersistState(),
+          themeBundle: createTestThemeBundle(),
+          mapIndex: 36,
+          checkpoint: sent,
+        },
+      });
+      expect(await waitFor(() => posted.some((message) => message.type === "workerReady"))).toBe(true);
+      return posted.flatMap((message) =>
+        message.type === "notifyUi" && message.event.type === "showNotification" ? [message.event.message] : [],
+      );
+    }
+
+    expect(await noticesAfterResuming(checkpoint)).toEqual([]);
+    const notices = await noticesAfterResuming(otherBoard);
+    expect(notices).toHaveLength(1);
+    expect(notices[0]).toContain("could not be restored");
     sendDispose();
   });
 
