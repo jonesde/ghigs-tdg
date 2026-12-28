@@ -57,10 +57,10 @@ effect buffers, and a `meta` block of scalars. Rules that are easy to break:
 - **Schema version.** `snapshotSchemaVersion` is stamped on every snapshot and `SnapshotStore.apply` rejects other
   versions. Bump it when a field changes meaning, so an HMR pairing of old worker and new renderer cannot misdraw.
 - **Generation-gated fields.** Large, rarely changing fields ship only when their generation counter moves:
-  `progressivePlacements` (`layoutGeneration`), `waveGraphDots`, `paths` (grid `pathVersion`), and `gridLayout`
-  (sent until the commander caches it). The engine records the last posted generation. `navMeshCorridor` and
-  `navField` follow `pathVersion` too; `SnapshotStore` writes the last ones, and the accumulated dots, back onto
-  later snapshots, so a `getLatestSnapshot()` reader sees them whenever it starts.
+  `progressivePlacements` (`layoutGeneration`), `waveGraphDots`, `navField` and `navMeshCorridor`
+  (`syncedPathVersion`, the grid `pathVersion` the walk mesh last took), and `gridLayout` (sent until the commander
+  caches it). The engine records the last posted generation. `SnapshotStore` writes the last nav fields, and the
+  accumulated dots, back onto later snapshots, so a `getLatestSnapshot()` reader sees them whenever it starts.
 - **Effects are peeked, then consumed.** Particle, lightning, and stun buffers are read during the build and cleared
   only after a successful `postMessage`, so a dropped snapshot re-ships them. Each effect carries the `simSeconds` it
   resolved at, and the renderer ages it on arrival: an effect that spent its visible life waiting is dropped.

@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { getGameContent } from "@/content/gameContent.js";
 import { Enemy } from "@/sim/enemies/Enemy.js";
 import { GameEngine } from "@/sim/GameEngine.js";
+import { GameState } from "@/sim/GameRunState.js";
 import { WorkerParticleSpawner } from "@/sim/ParticleSystem.js";
 import { snapshotSchemaVersion } from "@/sim/SimulationSnapshot.js";
 import { buildSnapshot } from "@/sim/SnapshotSerializer.js";
@@ -61,6 +62,31 @@ describe("SnapshotSerializer (Phase 5)", () => {
       { towerId: first.id, rank: 1, damage: 50, simSeconds: 12 },
       { towerId: second.id, rank: 2, damage: 20, simSeconds: 12 },
     ]);
+  });
+
+  it("ships the paths of a tower change once the walk mesh has taken it", () => {
+    const engine = makeEngine();
+    engine.waveManager.update = () => {};
+    engine.runState.state = GameState.PLAYING;
+    engine.update(fixedDeltaSeconds);
+    expect(buildSnapshot(engine, 0).navField.spawnReachable).toEqual([true]);
+
+    engine.runState.state = GameState.PAUSED;
+    const wall = engine.towerManager.build("basic", 5, 4, engine.persistState, engine.grid, 0);
+    expect(buildSnapshot(engine, 0).navField).toBeNull();
+    engine.runState.state = GameState.PLAYING;
+    engine.update(fixedDeltaSeconds);
+    const blocked = buildSnapshot(engine, 0);
+    expect(blocked.navField.spawnReachable).toEqual([false]);
+    expect(blocked.navField.pathVersion).toBe(engine.grid.pathVersion);
+    expect(blocked.navMeshCorridor).not.toBeNull();
+
+    wall.takeDamage(1e9);
+    engine.update(fixedDeltaSeconds);
+    expect(buildSnapshot(engine, 0).navField).toBeNull();
+    engine.update(fixedDeltaSeconds);
+    expect(buildSnapshot(engine, 0).navField.spawnReachable).toEqual([true]);
+    expect(buildSnapshot(engine, 0).navField).toBeNull();
   });
 
   it("ships navMeshCorridor and physics debug lines on the first snapshot", () => {

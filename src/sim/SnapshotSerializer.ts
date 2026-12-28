@@ -46,25 +46,19 @@ export function buildSnapshot(
   // renderer never drained survive to the next post instead of being discarded.
   const visualEffects = engine.projectileManager?.getRenderVisualEffects() ?? { lightning: [], stuns: [] };
 
-  // The walkable navmesh corridor (`navMeshCorridor`) is shipped on a
-  // pathVersion change, so a tower placement/sell re-ships the highlight.
+  // Corridor highlight + nav field ship after the walk mesh synced to a tower change, not
+  // on the change itself: the mesh syncs on the next update, so a build while paused or a
+  // wall falling at the end of a tick would ship the old paths and never the new ones.
   const grid = engine.grid;
-  let pathVersionChanged = false;
-  if (grid) {
-    pathVersionChanged = grid.pathVersion !== engine.lastPostedPathVersion;
-    if (pathVersionChanged) {
-      engine.lastPostedPathVersion = grid.pathVersion;
-    }
-  }
+  const pathVersionChanged = grid !== null && engine.syncedPathVersion !== engine.lastPostedPathVersion;
+  if (pathVersionChanged) engine.lastPostedPathVersion = engine.syncedPathVersion;
 
-  // Navmesh corridor highlight + nav field: ship on pathVersion change.
   let navMeshCorridor: SimulationSnapshot["navMeshCorridor"] = null;
   let navField: SimulationSnapshot["navField"] = null;
   if (pathVersionChanged) {
     if (engine.navMeshBuilder) {
       navMeshCorridor = engine.navMeshBuilder.getCorridorGeometry();
     }
-    engine.navDistanceField?.ensureUpToDate(true);
     if (engine.navDistanceField) {
       const fieldSnapshot = engine.navDistanceField.getSnapshot();
       navField = {

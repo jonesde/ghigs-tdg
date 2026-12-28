@@ -157,8 +157,9 @@ export class GameEngine {
   contactProcessor: ContactProcessor | null = null;
   navDistanceField: NavDistanceField | null = null;
   flightDistanceField: FlightDistanceField | null = null;
-  // Last grid.pathVersion we rebuilt tower/corridor colliders + nav field for.
-  private lastPathVersion = -1;
+  // Last grid.pathVersion the walk mesh, tower colliders, and distance fields were synced
+  // at. It trails grid.pathVersion until the next update, so the snapshot gates on it.
+  syncedPathVersion = -1;
   waveManager: WaveManager | null;
   projectileManager: ProjectileManager | null;
   baseDefense: BaseDefense | null = null;
@@ -181,11 +182,11 @@ export class GameEngine {
   waveTopTowers: Array<{ towerId: string; rank: number; damage: number; simSeconds: number }> | null;
   debugPhysicsEnabled: boolean;
   lastScaledDt: number = 0;
-  // Path-version gate for snapshot serialization: the last grid.pathVersion we
-  // included in a posted snapshot. Resets per run so each engine starts clean
-  // (see _initMap). Engine-scoped (not module-scoped) so direct buildSnapshot
-  // callers in tests behave deterministically.
-  lastPostedPathVersion: number = -1;
+  // Path-version gate for snapshot serialization: the last syncedPathVersion we
+  // included in a posted snapshot, null before the first. Resets per run so each
+  // engine starts clean (see _initMap). Engine-scoped (not module-scoped) so direct
+  // buildSnapshot callers in tests behave deterministically.
+  lastPostedPathVersion: number | null = null;
   // Data-feed toggle for the `gridLayout` commander snapshot field (see §1.4). When
   // true, the serializer includes the constant grid layout; the commander worker
   // flips it off after caching the map to keep per-tick cost at zero. Reset per run
@@ -345,11 +346,11 @@ export class GameEngine {
     // Reset the path-version gate so the first snapshot after a (re)load always
     // includes the authoritative paths (the main thread needs them to draw the
     // initial highlights, and to notice reroutes on the first build/sell).
-    this.lastPostedPathVersion = -1;
+    this.lastPostedPathVersion = null;
     // The new grid counts pathVersion from 0 again, so an earlier map's value could match it
     // and skip the first collider and navmesh rebuild. Tower ids restart too, so an unused
     // sell confirm would authorize selling a different tower.
-    this.lastPathVersion = -1;
+    this.syncedPathVersion = -1;
     this.sellConfirmGrants.clear();
     this.lastPostedWaveGraphGeneration = 0;
     this.gridLayoutEnabled = true;
@@ -679,7 +680,7 @@ export class GameEngine {
     // before preStep increments gameSeconds, so the first frame of the attack plays.
     this.tickBossCombat(dt);
 
-    if (this.grid!.pathVersion !== this.lastPathVersion) {
+    if (this.grid!.pathVersion !== this.syncedPathVersion) {
       this.physicsWorld!.rebuildTowers(this.towerManager!);
       const towersConverged = this.navMeshBuilder?.syncTowers(this.towerManager!.towers) ?? true;
       this.navDistanceField?.ensureUpToDate(true);
@@ -699,7 +700,7 @@ export class GameEngine {
         }
       }
       // An unsynced version is not recorded, so the next tick tries again.
-      if (towersConverged) this.lastPathVersion = this.grid!.pathVersion;
+      if (towersConverged) this.syncedPathVersion = this.grid!.pathVersion;
       // Cuboids for this pathVersion now exist. A center inside a live tower
       // tile is where a square just appeared (ghost restore or a build under
       // them). Move them out before the physics step shoves them into a siege.
@@ -2020,7 +2021,7 @@ export class GameEngine {
     this.navDistanceField?.setNavMeshBuilder(this.navMeshBuilder);
     this.navDistanceField?.ensureUpToDate(true);
     this.flightDistanceField?.ensureUpToDate(this.liveTowerAt, grid.pathVersion);
-    this.lastPathVersion = towersConverged ? grid.pathVersion : -1;
+    this.syncedPathVersion = towersConverged ? grid.pathVersion : -1;
     separateEnemiesFromTowers(enemyManager.enemies, towerManager.towers, grid, this.crowdManager);
   }
 
