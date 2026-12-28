@@ -1,6 +1,7 @@
 /** @vitest-environment node */
 import { describe, expect, it } from "vitest";
 import { getGameContent } from "@/content/gameContent.js";
+import { stepSecondsForTimeScale } from "@/sim/stepBudget.js";
 import { firingRange } from "../../helpers/firing-range.js";
 
 const { iceBurstInterval } = getGameContent().towers.tuning;
@@ -29,16 +30,34 @@ describe("stun marks", () => {
     expect(markedIds(range)).toEqual([near.id]);
   });
 
-  it("stay off for enemies the shell killed or whose stun cap is used up", () => {
-    const range = firingRange("cannon", 1, [1]);
-    const killed = range.placeAt(60, 0);
-    killed.hp = 1;
-    const immune = range.placeAt(75, 0);
-    immune.applyStun(10);
-    immune.stunTimer = 0;
-    range.fireAt(killed, 1);
-    expect(killed.hp).toBeLessThanOrEqual(0);
-    expect(markedIds(range)).toEqual([]);
+  it("show on every enemy lightning stuns", () => {
+    const range = firingRange("lightning", 1, []);
+    const struck = range.placeAt(60, 0);
+    const chained = range.placeAt(90, 0);
+    range.fireAt(struck, 1);
+    expect(markedIds(range)).toEqual([struck.id, chained.id]);
+  });
+
+  // At normal speed and at 8x.
+  describe.each([1, 8].map(stepSecondsForTimeScale))("with a step of %f s", (stepSeconds) => {
+    it.each([
+      ["a shell", "cannon", [1]],
+      ["lightning", "lightning", []],
+    ])("stay off for enemies %s killed or whose stun cap is used up", (_label, towerType, addons) => {
+      const range = firingRange(towerType, 1, addons);
+      const killed = range.placeAt(60, 0);
+      killed.hp = 1;
+      const immune = range.placeAt(75, 0);
+      immune.applyStun(10);
+      while (immune.stunTimer > 0) immune.computeIntent(stepSeconds, null);
+      immune.x = killed.x + 15;
+      immune.y = killed.y;
+      const hpBefore = immune.hp;
+      range.fireAt(killed, 1);
+      expect(killed.hp).toBeLessThanOrEqual(0);
+      expect(immune.hp).toBeLessThan(hpBefore);
+      expect(markedIds(range)).toEqual([]);
+    });
   });
 
   it("stay off for sniper stuns", () => {

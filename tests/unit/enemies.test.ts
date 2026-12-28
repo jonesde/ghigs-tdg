@@ -16,7 +16,7 @@ import { NavDistanceField } from "@/sim/navmesh/NavDistanceField.js";
 import { NavMeshBuilder } from "@/sim/navmesh/NavMeshBuilder.js";
 import { NoopParticleSpawner } from "@/sim/ParticleSystem.js";
 import { PhysicsWorld } from "@/sim/physics/PhysicsWorld.js";
-import { fixedDeltaSeconds } from "@/sim/stepBudget.js";
+import { fixedDeltaSeconds, stepSecondsForTimeScale } from "@/sim/stepBudget.js";
 import { useMapThemeStore } from "@/stores/mapTheme.js";
 import { makeBastionMap, makeOneWideCornerMap } from "../helpers/mock-grid";
 import { mockDefaultTheme } from "../helpers/mock-stores.js";
@@ -26,6 +26,8 @@ const enemyTypes = getGameContent().enemies.types;
 const waveHpMult = getGameContent().enemies.waveHpMult;
 const waveDamageMult = getGameContent().enemies.waveDamageMult;
 const { stunCapPerSecond, stunWindowSeconds } = getGameContent().enemies;
+// The steps the engine takes at normal speed and at 8x.
+const stepSizes = [1, 8].map(stepSecondsForTimeScale);
 const enemyWoundDamageReductionPct = getGameContent().economy.enemyWoundDamageReductionPct;
 const difficultyMultTick = getGameContent().economy.difficultyMultTick;
 
@@ -490,19 +492,29 @@ describe("Enemy", () => {
       expect(enemy.stunTimer).toBeCloseTo(stunCapPerSecond - 0.4, 8);
     });
 
-    it("never stuns longer than the cap out of each window, however many towers fire", () => {
+    it.each(stepSizes)("never stuns past the cap in a window, however many towers fire (step %f)", (stepSeconds) => {
       const enemy = new Enemy("minion", 1, 0, grid, 1, 0);
-      const stepSeconds = 0.05;
       const windowCount = 10;
       let stunnedSeconds = 0;
       for (let step = 0; step < (windowCount * stunWindowSeconds) / stepSeconds; step++) {
         for (let towerCount = 0; towerCount < 3; towerCount++) enemy.applyStun(0.15);
-        if (enemy.stunTimer > 0) stunnedSeconds += Math.min(stepSeconds, enemy.stunTimer);
-        enemy.stunTimer = Math.max(0, enemy.stunTimer - stepSeconds);
-        enemy._gameSeconds += stepSeconds;
+        stunnedSeconds += Math.min(stepSeconds, enemy.stunTimer);
+        enemy.computeIntent(stepSeconds, null);
       }
       expect(stunnedSeconds / windowCount).toBeLessThanOrEqual(stunCapPerSecond + 1e-6);
       expect(stunnedSeconds / windowCount).toBeGreaterThan(stunCapPerSecond * 0.8);
+    });
+
+    it.each(stepSizes)("charges a stun in full, and no more, after the last one ran out (step %f)", (stepSeconds) => {
+      const enemy = new Enemy("minion", 1, 0, grid, 1, 0);
+      enemy.applyStun(0.2);
+      while (enemy.stunTimer > 0) enemy.computeIntent(stepSeconds, null);
+      expect(enemy.stunTimer).toBe(0);
+      enemy.applyStun(0.2);
+      expect(enemy.stunTimer).toBeCloseTo(0.2, 8);
+      while (enemy.stunTimer > 0) enemy.computeIntent(stepSeconds, null);
+      enemy.applyStun(10);
+      expect(enemy.stunTimer).toBeCloseTo(stunCapPerSecond - 0.4, 8);
     });
 
     it("shortens a boss stun before charging it", () => {

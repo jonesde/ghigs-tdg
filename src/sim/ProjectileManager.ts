@@ -110,6 +110,8 @@ interface LightningTarget {
   id: number;
   x: number;
   y: number;
+  hp?: number;
+  stunTimer?: number;
   removed?: boolean;
   bounty?: number;
   slowFactor?: number;
@@ -1151,7 +1153,7 @@ export class ProjectileManager {
     if (opts.stunDuration > 0) {
       for (const target of chainTargets) {
         if (target.applyStun) target.applyStun(opts.stunDuration);
-        this.bufferStunEffect({ x: target.x, y: target.y, targetId: target.id, simSeconds: this.simSeconds });
+        this.markStunned(target);
       }
       this.bufferLightningEffect({
         x1: opts.originX,
@@ -1300,15 +1302,12 @@ export class ProjectileManager {
     this.pendingLightning.push(effect);
   }
 
-  private bufferStunEffect(effect: StunVisualEffect): void {
-    this.pendingStuns.push(effect);
-  }
-
-  // For the stuns the player should notice: Last Stand, Ice Burst, and Stun Shell. Snipers, railguns,
-  // and electric fences stun too often to mark. An enemy whose stun cap is used up is not stunned.
-  markStunned(enemy: { id: number; x: number; y: number; hp: number; stunTimer?: number }): void {
-    if (enemy.hp <= 0 || enemy.stunTimer === 0) return;
-    this.bufferStunEffect({ x: enemy.x, y: enemy.y, targetId: enemy.id, simSeconds: this.simSeconds });
+  // For the stuns the player should notice: lightning, Last Stand, Ice Burst, and Stun Shell. Snipers,
+  // railguns, and electric fences stun too often to mark. An enemy whose stun cap is used up is not stunned.
+  markStunned(enemy: { id: number; x: number; y: number; hp?: number; stunTimer?: number }): void {
+    const { id, x, y, hp = 1, stunTimer = 1 } = enemy;
+    if (hp <= 0 || stunTimer <= 0) return;
+    this.pendingStuns.push({ x, y, targetId: id, simSeconds: this.simSeconds });
   }
 
   consumeRenderVisualEffects(): { lightning: LightningVisualEffect[]; stuns: StunVisualEffect[] } {

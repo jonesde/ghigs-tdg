@@ -113,10 +113,11 @@ emerges (`GameEngine.onEnemySpawned`); the player raises it again.
 ### Determinism and random streams
 
 A run is reproducible from (map seed, `runSeed`, command log). The main thread draws a `runSeed` for every new run and
-sends it in `init`; the checkpoint keeps it, so a resumed run has the same one. Balance runs and tests use the
-engine's `defaultRunSeed`. Waves, bosses, and card offers come from the map seed alone, so they are the same on every
-play of a map; combat rolls and progressive block offers differ. `runId` only tells the loads of one engine apart.
-`tests/unit/sim/balance-determinism.test.ts` enforces it. Each kind of draw has its own stream so adding draws in one place does not shift another:
+sends it in `init`; the checkpoint keeps it, so a resumed run has the same one. Balance runs and tests use the engine's
+`defaultRunSeed`. Waves, bosses, and card offers come from the map seed alone, so they are the same on every play of a
+map; combat rolls and progressive block offers differ. `runId` only tells the loads of one engine apart.
+`tests/unit/sim/balance-determinism.test.ts` enforces it. Each kind of draw has its own stream so adding draws in one
+place does not shift another:
 
 | Stream | Seed | Draws |
 |---|---|---|
@@ -234,8 +235,7 @@ spawn weighting, and UI.
 - Stun and slow are budgeted per enemy: the stun time that hits add is capped per one-second window (bosses reduced
   first; a stun that ends no later than the running one costs nothing), and the slow stack product is floored at
   `minSlowFactor`. Burns do add up: one per tower, for at most `maxBurnStacks` towers. `markStunned` draws a mark over
-  a stunned enemy for Last Stand, Ice Burst, and Stun Shell, and lightning marks its own; the other stuns come too
-  often to mark.
+  a stunned enemy for lightning, Last Stand, Ice Burst, and Stun Shell; the other stuns come too often to mark.
 - A wave ends by full clear (`onWaveCleared`: clear gold, checkpoint, medals, maybe a placement hold) or by its timer
   (`onWaveExpired`: straight into the next wave). Both pay milestone and best-wave progress. The victory wave
   cannot expire until it has emitted every enemy, since no later wave would carry its queue.
@@ -445,10 +445,10 @@ and acks. A frame that throws is logged once and still acks, so the run goes on.
 key with the wrong type is damage, and after migration against `PersistStateSchema`. If either fails, it first copies
 the original text to a backup key, then replaces only the damaged entries with their defaults (`repairSavedState`),
 because the next save overwrites the original. There are three backup keys (`ghigs_save_1_backup_1` to `_3`): the first
-keeps the first damaged copy until Reset Profile, and the other two keep the latest ones. API keys are blanked in the copies, and Reset Profile deletes them. Nothing reads the backups; they are
-there for a manual rescue. A migration that
-pays gems runs only for the versions before its own, and never for a save whose version is damaged. A save under a former key (`legacyStorageKeys`) is moved to the current key only while no
-current save exists.
+keeps the first damaged copy until Reset Profile, and the other two keep the latest ones. API keys are blanked in the
+copies, and Reset Profile deletes them. Nothing reads the backups; they are there for a manual rescue. A migration that
+pays gems runs only for the versions before its own, and never for a save whose version is damaged. A save under a
+former key (`legacyStorageKeys`) is moved to the current key only while no current save exists.
 
 `uiStore.overlayPausedSim` is the single owner of the pause that overlays take: the first pausing overlay pauses only
 a running sim, and the run resumes only when the last one closes. `Space` closes open overlays before it toggles

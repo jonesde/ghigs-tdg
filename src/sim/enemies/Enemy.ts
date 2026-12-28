@@ -790,9 +790,8 @@ export class Enemy {
     }
     if (this.slowStack.length === 0) this.slowFactor = 1;
     else this.recalcSlow();
-    if (this.stunTimer > 0) {
-      this.stunTimer -= dt;
-    }
+    // Stops at 0: applyStun would charge a leftover below it as added time.
+    this.stunTimer = Math.max(0, this.stunTimer - dt);
     if (!this.removed) {
       for (let burnIndex = this.burnStack.length - 1; burnIndex >= 0; burnIndex--) {
         const burnEntry = this.burnStack[burnIndex]!;
