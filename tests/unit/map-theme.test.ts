@@ -6,7 +6,7 @@ import chrithmathTheme from "@/render/themes/data/chrithmath.json";
 import defaultTheme from "@/render/themes/data/default-map-theme.json";
 import aftermathTheme from "@/render/themes/data/the-aftermath.json";
 import { hexChannels } from "@/render/themes/fieldFill.js";
-import { DEFAULT_THEME_ID, MAP_THEME_MANIFEST, type MapThemeData } from "@/render/themes/index.js";
+import { DEFAULT_THEME_ID, MAP_THEME_LOADERS, MAP_THEME_MANIFEST, type MapThemeData } from "@/render/themes/index.js";
 import { normalizeThemeImages } from "@/render/themes/normalize.js";
 import { useMapThemeStore } from "@/stores/mapTheme.js";
 import { usePersistStore } from "@/stores/persist.js";
@@ -317,12 +317,24 @@ describe("Map Theme System", () => {
 
     it("keeps the default world active when the saved world fails to load", async () => {
       const store = useMapThemeStore();
-      usePersistStore().lastSelectedThemeId = "removed-world";
+      usePersistStore().lastSelectedThemeId = "the-aftermath";
       const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+      const loaderSpy = vi.spyOn(MAP_THEME_LOADERS["the-aftermath"]!, "load").mockRejectedValue(new Error("offline"));
       await store.preloadDefault();
+      expect(loaderSpy).toHaveBeenCalled();
+      loaderSpy.mockRestore();
       errorSpy.mockRestore();
       expect(store.defaultTheme?.id).toBe(DEFAULT_THEME_ID);
       expect(store.activeTheme?.id).toBe(DEFAULT_THEME_ID);
+      expect(store.activeThemeId).toBe(DEFAULT_THEME_ID);
+    });
+
+    it("selects the default world when the save names one that no longer exists", async () => {
+      const store = useMapThemeStore();
+      const persistStore = usePersistStore();
+      persistStore.lastSelectedThemeId = "removed-world";
+      await store.preloadDefault();
+      expect(persistStore.lastSelectedThemeId).toBe(DEFAULT_THEME_ID);
       expect(store.activeThemeId).toBe(DEFAULT_THEME_ID);
     });
 

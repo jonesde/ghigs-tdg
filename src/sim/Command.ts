@@ -127,5 +127,4 @@ export type Command =
     }
   // Releases living enemies whose routingMode is hold. Filters are optional.
   | { commandId: number; type: "llm:releaseHeld"; wave?: number; spawnIndex?: number }
-  // Deprecated alias for llm:setGridLayoutFeed with enabled toggled. Kept for compat.
   | { commandId: number; type: "llm:setGridLayoutFeed"; enabled: boolean };

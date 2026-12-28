@@ -42,9 +42,9 @@ export const useMapThemeStore = defineStore("mapTheme", () => {
       }
 
       const persistStore = usePersistStore();
-      const savedThemeId = persistStore.lastSelectedThemeId;
-      const resolvedThemeId: MapThemeId =
-        savedThemeId && savedThemeId !== DEFAULT_THEME_ID ? (savedThemeId as MapThemeId) : DEFAULT_THEME_ID;
+      const savedTheme = MAP_THEME_MANIFEST.find((entry) => entry.id === persistStore.lastSelectedThemeId);
+      const resolvedThemeId = savedTheme?.id ?? DEFAULT_THEME_ID;
+      persistStore.lastSelectedThemeId = resolvedThemeId;
       activeThemeId.value = resolvedThemeId;
 
       // The default world stands in for a saved world that fails to load, so the caller
