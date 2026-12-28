@@ -39,7 +39,7 @@ const host = new WorkerHostBindings();
 // generation with a warn instead of delivering a dead run's commands into the fresh
 // engine. Snapshots are stamped with the generation (meta.workerGeneration) so the
 // main thread can correlate. This is the worker-side half of the stale-command guard;
-// the main-thread half is the commandBus epoch (see commandBus.ts).
+// the main-thread half is commandBus.ts, which drops commands sent while no run is mounted.
 let workerGeneration = 0;
 
 export interface QueuedCommandEntry {

@@ -5,7 +5,7 @@ import { ref } from "vue";
 import { createMemoryHistory, createRouter, matchedRouteKey, type Router, type RouterHistory } from "vue-router";
 import GameScreen from "@/components/GameScreen.vue";
 import type { Command } from "@/sim/Command.js";
-import { resetCommandBusForTests, setCommandDispatcher } from "@/sim/commandBus.js";
+import { setCommandDispatcher } from "@/sim/commandBus.js";
 import { GameState } from "@/sim/GameRunState.js";
 import { baseSelectionId } from "@/sim/towers/BaseDefense.js";
 import { useGameStore } from "@/stores/game.js";
@@ -309,8 +309,6 @@ describe("GameScreen", () => {
 
       beforeEach(() => {
         commandTypes.length = 0;
-        // The screens of earlier tests left their commands waiting for a dispatcher.
-        resetCommandBusForTests();
         setCommandDispatcher({ dispatch: (command: Command) => commandTypes.push(command.type) });
       });
       afterEach(() => setCommandDispatcher(null));

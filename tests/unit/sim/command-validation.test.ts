@@ -417,42 +417,19 @@ describe("commandBus", () => {
     expect(received[0]!.commandId).toBeGreaterThan(0);
   });
 
-  it("queues while the dispatcher is null and flushes on register", () => {
-    setCommandDispatcher(null);
-    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
-    try {
-      dispatchCommand({ commandId: 0, type: "action:togglePause" });
-      expect(warnSpy).toHaveBeenCalled();
-    } finally {
-      warnSpy.mockRestore();
-    }
+  it("drops what is sent between two runs, so the next run does not receive it", () => {
     const received: Command[] = [];
-    setCommandDispatcher({
-      dispatch: (command) => {
-        received.push(command);
-      },
-    });
-    expect(received).toHaveLength(1);
-    expect(received[0]!.commandId).toBeGreaterThan(0);
-  });
-
-  it("bounds the null-dispatcher queue and drops oldest", () => {
+    const recorder: CommandDispatcher = { dispatch: (command) => received.push(command) };
+    setCommandDispatcher(recorder);
     setCommandDispatcher(null);
-    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
-    try {
-      for (let index = 0; index < 105; index++) {
-        dispatchCommand({ commandId: 0, type: "action:togglePause" });
-      }
-    } finally {
-      warnSpy.mockRestore();
-    }
-    const received: Command[] = [];
-    setCommandDispatcher({
-      dispatch: (command) => {
-        received.push(command);
-      },
-    });
-    expect(received).toHaveLength(100);
+    const warned = vi.spyOn(console, "warn").mockImplementation(() => {});
+    dispatchCommand({ commandId: 0, type: "action:togglePause" });
+    expect(warned).toHaveBeenCalledOnce();
+    warned.mockRestore();
+    setCommandDispatcher(recorder);
+    expect(received).toEqual([]);
+    dispatchCommand({ commandId: 0, type: "action:lastStand" });
+    expect(received.map((command) => command.type)).toEqual(["action:lastStand"]);
   });
 });
 

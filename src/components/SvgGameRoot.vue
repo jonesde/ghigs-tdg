@@ -1499,10 +1499,11 @@ onUnmounted(() => {
     });
   }
   gameStore.clearWorker();
-  setCommandDispatcher(null);
   // Reset the commander selection so the pause-menu dropdown reflects reality on
-  // the next /game entry (the worker is stopped as a side effect of this call).
+  // the next /game entry (the worker is stopped as a side effect of this call). It
+  // releases the commander's orders, so it goes before the dispatcher does.
   uiStore.setEnemyCommander("none");
+  setCommandDispatcher(null);
   // An overlay still open here would show up on the next screen that reads its flag. No
   // command goes out, because the worker is gone.
   uiStore.initForRun(null);

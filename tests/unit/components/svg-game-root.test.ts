@@ -175,6 +175,32 @@ describe("SvgGameRoot", () => {
     expect(warned).not.toHaveBeenCalled();
   });
 
+  it("stops an active commander while its release orders still have a simulation to go to", async () => {
+    const wrapper = await mountRun();
+    engine.enemyManager!.spawn("minion", 1, 0, 1);
+    deliver(buildSnapshot(engine, 0));
+    const uiStore = useUiStore();
+    // Only the selection: the commander's own worker plays no part in the release.
+    uiStore.enemyCommander = "stubby";
+    const runWorker = currentWorker();
+    const sentBefore = runWorker.posted.length;
+    const warned = vi.spyOn(console, "warn").mockImplementation(() => {});
+    wrapper.unmount();
+    expect(warned).not.toHaveBeenCalled();
+    expect(uiStore.enemyCommander).toBe("none");
+    const sent = runWorker.posted.slice(sentBefore) as { type: string; command?: { type: string } }[];
+    expect(sent.flatMap((message) => (message.command ? [message.command.type] : []))).toEqual([
+      "llm:routeGroup",
+      "llm:setTargeting",
+      "llm:setSpawnOrder",
+    ]);
+
+    const nextRun = await mountRun();
+    expect(currentWorker()).not.toBe(runWorker);
+    expect(currentWorker().posted.filter((message) => message.type === "command")).toEqual([]);
+    nextRun.unmount();
+  });
+
   it("draws with the SVG managers when the WebGL world cannot be set up", async () => {
     sessionStorage.clear();
     vi.spyOn(console, "error").mockImplementation(() => {});

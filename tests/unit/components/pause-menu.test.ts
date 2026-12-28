@@ -7,7 +7,7 @@ import { createMemoryHistory, createRouter } from "vue-router";
 import PauseMenu from "@/components/PauseMenu.vue";
 import { getGameContent } from "@/content/gameContent.js";
 import type { Command } from "@/sim/Command.js";
-import { resetCommandBusForTests, setCommandDispatcher } from "@/sim/commandBus.js";
+import { setCommandDispatcher } from "@/sim/commandBus.js";
 import { useGameStore } from "@/stores/game.js";
 import { usePersistStore } from "@/stores/persist.js";
 import { useUiStore } from "@/stores/ui.js";
@@ -117,7 +117,6 @@ describe("PauseMenu", () => {
   it("changes the difficulty of the run, and shows what its gems pay at", async () => {
     const { pinia, gameStore, persistStore, router } = mountPauseMenu();
     const commands: Command[] = [];
-    resetCommandBusForTests();
     setCommandDispatcher({ dispatch: (command) => commands.push(command) });
     persistStore.setDifficultyTick(4);
     const wrapper = mount(PauseMenu, { global: { plugins: [router, pinia] } });

@@ -2,16 +2,8 @@
 /** @vitest-environment jsdom */
 
 import type RAPIER from "@dimforge/rapier2d-compat";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import type { Command } from "@/sim/Command.js";
-import type { CommandDispatcher } from "@/sim/CommandDispatcher.js";
-import {
-  advanceCommandBusEpoch,
-  dispatchCommand,
-  getCommandBusEpoch,
-  resetCommandBusForTests,
-  setCommandDispatcher,
-} from "@/sim/commandBus.js";
 import { Enemy } from "@/sim/enemies/Enemy.js";
 import { EnemyManager } from "@/sim/enemies/EnemyManager.js";
 import { GameEngine } from "@/sim/GameEngine.js";
@@ -335,72 +327,6 @@ describe("launchEnemy protocol", () => {
     enemy.removed = true;
     expect(() => launchEnemy(enemy, 10, 10)).not.toThrow();
     expect(enemy.ballisticTimer).toBe(0);
-  });
-});
-
-describe("commandBus epoch", () => {
-  afterEach(() => {
-    resetCommandBusForTests();
-  });
-
-  function collectingDispatcher(received: Command[]): CommandDispatcher {
-    return {
-      dispatch: (command) => {
-        received.push(command);
-      },
-    };
-  }
-
-  it("flushes same-epoch queued commands on register", () => {
-    resetCommandBusForTests();
-    setCommandDispatcher(null);
-    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
-    try {
-      dispatchCommand({ commandId: 0, type: "action:togglePause" });
-    } finally {
-      warnSpy.mockRestore();
-    }
-    const received: Command[] = [];
-    setCommandDispatcher(collectingDispatcher(received));
-    expect(received).toHaveLength(1);
-  });
-
-  it("drops stale-epoch commands on flush with a warn", () => {
-    resetCommandBusForTests();
-    setCommandDispatcher(null);
-    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
-    try {
-      dispatchCommand({ commandId: 0, type: "action:togglePause" });
-    } finally {
-      warnSpy.mockRestore();
-    }
-    const epochBefore = getCommandBusEpoch();
-    advanceCommandBusEpoch("test run boundary");
-    expect(getCommandBusEpoch()).toBeGreaterThan(epochBefore);
-    const received: Command[] = [];
-    const flushWarnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
-    try {
-      setCommandDispatcher(collectingDispatcher(received));
-      expect(received).toHaveLength(0);
-      expect(flushWarnSpy).toHaveBeenCalled();
-    } finally {
-      flushWarnSpy.mockRestore();
-    }
-  });
-
-  it("teardown discards pending commands and retires the epoch", () => {
-    resetCommandBusForTests();
-    setCommandDispatcher(null);
-    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
-    try {
-      dispatchCommand({ commandId: 0, type: "action:togglePause" });
-      setCommandDispatcher(null);
-    } finally {
-      warnSpy.mockRestore();
-    }
-    const received: Command[] = [];
-    setCommandDispatcher(collectingDispatcher(received));
-    expect(received).toHaveLength(0);
   });
 });
 

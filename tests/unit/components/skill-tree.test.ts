@@ -7,7 +7,6 @@ import { createMemoryHistory, createRouter } from "vue-router";
 import SkillTree from "@/components/SkillTree.vue";
 import { getGameContent } from "@/content/gameContent.js";
 import { TowerIds } from "@/content/towerIds.js";
-import { resetCommandBusForTests } from "@/sim/commandBus.js";
 import { useGameStore } from "@/stores/game.js";
 import { usePersistStore } from "@/stores/persist.js";
 import { useUiStore } from "@/stores/ui.js";
@@ -241,7 +240,6 @@ describe("SkillTree", () => {
     function mountWithGems(gems: number) {
       // biome-ignore lint/correctness/noUnusedVariables: unused gameStore from mount helper
       const { pinia, gameStore, persistStore, uiStore, router } = mountSkillTree();
-      resetCommandBusForTests();
       persistStore.gems = gems;
       const wrapper = mount(SkillTree, { global: { plugins: [router, pinia] } });
       return { wrapper, persistStore, uiStore };
