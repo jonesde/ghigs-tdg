@@ -963,7 +963,7 @@ function shuffleOffer(offer: number[], rng: () => number): void {
   }
 }
 
-function sameTemplateSet(left: readonly number[], right: readonly number[]): boolean {
+export function sameTemplateSet(left: readonly number[], right: readonly number[]): boolean {
   if (left.length !== right.length) return false;
   const rightSet = new Set(right);
   for (const templateIndex of left) {

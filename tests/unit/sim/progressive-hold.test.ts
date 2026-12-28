@@ -355,6 +355,22 @@ describe("progressive placement hold", () => {
     expect(engine.runState.gold).toBe(goldBefore - cost);
   });
 
+  it("never charges for a re-roll that shows the same blocks again", () => {
+    let paidRerolls = 0;
+    for (let mapIndex = 36; mapIndex < 48; mapIndex++) {
+      initEngine(mapIndex);
+      engine.debug("setWave", 3);
+      engine.runState.gold = 1_000_000;
+      for (let roll = 0; roll < 20; roll++) {
+        const shown = engine.progressiveOffer.slice().sort();
+        if (!engine.rerollProgressiveOffer()) break;
+        paidRerolls++;
+        expect(engine.progressiveOffer.slice().sort(), `map ${mapIndex} roll ${roll}`).not.toEqual(shown);
+      }
+    }
+    expect(paidRerolls).toBeGreaterThan(0);
+  });
+
   it("does not spend or draw when a re-roll is short on gold", () => {
     const left = engine;
     left.debug("setWave", 3);

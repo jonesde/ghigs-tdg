@@ -59,6 +59,7 @@ import {
   progressiveEntryGold,
   replayProgressiveBoard,
   resolveGeneratedMap,
+  sameTemplateSet,
 } from "@/sim/grid/ProgressiveMap.js";
 import type { HostBindings, ThemeBundle } from "@/sim/HostBindings.js";
 import { MapSiteManager } from "@/sim/MapSiteManager.js";
@@ -125,6 +126,10 @@ import { applyUpgradeCostReduction, buildCost, buildSurchargeFor, cashOutAmount 
 // GameRunState's timeScales, so the debug whitelist and cycleTimeScale still
 // recognize the value and no restore path is needed.
 const bossSpeedLimit = 2;
+
+// offerHasAlternative guarantees another set exists, so this many repeats in a row does not
+// happen in practice; it only keeps a re-roll from looping without end.
+const maxRerollDraws = 64;
 
 const victoryWave = getGameContent().economy.victoryWave;
 const startingBaseHealth = getGameContent().economy.startingBaseHealth;
@@ -1826,12 +1831,19 @@ export class GameEngine {
       this.host.notifyUi({ type: "showNotification", message: "Not enough gold to re-roll." });
       return false;
     }
-    if (!offerHasAlternative(board, catalog, this.progressiveChoiceCount(), this.progressiveOffer)) {
+    const choiceCount = this.progressiveChoiceCount();
+    let offer = this.progressiveOffer;
+    if (offerHasAlternative(board, catalog, choiceCount, offer)) {
+      for (let draw = 0; draw < maxRerollDraws && sameTemplateSet(offer, this.progressiveOffer); draw++) {
+        offer = drawBlockOffer(board, catalog, choiceCount, rng);
+      }
+    }
+    if (sameTemplateSet(offer, this.progressiveOffer)) {
       this.host.notifyUi({ type: "showNotification", message: "No other block choices." });
       return false;
     }
     setGold(this.runState, this.runState.gold - cost);
-    this.progressiveOffer = drawBlockOffer(board, catalog, this.progressiveChoiceCount(), rng);
+    this.progressiveOffer = offer;
     return true;
   }
 
