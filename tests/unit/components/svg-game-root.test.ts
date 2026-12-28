@@ -2,10 +2,13 @@ import { mount } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { nextTick } from "vue";
+import { createMemoryHistory, createRouter, type Router } from "vue-router";
 import SvgGameRoot from "@/components/SvgGameRoot.vue";
 import { GameEngine } from "@/sim/GameEngine.js";
+import { customRandomMapIndex } from "@/sim/GameRunState.js";
 import { progressiveConfigFromMap } from "@/sim/grid/ProgressiveMap.js";
 import { ParticleSystem } from "@/sim/ParticleSystem.js";
+import type { RunCheckpoint } from "@/sim/runCheckpoint.js";
 import type { SimulationSnapshot } from "@/sim/SimulationSnapshot.js";
 import { buildSnapshot } from "@/sim/SnapshotSerializer.js";
 import { getLatestSnapshot } from "@/sim/SnapshotStore.js";
@@ -20,6 +23,7 @@ import {
   MockHostBindings,
   mockDefaultTheme,
 } from "../../helpers/mock-stores.js";
+import { campaignCheckpoint } from "../../helpers/run-checkpoints.js";
 
 interface StubWorker {
   posted: { type: string; frameId?: number }[];
@@ -35,8 +39,9 @@ vi.mock("@/sim/WorkerEntry.ts?worker", () => ({
     constructor() {
       workers.push(this);
     }
+    // A real worker gets a structured clone, which throws on a store's proxy.
     postMessage(message: { type: string }): void {
-      this.posted.push(message);
+      this.posted.push(structuredClone(message));
     }
     addEventListener(type: string, listener: EventListener): void {
       this.target.addEventListener(type, listener);
@@ -53,8 +58,13 @@ const progressiveMapIndex = 36;
 describe("SvgGameRoot", () => {
   let engine: GameEngine;
   let gameStore: ReturnType<typeof useGameStore>;
+  let router: Router;
 
-  async function mountRun(prepareSave: (persistStore: PersistStore) => void = () => {}, mapIndex = 0) {
+  async function mountRun(
+    prepareSave: (persistStore: PersistStore) => void = () => {},
+    mapIndex = 0,
+    checkpoint: RunCheckpoint | null = null,
+  ) {
     const pinia = createPinia();
     setActivePinia(pinia);
     prepareSave(usePersistStore());
@@ -62,9 +72,16 @@ describe("SvgGameRoot", () => {
     const themeStore = useMapThemeStore();
     themeStore.defaultTheme = mockDefaultTheme;
     themeStore.activeTheme = mockDefaultTheme;
-    engine = createTestEngine(mapIndex);
+    // The stub worker runs no simulation, so any board does for a custom map.
+    engine = createTestEngine(Math.max(0, mapIndex));
     gameStore.initMap(mapIndex, engine.runState.map!, null);
-    const wrapper = mount(SvgGameRoot, { global: { plugins: [pinia] } });
+    gameStore.pendingCheckpoint = checkpoint;
+    router = createRouter({
+      history: createMemoryHistory(),
+      routes: ["/", "/game"].map((path) => ({ path, component: { template: "<div />" } })),
+    });
+    await router.push("/game");
+    const wrapper = mount(SvgGameRoot, { global: { plugins: [pinia, router] } });
     await vi.waitUntil(() => workers.length > 0, { timeout: 4000 });
     await settle();
     return wrapper;
@@ -118,6 +135,33 @@ describe("SvgGameRoot", () => {
     expect(ackedFrames()).toHaveLength(3);
   });
 
+  it("starts a custom generated map from its parameters", async () => {
+    const params = { width: 20, height: 20, level: 2, style: "open", regionId: 1, seed: 77 };
+    const wrapper = await mountRun(() => {
+      useGameStore().randomMapParams = params;
+    }, customRandomMapIndex);
+    expect(currentWorker().posted[0]).toMatchObject({
+      type: "init",
+      mapIndex: customRandomMapIndex,
+      randomMapParams: params,
+    });
+    wrapper.unmount();
+  });
+
+  it("resumes a custom generated run from its checkpoint", async () => {
+    const randomMapParams = { width: 20, height: 20, level: 2, style: "open", regionId: 1, seed: 77 };
+    const checkpoint = { ...campaignCheckpoint(), mapIndex: customRandomMapIndex, randomMapParams } as RunCheckpoint;
+    const wrapper = await mountRun(
+      () => {
+        useGameStore().randomMapParams = checkpoint.randomMapParams;
+      },
+      customRandomMapIndex,
+      checkpoint,
+    );
+    expect(currentWorker().posted[0]).toMatchObject({ type: "init", checkpoint, randomMapParams });
+    wrapper.unmount();
+  });
+
   it("ages effects by the simulated time between drawn snapshots, not by one worker tick", async () => {
     const wrapper = await mountRun();
     const aged = vi.spyOn(ParticleSystem.prototype, "update");
@@ -155,7 +199,7 @@ describe("SvgGameRoot", () => {
     expect(init.persistState).toMatchObject({ gems: 12, unlocked: expect.any(Object) });
     expect(JSON.stringify(init)).not.toContain("not-a-real-key");
 
-    const slice = { gems: 20, themeProgress: {}, activeWaves: {}, runHistory: [], bankedRewards: null };
+    const slice = { gems: 20, themeProgress: {}, runHistory: [], bankedRewards: null };
     const flush = { type: "schedulePersistSave", state: slice };
     currentWorker().target.dispatchEvent(new MessageEvent("message", { data: flush }));
     expect(usePersistStore().gems).toBe(20);

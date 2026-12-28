@@ -1364,7 +1364,10 @@ onMounted(async () => {
     persistState,
     themeBundle,
     mapIndex: gameStore.mapIndex,
-    randomMapParams: gameStore.randomMapParams ?? undefined,
+    // Like the other copies here: the store's object is a proxy, which postMessage refuses.
+    randomMapParams: gameStore.randomMapParams
+      ? (JSON.parse(JSON.stringify(gameStore.randomMapParams)) as Record<string, unknown>)
+      : undefined,
     perf: perfEnabled,
     // Custom progressive runs carry no catalog index; the worker rebuilds the
     // start board from these params, so they must ride the init message.
