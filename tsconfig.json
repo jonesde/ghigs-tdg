@@ -24,7 +24,8 @@
     "src/**/*.vue",
     "tests/**/*.ts",
     "vite.config.ts",
-    "vitest.config.ts"
+    "vitest.config.ts",
+    "vitest.balance.config.ts"
   ],
   "exclude": [
     "node_modules",

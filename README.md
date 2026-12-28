@@ -84,7 +84,7 @@ No UI component libraries — all styling uses scoped CSS with CSS custom proper
 ## Build & Run
 
 ### Prerequisites
-- Node.js 18+
+- Node.js 20.19+ (the test tools need it; the deploy workflow uses 22)
 - npm
 
 ### Development

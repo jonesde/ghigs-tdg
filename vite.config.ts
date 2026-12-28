@@ -1,6 +1,6 @@
 import { resolve } from "node:path";
 import vue from "@vitejs/plugin-vue";
-import { defineConfig, type ConfigEnv } from "vite";
+import { type ConfigEnv, defineConfig } from "vite";
 
 // Project Pages lives at /<repo>/. CI passes PAGES_BASE_PATH from configure-pages
 // ("" is a user site or custom domain, served at /). Dev stays at / so local work
