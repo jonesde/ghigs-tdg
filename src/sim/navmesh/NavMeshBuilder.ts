@@ -17,6 +17,12 @@ export interface WorldPoint {
   y: number;
 }
 
+// Detour's tile cache drops a rebuild without an error once 64 mesh tiles are pending, and one
+// obstacle request can touch 8 of them.
+const obstacleRequestsPerFlush = 8;
+// Each update call rebuilds one mesh tile, so a full flush needs 64.
+const maxUpdateIterations = 256;
+
 export class NavMeshBuilder {
   private grid: Grid;
   private navMesh: NavMesh | null = null;
@@ -196,23 +202,16 @@ export class NavMeshBuilder {
   }
 
   // Applies every queued obstacle request to the live navmesh. `tileCache.update`
-  // rebuilds up to 64 affected tiles per call and reports `upToDate` once the
-  // queue is drained, so we must loop until it settles (capped to avoid a hang if
-  // the navmesh never converges). Returns whether the queue converged; callers
-  // force a distance-field refresh + crowd re-request on false instead of routing
-  // on a half-applied obstacle set.
+  // rebuilds one affected tile per call and reports `upToDate` once the queue is
+  // drained, so we must loop until it settles (capped to avoid a hang if the
+  // navmesh never converges). Returns whether the queue converged.
   private applyTileCacheUpdates(): boolean {
     if (!this.tileCache || !this.navMesh) return false;
-    const maxUpdateIterations = 16;
-    let updateResult = { upToDate: false };
     for (let iteration = 0; iteration < maxUpdateIterations; iteration++) {
-      updateResult = this.tileCache.update(this.navMesh);
-      if (updateResult.upToDate) return true;
+      if (this.tileCache.update(this.navMesh).upToDate) return true;
     }
-    if (!updateResult.upToDate) {
-      console.warn("NavMeshBuilder: tileCache.update did not converge after", maxUpdateIterations, "iterations");
-    }
-    return updateResult.upToDate;
+    console.warn("NavMeshBuilder: tileCache.update did not converge after", maxUpdateIterations, "iterations");
+    return false;
   }
 
   // Registers a tower box obstacle covering the same tile square as the physics cuboid.
@@ -277,33 +276,33 @@ export class NavMeshBuilder {
     this.obstacleRefs.delete(key);
   }
 
-  // Reconciles the live obstacle set with the current tower set. Any non-ghost
-  // tower whose tile has no obstacle yet gets one; any tracked obstacle whose
-  // tower was sold or ghosted is removed. All queue changes are flushed with a
-  // single `tileCache.update` loop at the end. Returns false when an obstacle add
-  // failed or the update queue did not converge, so the caller can force a
-  // distance-field refresh + crowd re-request instead of proceeding silently.
+  // Reconciles the live obstacle set with the current tower set. Any non-ghost path
+  // tower whose tile has no obstacle yet gets one; any tracked obstacle whose tower
+  // was sold or ghosted is removed. A terrain tower stands off the mesh and needs
+  // none. Returns false when an obstacle add failed or the update queue did not
+  // converge, so the caller can try again on the next tick.
   syncTowers(towers: { id: string | number; tileX: number; tileY: number; isGhost: boolean }[]): boolean {
     if (!this.tileCache) return false;
-    let allAddsSucceeded = true;
-    const liveObstacleTiles = new Set<string>();
-    for (const tower of towers) {
-      if (tower.isGhost) continue;
-      const key = `${tower.tileX},${tower.tileY}`;
-      liveObstacleTiles.add(key);
-      if (!this.obstacleRefs.has(key)) {
-        if (this.addTowerObstacleInternal(tower.tileX, tower.tileY) === null) allAddsSucceeded = false;
-      }
-    }
+    let succeeded = true;
+    let queuedRequests = 0;
+    const flushFullQueue = () => {
+      queuedRequests++;
+      if (queuedRequests % obstacleRequestsPerFlush === 0 && !this.applyTileCacheUpdates()) succeeded = false;
+    };
+    const blockingTowers = towers.filter((tower) => !tower.isGhost && this.isWalkableTile(tower.tileX, tower.tileY));
+    const blockedTiles = new Set(blockingTowers.map((tower) => `${tower.tileX},${tower.tileY}`));
     for (const key of Array.from(this.obstacleRefs.keys())) {
-      if (!liveObstacleTiles.has(key)) {
-        const keyParts = key.split(",");
-        const tileX = Number(keyParts[0]);
-        const tileY = Number(keyParts[1]);
-        this.removeTowerObstacleInternal(tileX, tileY);
-      }
+      if (blockedTiles.has(key)) continue;
+      const [tileX, tileY] = key.split(",").map(Number);
+      this.removeTowerObstacleInternal(tileX!, tileY!);
+      flushFullQueue();
     }
-    return this.applyTileCacheUpdates() && allAddsSucceeded;
+    for (const tower of blockingTowers) {
+      if (this.obstacleRefs.has(`${tower.tileX},${tower.tileY}`)) continue;
+      if (this.addTowerObstacleInternal(tower.tileX, tower.tileY) === null) succeeded = false;
+      flushFullQueue();
+    }
+    return this.applyTileCacheUpdates() && succeeded;
   }
 }
 

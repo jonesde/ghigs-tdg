@@ -186,7 +186,9 @@ DetourCrowd owns path following and local avoidance; Rapier owns hard collision,
 enemy contact with the base and towers. Projectiles are not Rapier bodies: `ProjectileManager.postPhysics` sweeps
 each shot's step segment against enemy circles in plain JS.
 
-Towers are TileCache obstacles, so a player can narrow or fully block a lane. A blocked enemy compares breaching the
+Path towers are TileCache obstacles, so a player can narrow or fully block a lane. The tile cache silently drops work
+past 64 pending mesh tiles, so `NavMeshBuilder.syncTowers` flushes every 8 requests, and `GameEngine.update` syncs
+again on the next tick when it reports failure. A blocked enemy compares breaching the
 blocking tower against the detour (`navmesh/BreachDecision.ts`) and sieges until the tower falls to a ghost, then
 repaths. A besieger walks to the tower face on its own side and parks and attacks only on contact with that tower; it
 walks past any other. The breach decision keeps running during the sieges it started, so a new wall in front becomes

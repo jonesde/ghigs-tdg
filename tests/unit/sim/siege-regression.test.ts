@@ -154,3 +154,83 @@ describe("a besieged tower the player removes", () => {
     engine.dispose();
   });
 });
+
+describe("many tower changes in one tick", () => {
+  // Every other path tile, which leaves the lanes open or shut but always touches many mesh tiles.
+  function buildManyWalls(engine: GameEngine, count: number): Tower[] {
+    const grid = engine.grid!;
+    const towers: Tower[] = [];
+    for (let tileY = 0; tileY < grid.height && towers.length < count; tileY++) {
+      for (let tileX = 0; tileX < grid.width && towers.length < count; tileX++) {
+        const wanted = grid.isPath(tileX, tileY)
+          ? (tileX + tileY) % 2 === 0
+          : grid.isTerrain(tileX, tileY) && tileX % 3 === 0;
+        if (!wanted || !grid.canBuild(tileX, tileY)) continue;
+        const tower = buildWall(engine, tileX, tileY);
+        if (grid.isPath(tileX, tileY)) towers.push(tower);
+      }
+    }
+    expect(towers).toHaveLength(count);
+    return towers;
+  }
+
+  function walkableTowerCount(engine: GameEngine): number {
+    return engine.towerManager!.towers.filter((tower) => {
+      if (tower.isGhost || !engine.grid!.isPath(tower.tileX, tower.tileY)) return false;
+      const nearest = engine.navMeshBuilder!.nearestWalkableWorld(tower);
+      return nearest !== null && Math.hypot(nearest.x - tower.x, nearest.y - tower.y) < 2;
+    }).length;
+  }
+
+  it("leaves no tower center walkable after 40 path towers are built", () => {
+    const engine = quietEngine(23);
+    buildManyWalls(engine, 40);
+    engine.update(stepSeconds);
+    expect(walkableTowerCount(engine)).toBe(0);
+    engine.dispose();
+  });
+
+  it("leaves no tower center walkable after a checkpoint restore", () => {
+    const engine = quietEngine(23);
+    buildManyWalls(engine, 40);
+    const checkpoint = structuredClone(engine.captureCheckpoint()!);
+    engine.dispose();
+    const resumed = quietEngine(23);
+    expect(resumed.restoreCheckpoint(checkpoint)).toBe(true);
+    expect(resumed.towerManager!.towers.length).toBeGreaterThan(40);
+    resumed.update(stepSeconds);
+    expect(walkableTowerCount(resumed)).toBe(0);
+    resumed.dispose();
+  });
+
+  it("leaves no tower center walkable after a wave start raises every ghost", () => {
+    const engine = quietEngine(31);
+    const towers = buildManyWalls(engine, 40);
+    engine.update(stepSeconds);
+    for (const tower of towers) tower.takeDamage(1e9);
+    engine.update(stepSeconds);
+    engine.update(stepSeconds);
+    expect(towers.every((tower) => tower.isGhost)).toBe(true);
+    expect(engine.navMeshBuilder!.nearestWalkableWorld(towers[0]!)).toMatchObject({ x: towers[0]!.x, y: towers[0]!.y });
+    engine.onWaveStart(5);
+    expect(towers.every((tower) => !tower.isGhost)).toBe(true);
+    engine.update(stepSeconds);
+    expect(walkableTowerCount(engine)).toBe(0);
+    engine.dispose();
+  });
+
+  it("syncs again on the next tick when the mesh did not take the change", () => {
+    const engine = quietEngine(0);
+    const syncTowers = vi.spyOn(engine.navMeshBuilder!, "syncTowers").mockReturnValueOnce(false);
+    const wallTile = laneTile(engine, 14);
+    buildWall(engine, wallTile.x, wallTile.y);
+    engine.update(stepSeconds);
+    expect(walkableTowerCount(engine)).toBe(1);
+    engine.update(stepSeconds);
+    expect(syncTowers).toHaveBeenCalledTimes(2);
+    expect(walkableTowerCount(engine)).toBe(0);
+    engine.update(stepSeconds);
+    expect(syncTowers).toHaveBeenCalledTimes(2);
+    engine.dispose();
+  });
+});

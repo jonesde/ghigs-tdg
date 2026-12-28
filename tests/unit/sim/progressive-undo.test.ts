@@ -1,5 +1,5 @@
 /** @vitest-environment node */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { applyCommand } from "@/sim/applyCommand.js";
 import { GameEngine } from "@/sim/GameEngine.js";
 import { GameState } from "@/sim/GameRunState.js";
@@ -10,6 +10,7 @@ import {
   replayProgressiveBoard,
 } from "@/sim/grid/ProgressiveMap.js";
 import type { MapCacheSite } from "@/sim/mapSites.js";
+import { NavMeshBuilder } from "@/sim/navmesh/NavMeshBuilder.js";
 import type { Tower } from "@/sim/towers/Tower.js";
 import { createTestPersistState, createTestThemeBundle, MockHostBindings } from "../../helpers/mock-stores.js";
 
@@ -241,5 +242,20 @@ describe("undoing a progressive placement with towers built in the undo window",
 
     place(engine, block);
     expect(buildAt(engine, "sniper", terrain.tileX, terrain.tileY)?.type).toBe("sniper");
+  });
+});
+
+describe("placing a progressive block whose walk mesh does not take every tower", () => {
+  it("syncs the mesh again on the next tick", () => {
+    const engine = progressiveEngine(36);
+    engine.debug("setWave", 3);
+    const syncTowers = vi.spyOn(NavMeshBuilder.prototype, "syncTowers").mockReturnValueOnce(false);
+    place(engine, offeredPlacements(engine)[0]!);
+    expect(syncTowers).toHaveBeenCalledTimes(1);
+    engine.togglePause();
+    engine.update(1 / 60);
+    engine.update(1 / 60);
+    expect(syncTowers).toHaveBeenCalledTimes(2);
+    syncTowers.mockRestore();
   });
 });

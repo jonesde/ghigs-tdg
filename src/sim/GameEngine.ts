@@ -698,7 +698,8 @@ export class GameEngine {
           this.crowdManager.reissueMoveTargets(this.enemyManager.enemies);
         }
       }
-      this.lastPathVersion = this.grid!.pathVersion;
+      // An unsynced version is not recorded, so the next tick tries again.
+      if (towersConverged) this.lastPathVersion = this.grid!.pathVersion;
       // Cuboids for this pathVersion now exist. A center inside a live tower
       // tile is where a square just appeared (ghost restore or a build under
       // them). Move them out before the physics step shoves them into a siege.
@@ -2015,11 +2016,11 @@ export class GameEngine {
       this.crowdManager.setBaseTarget(enemy, baseWorld);
     }
     physicsWorld.rebuildTowers(towerManager);
-    this.navMeshBuilder.syncTowers(towerManager.towers);
+    const towersConverged = this.navMeshBuilder.syncTowers(towerManager.towers);
     this.navDistanceField?.setNavMeshBuilder(this.navMeshBuilder);
     this.navDistanceField?.ensureUpToDate(true);
     this.flightDistanceField?.ensureUpToDate(this.liveTowerAt, grid.pathVersion);
-    this.lastPathVersion = grid.pathVersion;
+    this.lastPathVersion = towersConverged ? grid.pathVersion : -1;
     separateEnemiesFromTowers(enemyManager.enemies, towerManager.towers, grid, this.crowdManager);
   }
 
