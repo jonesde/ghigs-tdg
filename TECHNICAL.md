@@ -307,6 +307,9 @@ run-time code never needs the index.
   the walk mesh on a throwaway grid first, then commits, swaps the grid, builds a new navmesh (rolling back on
   failure), reinstalls the crowd, and leaves the run paused in an undo window. The first unpause applies the pending
   countdown or expiry advance. Rerolls cost gold per wave.
+- **Undo.** `undoProgressivePlacement` replays the shorter stamp log, refunds in full any tower the smaller layout has
+  no tile for, and hands back the site ids, so placing the same block again brings the same cache and offer. Unlocking
+  a cache or claiming any package closes the undo window; an open picker blocks it.
 - **Legality.** A path block must dock on an open mouth and leave a durable opening (a later path block can still
   extend it). Single-mouth pockets are filled with terrain. `placementLegal` is shared by the offer drawer, the site
   list, the ghost preview, and the commit.

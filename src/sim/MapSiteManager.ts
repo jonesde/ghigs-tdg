@@ -30,7 +30,7 @@ export class MapSiteManager {
   supplyDrops: SupplyDropSite[] = [];
   mapCaches: MapCacheSite[] = [];
   mapBuildings: MapBuildingSite[] = [];
-  private nextSiteId = 1;
+  nextSiteId = 1;
 
   reset(): void {
     this.supplyDrops = [];

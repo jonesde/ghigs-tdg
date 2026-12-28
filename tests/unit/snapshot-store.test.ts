@@ -156,7 +156,7 @@ describe("SnapshotStore selectedTower mirroring", () => {
     const store = new SnapshotStore(gameStore as never);
     const engine = createTestEngine();
 
-    engine.progressivePlacementUndo = { stampCount: 0, offer: [0] };
+    engine.progressivePlacementUndo = { stampCount: 0, nextSiteId: 1, offer: [0] };
     store.apply(buildSnapshot(engine, nextCommandId++));
     expect(gameStore.progressiveUndoAvailable).toBe(true);
 

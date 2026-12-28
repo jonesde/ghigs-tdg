@@ -229,30 +229,20 @@ export class Grid {
     }
   }
 
+  // Reads membership, not the tile type: undoing a progressive placement leaves tower keys on
+  // tiles that are void, a spawn, or out of bounds by the time the tower is removed. A path
+  // tower may be live (in `blocked`) or destroyed (in `ghostTowers`). Every removal bumps
+  // pathVersion, terrain towers included, so the physics/navmesh rebuild gate and the
+  // EnemyManager live-tower cache refresh.
   unregisterTower(x: number, y: number): boolean {
-    if (!this.inBounds(x, y)) return false;
-    const tileType = this.tiles[y]![x]!;
-    if (tileType.type === "path") {
-      const towerKey = `${x},${y}`;
-      // The tower may be live (in `blocked`) or already destroyed/ghosted (in
-      // `ghostTowers`); resolve from whichever holds it so a ghosted tower can
-      // still be sold/unregistered instead of leaking forever.
-      if (!this.blocked.has(towerKey) && !this.ghostTowers.has(towerKey)) return false;
-      this.blocked.delete(towerKey);
-      this.ghostTowers.delete(towerKey);
-      this._blockCount--;
-      this.pathVersion++;
-      return true;
-    } else {
-      const towerKey = `${x},${y}`;
-      if (!this.terrainTowers.has(towerKey)) return false;
-      this.terrainTowers.delete(towerKey);
-      // Same terrain-membership reasoning as registerTower: not a path block, but
-      // the physics/navmesh rebuild gate and the EnemyManager live-tower cache
-      // must both refresh on this terrain sell.
-      this.pathVersion++;
-      return true;
-    }
+    const towerKey = `${x},${y}`;
+    const wasBlocking = this.blocked.delete(towerKey);
+    if (wasBlocking) this._blockCount--;
+    const wasGhost = this.ghostTowers.delete(towerKey);
+    const wasOnTerrain = this.terrainTowers.delete(towerKey);
+    if (!wasBlocking && !wasGhost && !wasOnTerrain) return false;
+    this.pathVersion++;
+    return true;
   }
 
   // A path-tile tower that has been destroyed becomes a ghost: it no longer

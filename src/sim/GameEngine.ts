@@ -203,10 +203,12 @@ export class GameEngine {
   progressiveOffer: number[] = [];
   progressivePlacements: ProgressiveStamp[] = [];
   // Undo stash for the paused window between a placement and the first unpause:
-  // the stamp-log length before the placement plus the offer that was open, so
-  // undo can truncate the log and re-open that same hold. Cleared on unpause,
-  // when a hold opens, and on (re)load.
-  progressivePlacementUndo: { stampCount: number; offer: number[] } | null = null;
+  // the stamp-log length and next site id before the placement plus the offer that
+  // was open, so undo can truncate the log, hand the same site ids (and their card
+  // offers) to the next placement, and re-open that same hold. Cleared on unpause,
+  // when a hold opens, when a cache is unlocked or a package claimed (the undo would
+  // bring the package back), and on (re)load.
+  progressivePlacementUndo: { stampCount: number; nextSiteId: number; offer: number[] } | null = null;
   layoutGeneration = 0;
   lastPostedLayoutGeneration = -1;
   readonly sites = new MapSiteManager();
@@ -1709,6 +1711,7 @@ export class GameEngine {
     if (!committed) return false;
     const nextMap = boardToGeneratedMap(config, committed.board, catalog);
     const stampCount = this.progressivePlacements.length;
+    const nextSiteId = this.sites.nextSiteId;
     const capturedLayout = grid.captureLayout();
     this.progressiveBoard = committed.board;
     for (const block of committed.added) {
@@ -1757,7 +1760,7 @@ export class GameEngine {
     // The commander feed turns off after the first layout. A stamp has to ship
     // the new rectangle, so the feed is armed again until the worker caches it.
     this.gridLayoutEnabled = true;
-    this.completeProgressivePlacement(stampCount);
+    this.completeProgressivePlacement(stampCount, nextSiteId);
     return true;
   }
 
@@ -1845,8 +1848,8 @@ export class GameEngine {
   // stays paused and progressiveResumeMode stays pending, so the countdown or the
   // expiry wave launch only runs when togglePause resumes the clock — which also
   // closes the undo window.
-  private completeProgressivePlacement(stampCount: number): void {
-    this.progressivePlacementUndo = { stampCount, offer: [...this.progressiveOffer] };
+  private completeProgressivePlacement(stampCount: number, nextSiteId: number): void {
+    this.progressivePlacementUndo = { stampCount, nextSiteId, offer: [...this.progressiveOffer] };
     this.progressivePlacementHold = false;
     this.progressiveOffer = [];
   }
@@ -1888,6 +1891,7 @@ export class GameEngine {
     if (
       !undo ||
       this.progressivePlacementHold ||
+      this.runState.bonusPicker ||
       this.runState.state !== GameState.PAUSED ||
       this.progressiveResumeMode === null ||
       !config ||
@@ -1925,7 +1929,9 @@ export class GameEngine {
     this.towerManager.shiftLayoutIndices(shift.shiftX, shift.shiftY);
     this.enemyManager.shiftLayoutIndices(shift.shiftX, shift.shiftY);
     this.sites.shift(shift.shiftX, shift.shiftY);
+    this.refundTowersOffLayout(grid, this.towerManager);
     this.adoptLayoutSites(previousWorldKeys);
+    this.sites.nextSiteId = undo.nextSiteId;
     this.enemyManager.reindexSpawns(previousSpawns, nextMap.spawns);
     this.waveManager.map = nextMap;
     this.waveManager.resizeSpawnStatesById(previousSpawns, nextMap.spawns);
@@ -1937,6 +1943,16 @@ export class GameEngine {
     this.gridLayoutEnabled = true;
     this.openPlacementHold(undo.offer, resumeMode);
     return true;
+  }
+
+  // Full price back for each tower standing on the block the undo removed, or on a mouth that
+  // is a spawn again. The next layout snapshot rebuilds the main thread's grid from the stamp
+  // log, so no syncGridTower is posted for them.
+  private refundTowersOffLayout(grid: Grid, towerManager: TowerManager): void {
+    for (const tower of towerManager.towers) {
+      if (grid.isPath(tower.tileX, tower.tileY) || grid.isTerrain(tower.tileX, tower.tileY)) continue;
+      setGold(this.runState, this.runState.gold + towerManager.cancelBuild(tower));
+    }
   }
 
   private refuseUndo(buildError: string): false {
@@ -2495,6 +2511,7 @@ export class GameEngine {
     setGold(this.runState, this.runState.gold - cost);
     const cache = this.mapCaches.find((site) => site.id === picker.id);
     if (cache) cache.unlocked = true;
+    this.progressivePlacementUndo = null;
     return true;
   }
 
@@ -2515,6 +2532,7 @@ export class GameEngine {
     const context = { wave: this.runState.currentWave, specialistType: picker.specialistType };
     this.applyBonus(describeBonus(bonusId, context));
     this.sites.consume(this.grid, picker.source, picker.id);
+    this.progressivePlacementUndo = null;
     this.closeBonusPicker(true);
     return true;
   }
