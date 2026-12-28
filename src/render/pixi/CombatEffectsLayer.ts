@@ -134,6 +134,15 @@ export class CombatEffectsLayer {
     for (const stun of stuns ?? []) {
       const life = stunMarkSeconds - Math.max(0, simSeconds - stun.simSeconds);
       if (life <= 0) continue;
+      // A chain stun refreshes the enemy's one mark instead of stacking brighter ones.
+      // It moves to the end so the cap evicts marks that were not refreshed first.
+      const existingIndex =
+        stun.targetId === undefined ? -1 : this.stuns.findIndex((mark) => mark.targetId === stun.targetId);
+      if (existingIndex >= 0) {
+        const [existing] = this.stuns.splice(existingIndex, 1);
+        this.stuns.push({ ...existing!, x: stun.x, y: stun.y, life: stunMarkSeconds });
+        continue;
+      }
       if (this.stuns.length >= stunCap) this.stuns.shift();
       this.stuns.push({ x: stun.x, y: stun.y, life, targetId: stun.targetId ?? null });
     }

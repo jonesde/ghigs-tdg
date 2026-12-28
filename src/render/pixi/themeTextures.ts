@@ -48,7 +48,7 @@ function resolvePaint(content: string, currentColor: string): string {
     .replace(/var\((--[\w-]+)\)/g, (_match, name: string) => rootStyle.getPropertyValue(name).trim() || "#888888");
 }
 
-async function rasterize(content: string, viewBox: string, currentColor: string): Promise<Texture> {
+async function rasterize(content: string, viewBox: string, currentColor: string): Promise<Texture | null> {
   const svg =
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${viewBox}" width="${spriteRasterSize}" ` +
     `height="${spriteRasterSize}">${resolvePaint(stripSvgWrapper(content), currentColor)}</svg>`;
@@ -57,7 +57,7 @@ async function rasterize(content: string, viewBox: string, currentColor: string)
   try {
     await image.decode();
   } catch {
-    return Texture.WHITE;
+    return null;
   }
   return Texture.from(image);
 }
@@ -68,7 +68,12 @@ async function rasterizeAnimation(
   currentColor: string,
 ): Promise<Texture[]> {
   if (!animation) return [];
-  return Promise.all(animation.referenceImages.map((frame) => rasterize(frame.svg, viewBox, currentColor)));
+  const frames = await Promise.all(
+    animation.referenceImages.map((frame) => rasterize(frame.svg, viewBox, currentColor)),
+  );
+  // A frame that fails to decode is left out. A type left with none draws the dot its
+  // layer uses for missing art.
+  return frames.filter((texture) => texture !== null);
 }
 
 async function enemyFrames(visual: EnemyVisualMeta): Promise<EnemyFrameSet> {
@@ -114,7 +119,7 @@ export async function buildThemeTextures(
 export function destroyThemeTextures(textures: ThemeTextureSet): void {
   const destroyed = new Set<Texture>();
   const destroy = (texture: Texture): void => {
-    if (texture === Texture.WHITE || destroyed.has(texture)) return;
+    if (destroyed.has(texture)) return;
     destroyed.add(texture);
     texture.destroy(true);
   };

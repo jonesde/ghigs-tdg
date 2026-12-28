@@ -27,11 +27,18 @@ interface DeathPop {
 
 interface EnemyVisual {
   track: MotionTrack;
+  // World units the sprite is drawn above its ground point; 0 for walkers.
+  lift: number;
   boss: boolean;
   sprite: Sprite;
   mendOverlay: Sprite | null;
   shadow: Sprite | null;
   seenAt: number;
+}
+
+function liftOf(enemy: EnemySnapshot): number {
+  const flyingHeight = enemy.flyingHeight ?? 0;
+  return flyingHeight > 0 ? liftBase + flyingHeight * liftPerHeight : 0;
 }
 
 function frameFor(textures: Texture[], elapsed: number, duration: number): Texture | null {
@@ -97,13 +104,14 @@ export class EnemySpriteLayer {
       } else {
         visual.track.push(enemy.x, enemy.y, enemy.angle);
       }
+      visual.lift = liftOf(enemy);
       visual.seenAt = this.generation;
     }
     for (const [enemyId, visual] of this.visuals) {
       if (visual.seenAt === this.generation) continue;
       this.deathPops.push({
         x: visual.track.currentX,
-        y: visual.track.currentY,
+        y: visual.track.currentY - visual.lift,
         age: 0,
         radius: visual.boss ? 34 : 14,
         color: visual.boss ? 0xffd84d : 0xfff2d6,
@@ -116,9 +124,10 @@ export class EnemySpriteLayer {
     }
   }
 
+  // Where the sprite is drawn, not the ground point under a flyer.
   positionOf(enemyId: number, blend: number): { x: number; y: number } | null {
     const visual = this.visuals.get(enemyId);
-    return visual ? { x: visual.track.x(blend), y: visual.track.y(blend) } : null;
+    return visual ? { x: visual.track.x(blend), y: visual.track.y(blend) - visual.lift } : null;
   }
 
   draw(blend: number, animDt: number): void {
@@ -131,9 +140,7 @@ export class EnemySpriteLayer {
       if (!visual) continue;
       const x = visual.track.x(blend);
       const groundY = visual.track.y(blend);
-      const flyingHeight = enemy.flyingHeight ?? 0;
-      const lift = flyingHeight > 0 ? liftBase + flyingHeight * liftPerHeight : 0;
-      const y = groundY - lift;
+      const y = groundY - visual.lift;
       const angle = visual.track.angle(blend);
       const facingLeft = Math.cos(angle) < 0;
       const sprite = visual.sprite;
@@ -147,7 +154,7 @@ export class EnemySpriteLayer {
 
       if (visual.shadow) {
         visual.shadow.position.set(x, groundY + 3);
-        visual.shadow.alpha = 0.35 + 0.1 / flyingHeight;
+        visual.shadow.alpha = 0.35 + 0.1 / (enemy.flyingHeight ?? 1);
       }
 
       const showMend = enemy.type === "boss" && enemy.bossAbility === "healAura" && !enemy.mendSuppressed;
@@ -203,7 +210,7 @@ export class EnemySpriteLayer {
   }
 
   private createVisual(enemy: EnemySnapshot): EnemyVisual {
-    const flying = (enemy.flyingHeight ?? 0) > 0;
+    const flying = liftOf(enemy) > 0;
     const sprite = new Sprite();
     sprite.anchor.set(0.5);
     const frames = this.textures.enemies.get(enemy.type);
@@ -220,6 +227,7 @@ export class EnemySpriteLayer {
     }
     return {
       track: new MotionTrack(enemy.x, enemy.y, enemy.angle),
+      lift: 0,
       boss: enemy.type === "boss",
       sprite,
       mendOverlay: null,

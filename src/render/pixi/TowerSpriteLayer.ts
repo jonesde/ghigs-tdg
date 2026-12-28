@@ -1,4 +1,4 @@
-import { Container, Graphics, Sprite } from "pixi.js";
+import { Container, Graphics, Sprite, type Texture } from "pixi.js";
 import { getGameContent } from "@/content/gameContent.js";
 import { GRID_TILE_SIZE } from "@/content/gridConstants.js";
 import type { BaseSentrySnapshot, TowerSnapshot } from "@/sim/SimulationSnapshot.js";
@@ -26,6 +26,7 @@ class FiringSprite {
   readonly sprite = new Sprite();
   readonly flash: Sprite;
   readonly track: MotionTrack;
+  private readonly dotTexture: Texture;
   private animationElapsed = Number.POSITIVE_INFINITY;
   private flashLife = 0;
   private lastFireAnimTime = 0;
@@ -34,6 +35,7 @@ class FiringSprite {
   constructor(parent: Container, flashParent: Container, glow: GlowTextures, x: number, y: number, angle: number) {
     this.sprite.anchor.set(0.5);
     parent.addChild(this.sprite);
+    this.dotTexture = glow.softDot;
     this.flash = new Sprite(glow.glow);
     this.flash.anchor.set(0.5);
     this.flash.blendMode = "add";
@@ -53,7 +55,11 @@ class FiringSprite {
 
   draw(frames: TowerFrameSet | undefined, size: number, blend: number, animDt: number, color: number): void {
     const texture = frames?.frames[fireFrame(frames, this.animationElapsed)];
-    if (texture && this.sprite.texture !== texture) this.sprite.texture = texture;
+    // A type the theme has no art for draws a tinted dot. The texture goes on before
+    // the scale is computed from its width.
+    const drawnTexture = texture ?? this.dotTexture;
+    if (this.sprite.texture !== drawnTexture) this.sprite.texture = drawnTexture;
+    this.sprite.tint = texture ? 0xffffff : color;
     const x = this.track.x(blend);
     const y = this.track.y(blend);
     const angle = this.track.angle(blend);
@@ -152,10 +158,6 @@ export class TowerSpriteLayer {
       if (!visual) continue;
       const color = colorToNumber(tower.color, 0x8fbc8f);
       visual.draw(this.textures.towers.get(tower.type), towerSpriteSize, blend, animDt, color);
-      if (!this.textures.towers.get(tower.type)?.frames.length) {
-        visual.sprite.texture = this.glow.softDot;
-        visual.sprite.tint = color;
-      }
       visual.sprite.alpha = tower.isGhost ? ghostOpacity : 1;
       this.drawPips(tower.x, tower.y + 12, tower.level - 1);
       this.drawTowerBar(tower);
