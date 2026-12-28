@@ -37,18 +37,12 @@ Decided: leave it and playtest (2.9). If fresh runs do need those two waves back
 bosses (boss `baseHp` or `speed` in `enemies.json`), because the added base damage comes from the wave-20 boss. More
 starting gold would also lift maps that need no help. (S)
 
-Three more balance facts to weigh:
-
-- **Piercer is far ahead of Marksman for a sniper-only build.** Late profile, map 13 (index 12): Piercer wins wave 100,
-  Marksman stops at 64. This was true before the pierce fix.
-- **Late basic Rapid is too strong on map 12:** wave 97 now and a win before the fixes, against a target of 60–80 and 71
-  for Heavy. On map 1 the two are level. It was not measured until this review.
-- **No bot builds walls**, so no reading covers the siege changes. See 5.3.
+One gap in every reading: no bot builds walls, so none covers the siege changes or the Electric Fence. See 5.3.
 
 ## 2. Decisions made (December 28, 2026)
 
-The owner went through these after the review. "Built" is on `master`, one commit per decision; "measure first" means
-the readings go to the owner before a pack value changes.
+The owner went through these after the review. "Built" is on `master`, one commit per decision. The
+readings are in `BalanceNotes.md`.
 
 | # | Subject | Decision | State |
 |---|---|---|---|
@@ -57,18 +51,19 @@ the readings go to the owner before a pack value changes.
 | 2.3 | Custom maps pay first-time milestone gems on every run | Custom maps always pay the repeat rate | Built |
 | 2.4 | Sell Flexibility switches free during a run | Lock the mode during a run. Buying it mid-run still works | Built |
 | 2.5 | Stun Shell never stuns the enemy it hits | Stun that enemy too | Built |
-| 2.6 | Overlapping stuns each spend the stun cap in full | Charge only the time a stun adds | Built, measuring |
-| 2.7 | Equal Napalm burns refresh instead of stacking | One burn per tower, same cap of 5 | Built, measuring |
+| 2.6 | Overlapping stuns each spend the stun cap in full | Charge only the time a stun adds, with the cap lowered from 0.7 to 0.5 s a second, since lightning otherwise held enemies until waves piled up | Built |
+| 2.7 | Equal Napalm burns refresh instead of stacking | One burn per tower, same cap of 5. No bot moved by more than its noise | Built |
 | 2.8 | Only lightning stuns draw a mark | Also mark Last Stand, Ice Burst, and Stun Shell. Not sniper, railgun, or fence stuns | Built |
 | 2.9 | Fresh runs on map 1 lost about 2 waves | Leave it, and playtest on a fresh profile | Owner |
-| 2.10 | Late Rapid reaches wave 97 on map 12, target 60–80 | More seeds and maps, then trim its late damage | Measure first |
-| 2.11 | Sniper-only: Piercer wins wave 100, Marksman stops at 64 (map 13, late) | More seeds and maps, then buff Marksman | Measure first |
-| 2.12 | From about wave 90, spawning takes longer than the 90 s wave timer | Finish spawning within 60 s; only waves that take longer change | Built, measuring |
+| 2.10 | Late Rapid averages wave 99 and 87 on maps 6 and 13, target 60–80 | Damage ×0.5 instead of ×0.6: level with Heavy (86 and 85). Both still pass 80 there | Built |
+| 2.11 | Sniper-only: Piercer averages 95–100 on maps 6, 12, and 13, Marksman 69–70 | Piercer halves its damage with every enemy passed (75, 71, 70). Marksman was on target and stays | Built |
+| 2.12 | From about wave 90, spawning takes longer than the 90 s wave timer | Finish spawning within 60 s; only waves that take longer change. The greedy bot no longer runs out of time and ends no earlier | Built |
 | 2.13 | The full upgrade tree costs about 20,700 gems | Third tower add-on from 900 to 500 gems. Saves that own one get the difference back | Built |
 | 2.14 | Leaving a run always ends it | Save and Quit in the pause menu and in the leave dialog, beside End Run | Built |
 | 2.15 | Replays repeat the same combat rolls and block offers | Vary them per run. A resumed run keeps its own | Built |
 | 2.16 | Caps Lock disables letter keys; key `9` selects the first of 8 towers; difficulty is fixed during a run | Letters work with Caps Lock; `9` does nothing; difficulty applies during a run to enemies that spawn afterwards. Gems pay at the lowest difficulty used in the run | Built |
 | 2.17 | Skill refunds are locked during a run, but not on the menu while a saved run exists. Refunded tower or base levels come back as gold on Continue | Leave it: locking refunds until the saved run ends is less convenient. The Sell Flexibility mode (2.4) still stays fixed for the whole run | No change |
+| 2.18 | The stun cap cut the 1.2 s stun of Last Stand to 0.7 s | Last Stand ignores the cap | Built |
 
 ## 3. Gameplay
 
@@ -191,7 +186,7 @@ a 60-tower stress scene, because shots no longer circle.
 ## Suggested order
 
 1. 5.1, a safety net before every deploy.
-2. The readings still open in section 2 (2.10 and 2.11).
+2. A playtest of map 1 on a fresh profile (2.9).
 3. 5.3 before any further balance pass, then 3.4 with real readings.
 4. 6.1 and 6.2 together; both touch the worker protocol.
 5. The rest as interest allows.

@@ -61,7 +61,7 @@ eight wave seeds, wins of eight in brackets:
 | sniper Marksman | 66 | 69 | 69 | 70 | 45 |
 | sniper Piercer | 67 | 95 (7) | 100 (8) | 97 (7) | 47 |
 
-Candidate values, tried in a copy of the pack:
+Candidate values, tried in a copy of the pack. The owner chose Rapid ×0.5 and Piercer `pierceFalloff` 0.5:
 
 | Candidate | Map 1 | Map 6 | Map 12 | Map 13 |
 |---|---|---|---|---|
@@ -71,6 +71,20 @@ Candidate values, tried in a copy of the pack:
 | Marksman damage ×1.3 | 66 | 76 (1) | 73 | 79 |
 | Piercer pierces 2 instead of 3 | 66 | 80 (3) | 72 | 79 (2) |
 | Piercer `pierceFalloff` 0.5 | 66 | 69 | 70 | 71 |
+
+With the chosen values together, the stun cap at 0.5 s (was 0.7), and Last Stand exempt from it, eight wave seeds:
+
+| Build, late profile | Map 1 | Map 6 | Map 9 | Map 12 | Map 13 |
+|---|---|---|---|---|---|
+| basic Rapid | – | 86 | – | 72 | 85 |
+| sniper Marksman | – | – | – | – | 70 |
+| sniper Piercer | – | 75 (1) | – | 71 | 70 |
+| lightning | 61 | – | 62 | 63 | 57 |
+| balanced | 64 | – | – | – | 60 |
+| greedy | 68 | – | – | – | 64 |
+
+The mixed bots end where they did before the December 2026 decisions (balanced 64 and 59, greedy 68 and 64). On Map 1
+the greedy bot reaches wave 23 fresh and 55 mid, and the balanced bot 44 mid.
 
 Map 21 (region 2, level 9) decides most runs early, whatever the specialization: they end on the bosses of wave 18 or 33.
 
@@ -115,8 +129,13 @@ Map 11 (bastion, level 11) and map 9's serpentine are the hardest boards of the 
   building, and milestone rate bonus, which was the real reason Basic Heavy led late (628k vs 120k paper DPS on the
   same gold).
 - **Heavy** is ×0.5 rate, ×2.0 damage (was 2.2), 0.35 armor pierce: equal DPS to plain, built for armor. Rapid is
-  ×2 rate, ×0.6 damage, ×2.5 against shields: 1.2× DPS, weak to armor. Late Rapid and Heavy now end within three
-  waves of each other.
+  ×2 rate, ×0.5 damage (was 0.6), ×2.5 against shields: equal DPS to plain, weak to armor. Late Rapid and Heavy now
+  end within a wave of each other.
+- **Piercer** halves its damage with every enemy the bullet passes. With full damage on all three hits, a late
+  Piercer-only build won most runs on Maps 6, 12, and 13. The falloff follows the order of the hits, not the target.
+- **Stun** is capped at 0.5 s a second (was 0.7). Since overlapping stuns charge only the time they add, lightning held
+  the crowd and the bosses past the 90 s wave timer and waves piled up. No tower stun is longer than the cap; keep it
+  so, or the rest of the stun is lost.
 - **Bounce Shot** bounces at 50% damage (was 80%). With 80% it was nearly ×1.8 of basic's late output; locking it
   alone dropped a late basic run from wave 100 to 62.
 - **Gold Rush** pays half the bounty on a critical kill (was the full bounty, about +20% income on a basic board).
@@ -133,8 +152,6 @@ Map 11 (bastion, level 11) and map 9's serpentine are the hardest boards of the 
   long, wide corridors and the level-12 armor eats its smaller hits.
 - Ground-only single-type bots (cannon, railgun) die when flyers arrive at wave 12. That is a correct constraint.
 - A boss leak is still the main variance in a run.
-- Late Rapid, and Heavy to a lesser degree, outrun the 60–80 target on Maps 6 and 13; Rapid is at its edge on Map 12.
-- Late Piercer wins Maps 6, 12, and 13 outright, because each of its three hits deals full damage. Marksman is on target.
-- Lightning-only on Map 13 ends 11 waves earlier since the stun cap charges only added time (63 to 52). Its towers stun
-  about twice as long, which holds the crowd and the bosses back past the 90 s wave timer, so waves pile up. On the other
-  maps it moved by about two waves or less, Map 12 aside, whose runs vary from 31 to 66.
+- Late Rapid and Heavy still pass the 60–80 target on Maps 6 and 13, by about five waves.
+- Lightning-only on Map 13 ends at wave 57 (runs from 49 to 64). It was 63 before overlapping stuns charged only the
+  time they add, and 52 before the cap went down to 0.5 s.
