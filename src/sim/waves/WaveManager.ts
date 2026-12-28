@@ -102,6 +102,9 @@ export class WaveManager {
   active: boolean;
   queue: WaveEntry[];
   spawnTimer: number;
+  // A step ends up to one step after the delay it waited for. A wave fitted to maxWaveSpawnSeconds
+  // takes that off the next delay, or it would overrun the cap by a second or two.
+  private carriesSpawnRemainder = false;
   betweenTimer: number;
   betweenWaves: boolean;
   bossesThisWave: number;
@@ -205,6 +208,7 @@ export class WaveManager {
     this.betweenWaves = false;
     this.bossAbilityStamper?.(newQueue, this.currentWave);
     this.queue.push(...newQueue);
+    this.carriesSpawnRemainder = this.spawnSeconds(newQueue) > getGameContent().enemies.maxWaveSpawnSeconds - 1e-6;
     if (this.map.style === "progressive") this.spawnWeightCredits = createSpawnWeightCredits(this.corridorWeights());
     this.spawnTimer = 0;
     this._waveGameTime = 0;
@@ -352,8 +356,12 @@ export class WaveManager {
   }
 
   // A delay is the wait after its own enemy, so the last one does not hold anything back.
+  private spawnSeconds(entries: WaveEntry[]): number {
+    return entries.slice(0, -1).reduce((sum, entry) => sum + entry.delay, 0);
+  }
+
   private fitSpawnSeconds(entries: WaveEntry[]): void {
-    const spawnSeconds = entries.slice(0, -1).reduce((sum, entry) => sum + entry.delay, 0);
+    const spawnSeconds = this.spawnSeconds(entries);
     const { maxWaveSpawnSeconds } = getGameContent().enemies;
     if (spawnSeconds <= maxWaveSpawnSeconds) return;
     for (const entry of entries) entry.delay *= maxWaveSpawnSeconds / spawnSeconds;
@@ -490,7 +498,7 @@ export class WaveManager {
       this.markSpawnUsed(spawnIdx);
       this.enemyManager.enqueueOrSpawn(next.type, next.level, spawnIdx, this.currentWave, next.bossAbility);
       this.waveComposition[next.type] = (this.waveComposition[next.type] || 0) - 1;
-      this.spawnTimer = next.delay;
+      this.spawnTimer = this.carriesSpawnRemainder ? this.spawnTimer + next.delay : next.delay;
     }
   }
 

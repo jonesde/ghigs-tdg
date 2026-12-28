@@ -7,6 +7,7 @@ import { getGameContent } from "@/content/gameContent.js";
 import { resetEnemyId } from "@/sim/enemies/Enemy.js";
 import { EnemyManager } from "@/sim/enemies/EnemyManager.js";
 import { Grid } from "@/sim/grid/Grid.js";
+import { stepSecondsForTimeScale } from "@/sim/stepBudget.js";
 import { createSpawnWeightCredits, pickWeightedSpawn, WaveManager } from "@/sim/waves/WaveManager.js";
 import { enemyLevelForWave, progressiveWaveUnitCount } from "@/sim/waves/waveComposition.js";
 import { useMapThemeStore } from "@/stores/mapTheme.js";
@@ -438,6 +439,42 @@ describe("WaveManager", () => {
       }
       expect(fittedWaves).toBeGreaterThan(0);
       expect(fittedWaves).toBeLessThan(victoryWave / 2);
+    });
+  });
+
+  describe("the pace of a wave", () => {
+    const { maxWaveSpawnSeconds } = getGameContent().enemies;
+
+    // Seconds from the start of the wave to each spawn, with every enemy killed at once.
+    function spawnTimes(waveManager, wave, stepSeconds) {
+      waveManager.currentWave = wave - 1;
+      waveManager.startNextWave();
+      const delays = waveManager.queue.map((entry) => entry.delay);
+      const times = [];
+      for (let step = 1; waveManager.queue.length > 0; step++) {
+        const queued = waveManager.queue.length;
+        waveManager.update(stepSeconds, null, null);
+        waveManager.enemyManager.enemies.length = 0;
+        if (waveManager.queue.length < queued) times.push(step * stepSeconds);
+      }
+      return { times, delays };
+    }
+
+    it.each([1, 8].map(stepSecondsForTimeScale))("keeps a fitted wave within the cap (step %f)", (stepSeconds) => {
+      const { times } = spawnTimes(makeWaveManager(makeBastionMap()), victoryWave - 1, stepSeconds);
+      expect(times.at(-1)).toBeLessThanOrEqual(maxWaveSpawnSeconds + 2 * stepSeconds);
+      expect(times.at(-1)).toBeGreaterThan(maxWaveSpawnSeconds - 1);
+    });
+
+    it.each(
+      [1, 8].map(stepSecondsForTimeScale),
+    )("starts every delay of a shorter wave afresh (step %f)", (stepSeconds) => {
+      const { times, delays } = spawnTimes(makeWaveManager(makeBastionMap()), 40, stepSeconds);
+      let expected = stepSeconds;
+      times.forEach((time, index) => {
+        expect(time).toBeCloseTo(expected, 6);
+        for (let left = delays[index]; left > 0; left -= stepSeconds) expected += stepSeconds;
+      });
     });
   });
 
