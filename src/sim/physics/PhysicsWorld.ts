@@ -254,13 +254,13 @@ export class PhysicsWorld {
     // CCD in per-step displacement units: enable when one step moves the body more
     // than half its radius, so fast runners cannot tunnel. (The old `speed >= 2.0`
     // tiles/sec check mixed up units and over/under-enabled by tile size.)
-    const enableCcd = this.enemyNeedsCcd(enemy);
+    enemy.walkingNeedsCcd = this.enemyNeedsCcd(enemy);
     const tag: ColliderTag = { kind: "enemy", enemyId: enemy.id };
     const bodyDesc = RAPIER.RigidBodyDesc.dynamic()
       .setTranslation(enemy.x, enemy.y)
       .lockRotations()
       .setLinearDamping(0.9)
-      .setCcdEnabled(enableCcd)
+      .setCcdEnabled(enemy.walkingNeedsCcd)
       .setUserData(tag);
     const body = this.world.createRigidBody(bodyDesc);
     const colliderDesc = RAPIER.ColliderDesc.ball(enemy.radius).setRestitution(0).setDensity(this.enemyDensity(enemy));
@@ -284,7 +284,8 @@ export class PhysicsWorld {
   setStepSeconds(stepSeconds: number): void {
     this.stepSeconds = stepSeconds;
     for (const enemy of this.enemyByHandle.values()) {
-      enemy.body?.enableCcd(this.enemyNeedsCcd(enemy));
+      enemy.walkingNeedsCcd = this.enemyNeedsCcd(enemy);
+      enemy.body?.enableCcd(enemy.walkingNeedsCcd || enemy.ballisticTimer > 0);
     }
   }
 

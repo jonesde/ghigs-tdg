@@ -1,4 +1,5 @@
 import type { ForceFieldSystem } from "@/sim/physics/ForceFieldSystem.js";
+import { tickBallisticWindow } from "@/sim/physics/launchEnemy.js";
 import type { Enemy } from "./Enemy.js";
 import type { FlightGrid } from "./flightGrid.js";
 import { ballOverlapsTileSquare, canTraverseTile, nearestTraversableNeighbor } from "./flightGrid.js";
@@ -19,10 +20,7 @@ export function writeFlightVelocities(
   const arrivalRadius = tileSize * HOLD_ARRIVAL_FRACTION;
   for (const enemy of enemies) {
     if (enemy.removed || enemy.flyingHeight <= 0 || !enemy.body) continue;
-    if (enemy.ballisticTimer > 0) {
-      enemy.ballisticTimer = Math.max(0, enemy.ballisticTimer - deltaSeconds);
-      if (enemy.ballisticTimer > 0) continue;
-    }
+    if (tickBallisticWindow(enemy, deltaSeconds)) continue;
     if (enemy.stunTimer > 0 || enemy.attackingBase) {
       enemy.body.setLinvel({ x: 0, y: 0 }, true);
       continue;

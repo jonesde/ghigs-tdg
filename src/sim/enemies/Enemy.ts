@@ -333,6 +333,8 @@ export class Enemy {
   targetingMode: string | null = null;
   // Impulse knockback window: crowd does not overwrite linvel while > 0.
   ballisticTimer: number = 0;
+  // Written by PhysicsWorld for the current step length; read when the window above ends.
+  walkingNeedsCcd: boolean = false;
   // Motion lock: park zeroes velocity (stun/base/hold-arrived/siege-contact).
   motionLock: "none" | "park" = "none";
   // Cached last crowd move target so requestMoveTarget is not spammed every tick.

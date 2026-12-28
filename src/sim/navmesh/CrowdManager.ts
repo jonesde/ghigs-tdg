@@ -1,6 +1,7 @@
 import { Crowd, type CrowdAgent, Detour, type NavMesh, type Vector3 } from "recast-navigation";
 import type { Enemy } from "@/sim/enemies/Enemy.js";
 import type { ForceFieldSystem } from "@/sim/physics/ForceFieldSystem.js";
+import { tickBallisticWindow } from "@/sim/physics/launchEnemy.js";
 import { toRecast } from "./coords.js";
 import { getRecast } from "./recastContext.js";
 
@@ -161,10 +162,7 @@ export class CrowdManager {
       // Tick ballistic window. While > 0 the body keeps its impulse/force residual;
       // the tick it expires we fall through to the steering write below so crowd
       // velocity is restored instead of leaving stale ballistic linvel behind.
-      if (enemy.ballisticTimer > 0) {
-        enemy.ballisticTimer = Math.max(0, enemy.ballisticTimer - dt);
-        if (enemy.ballisticTimer > 0) continue;
-      }
+      if (tickBallisticWindow(enemy, dt)) continue;
 
       if (enemy.stunTimer > 0 || enemy.attackingBase || enemy.motionLock === "park") {
         enemy.body.setLinvel({ x: 0, y: 0 }, true);

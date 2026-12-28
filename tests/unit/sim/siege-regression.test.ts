@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Enemy } from "@/sim/enemies/Enemy.js";
 import { GameEngine } from "@/sim/GameEngine.js";
 import { GameState } from "@/sim/GameRunState.js";
+import { mulberry32 } from "@/sim/grid/Map.js";
 import type { Tower } from "@/sim/towers/Tower.js";
 import { createTestPersistState, createTestThemeBundle, MockHostBindings } from "../../helpers/mock-stores.js";
 
@@ -264,6 +265,32 @@ describe("a flyer that towers have shut in", () => {
     expect(flyer.siegeTower).toBe(nearWall);
     expect(runUntil(engine, 300, () => flyer.attackingBase)).toBe(true);
     expect(nearWall.isGhost && farWall.isGhost).toBe(true);
+    engine.dispose();
+  });
+});
+
+describe("stacked knockback at the coarse step", () => {
+  it("throws no enemy through a wall and hands CCD back afterwards", () => {
+    const engine = quietEngine(8);
+    engine.enemyManager!.baseTarget = { takeDamage() {}, isGhost: false };
+    engine.physicsWorld!.setStepSeconds(stepSeconds);
+    const { tileSize } = engine.grid!;
+    const random = mulberry32(11);
+    const enemies = Array.from({ length: 12 }, () => spawnSturdy(engine, "minion"));
+    expect(enemies[0]!.body!.isCcdEnabled()).toBe(false);
+    for (let elapsed = 0; elapsed < 60; elapsed += stepSeconds) {
+      for (const enemy of enemies) {
+        if (enemy.attackingBase || enemy.ballisticTimer > 0 || random() >= stepSeconds * 0.7) continue;
+        for (let hit = 0; hit < 3; hit++) enemy.applyKnockback(1.3 * tileSize);
+      }
+      engine.update(stepSeconds);
+    }
+    runUntil(engine, 2, () => false);
+    for (const enemy of enemies) {
+      const tile = enemy.currentTile();
+      expect(engine.enemyManager!.throughDistanceToBase(tile.x, tile.y)).toBeGreaterThanOrEqual(0);
+    }
+    expect(enemies.some((enemy) => enemy.body!.isCcdEnabled())).toBe(false);
     engine.dispose();
   });
 });
