@@ -58,4 +58,18 @@ describe("MinimapPanel", () => {
 
     expect(gameStore.minimapPanelPos).toEqual({ x: 125, y: 115 });
   });
+
+  it("leaves a touch on the labelled close button alone, so the browser turns it into a click", () => {
+    setup();
+    const wrapper = mount(MinimapPanel, { global: { plugins: [createPinia()] } });
+    const touch = (selector: string) => {
+      const event = new Event("touchstart", { bubbles: true, cancelable: true });
+      Object.defineProperty(event, "touches", { value: [{ clientX: 5, clientY: 5 }] });
+      wrapper.find(selector).element.dispatchEvent(event);
+      document.dispatchEvent(new Event("touchend"));
+      return event.defaultPrevented;
+    };
+    expect(touch('button[aria-label="Close minimap"]')).toBe(false);
+    expect(touch(".panel-header")).toBe(true);
+  });
 });

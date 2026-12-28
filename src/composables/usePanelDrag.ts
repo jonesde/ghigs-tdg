@@ -109,8 +109,14 @@ export function usePanelDrag(options: PanelDragOptions): {
     document.addEventListener("touchcancel", currentTouchCancel);
   }
 
+  // Starting a drag cancels the touch, and a cancelled touch never becomes a click, so a
+  // press on a button in the header has to be left alone.
+  function isPressOnHeaderButton(event: Event): boolean {
+    return event.target instanceof Element && event.target.closest("button") !== null;
+  }
+
   function onHeaderMouseDown(event: MouseEvent): void {
-    if (event.button !== 0) return;
+    if (event.button !== 0 || isPressOnHeaderButton(event)) return;
     beginDrag(event.clientX, event.clientY);
     currentOnMove = onMove;
     currentOnUp = onUp;
@@ -125,7 +131,7 @@ export function usePanelDrag(options: PanelDragOptions): {
 
   function onHeaderTouchStart(event: TouchEvent): void {
     // Multi-touch is a pinch or a browser gesture, not a panel drag.
-    if (event.touches.length !== 1) return;
+    if (event.touches.length !== 1 || isPressOnHeaderButton(event)) return;
     const touch = event.touches[0];
     if (!touch) return;
     beginDrag(touch.clientX, touch.clientY);

@@ -232,6 +232,21 @@ describe("MainMenu", () => {
     expect(themeStore.activeThemeId).toBe("default");
   });
 
+  it("selects a world with Enter on its card, but leaves Enter on the Play button to the button", async () => {
+    const { pinia, persistStore, router } = mountMainMenu();
+    const wrapper = mount(MainMenu, { global: { plugins: [router, pinia] } });
+    const card = wrapper.findAll(".world-card").find((element) => element.text().includes("Aftermath"))!;
+    const press = (element: Element, key: string) => {
+      const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true });
+      element.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    for (const key of ["Enter", " "]) expect(press(card.find(".world-play-btn").element, key)).toBe(false);
+    expect(persistStore.lastSelectedThemeId).toBe("default");
+    expect(press(card.element, "Enter")).toBe(true);
+    expect(persistStore.lastSelectedThemeId).toBe("the-aftermath");
+  });
+
   it("renders the active theme menu background", () => {
     const { pinia, router } = mountMainMenu();
     const wrapper = mount(MainMenu, { global: { plugins: [router, pinia] } });

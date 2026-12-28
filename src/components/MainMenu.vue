@@ -65,6 +65,8 @@ function worldProgressLabel(themeId: string): string {
 }
 
 function selectThemeFromKeyboard(event: KeyboardEvent, themeId: string) {
+  // The card holds its own Play button, whose keys bubble up to here.
+  if (event.target !== event.currentTarget) return;
   if (event.key === "Enter" || event.key === " ") {
     event.preventDefault();
     selectTheme(themeId);

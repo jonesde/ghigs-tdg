@@ -6,7 +6,7 @@
   >
     <div class="panel-header" @mousedown="onHeaderMouseDown" @touchstart="onHeaderTouchStart">
       Minimap
-      <span class="close-btn" @click="uiStore.closeMinimap()" @mousedown.stop>✕</span>
+      <button type="button" class="close-btn" aria-label="Close minimap" @click="uiStore.closeMinimap()">✕</button>
     </div>
     <div class="panel-body">
       <TextGameRoot />
@@ -87,9 +87,13 @@ onMounted(() => {
 }
 
 .close-btn {
-  cursor: pointer;
+  padding: 0 4px;
+  border: none;
+  background: none;
   color: var(--color-text-dim);
+  font: inherit;
   font-weight: normal;
+  cursor: pointer;
 }
 
 .close-btn:hover {
