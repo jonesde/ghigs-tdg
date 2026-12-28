@@ -470,7 +470,7 @@ describe("Aftermath theme", () => {
     basic: { name: "Ten-Miss Blaster", color: "#b87333", icon: "▪", duration: 0.3 },
     ice: { name: "Cryo-ME A-River", color: "#55ccff", icon: "◆", duration: 0.4 },
     sniper: { name: "Longshot Silver", color: "#888", icon: "◎", duration: 0.35 },
-    cannon: { name: "Junk Cannon", color: "#5a4a3a", icon: "◉", duration: 0.5 },
+    cannon: { name: "Junk Cannon", color: "#d4a24c", icon: "◉", duration: 0.5 },
     lightning: { name: "Tesla-Foil Hat", color: "#ff0", icon: "⚡", duration: 0.25 },
     railgun: { name: "Railroad Line-Driver", color: "#44ddaa", icon: "▲", duration: 0.45 },
     sturdyWall: { name: "Bastion Wall", color: "#b08968", icon: "◧", duration: 0.3 },
@@ -478,7 +478,7 @@ describe("Aftermath theme", () => {
   };
 
   const enemyContract: Record<string, { name: string; color: string; shape: string; walk: number }> = {
-    minion: { name: "Bad Bug", color: "#88aa44", shape: "●", walk: 0.8 },
+    minion: { name: "Bad Bug", color: "#a9bf45", shape: "●", walk: 0.8 },
     runner: { name: "Manic Mantis", color: "#44aa44", shape: "◆", walk: 0.6 },
     tank: { name: "Yow Guy", color: "#886644", shape: "■", walk: 1.0 },
     shielded: { name: "Shell Shocked", color: "#99aabb", shape: "◇", walk: 0.7 },
@@ -542,7 +542,7 @@ describe("Aftermath theme", () => {
       "skyhold",
       "broodwing",
     ]);
-    expect(polymath.enemies.flyer).toMatchObject({ name: "Flyer", color: "#5ec8e8", shape: "diamond" });
+    expect(polymath.enemies.flyer).toMatchObject({ name: "Flyer", color: "#b8e0f0", shape: "diamond" });
     expect(polymath.enemies.jet).toMatchObject({ name: "Jet", color: "#ff7a3c", shape: "chevron" });
     expect(polymath.enemies.aegis).toMatchObject({ name: "Aegis", color: "#8ea2ff", shape: "kite" });
     expect(polymath.enemies.mender).toMatchObject({ name: "Mender", color: "#66d9a5", shape: "hexagon" });
@@ -579,11 +579,11 @@ describe("Chrithmath theme", () => {
   const enemyContract: Record<string, { name: string; color: string; shape: string; walk: number }> = {
     minion: { name: "Tin Soldier", color: "#9fb4c4", shape: "■", walk: 0.8 },
     runner: { name: "All Aboard", color: "#e8b04a", shape: "▸", walk: 0.6 },
-    tank: { name: "Grizzly Ted", color: "#b08050", shape: "⬢", walk: 1.0 },
+    tank: { name: "Grizzly Ted", color: "#b8875a", shape: "⬢", walk: 1.0 },
     shielded: { name: "Marble's the Man", color: "#8fd0e8", shape: "●", walk: 0.7 },
     healer: { name: "Music Box Mender", color: "#e8a0c0", shape: "♪", walk: 0.9 },
     boss: { name: "Jack in the Box", color: "#d05050", shape: "★", walk: 1.2 },
-    flyer: { name: "Paper Kite", color: "#e8e0c0", shape: "◈", walk: 0.7 },
+    flyer: { name: "Paper Kite", color: "#efe6c8", shape: "◈", walk: 0.7 },
     jet: { name: "Yo-Yo", color: "#70c0a0", shape: "◆", walk: 0.45 },
     aegis: { name: "Roly-Poly", color: "#c0c8d0", shape: "✚", walk: 0.9 },
     mender: { name: "Mince Pie Medic", color: "#7ec8a8", shape: "✛", walk: 1.0 },

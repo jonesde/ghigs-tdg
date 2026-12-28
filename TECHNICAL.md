@@ -434,11 +434,23 @@ and acks. A frame that throws is logged once and still acks, so the run goes on.
   when a progressive board grows.
 - **Ground.** `cellRegionOutline.ts` traces connected cells into paths, and `groundMarkup.ts` paints one height level
   after the other: fill, texture, shadow, bank, rim. The shadow and banks a level receives are clipped to it, or they would
-  add up on the lower ground beside it. The lit bank takes the color between `cliff` and `rim` that stands out from both
-  surfaces it separates. A corner depends only on the four cells around its grid vertex, so each level lies inside the one
-  below. Terrain corners that face the path are cut by `corridorWallInsetWorld`, the same cut the corridor walls of the
-  physics have. Textures use world coordinates, which do not move when a progressive board grows.
-  `GroundDecorationLayer.ts` follows `grid.canBuild`, so a new tower hides a prop without a new ground string.
+  add up on the lower ground beside it. A shadow (`shadowPathData`) is the area a height level covers on its way to the
+  south-east, 2.5 units for each step down, and all shadows on one level are one path. A plain moved copy would start with
+  steps where walls of different height begin. A wall that runs off the board takes its shadow along, and a cell that
+  touches lower ground only at a corner point casts none there. The lit bank takes the color between `cliff` and `rim` that
+  stands out from both surfaces it separates. A corner depends only on the four cells around its grid vertex, so each level
+  lies inside the one below. Terrain corners that face the path are cut by `corridorWallInsetWorld`, the same cut the
+  corridor walls of the physics have. Textures use world coordinates, which do not move when a progressive board grows.
+- **Light on the ground.** `LitStrokePainter` in `groundMarkup.ts` strokes banks, rims, and the board edge. North and west
+  sides are lit, south and east sides shaded. Around a corner between the two the tone turns with the direction: a
+  gradient in a one-tile pattern that is centered on the grid vertices paints all corners of one shape in one path. Bank
+  and rim belong to the topmost level of a wall. Where the ground below a wall changes, the bank follows the curve of the
+  corner, so it narrows instead of ending in a step.
+- **Props.** `GroundDecorationLayer.ts` puts one on a cell whose `cellHash` is the lowest of its 3 by 3 block: one cell in
+  nine, never two that touch. The path uses only half of these cells. Other bits of the hash give the picture, an offset
+  of up to 4 units, and a scale from 0.88 to 1. Never read the neighbors' tiles for this, or props jump when a progressive
+  board grows. The offset therefore leaves room for a cut corner in every cell. The layer follows `grid.canBuild`, so a
+  new tower hides a prop without a new ground string.
 - **Units.** Every unit casts a black copy of its texture to the south-east (`spriteShadow.ts`), whatever its heading, so
   unit art carries no shadow. Flyers draw at their true position; height only moves the shadow away. A tower is a mount
   that never turns under a turret that does. `enemyDrawSize.ts` is the one table of enemy sizes: bars, labels, stun

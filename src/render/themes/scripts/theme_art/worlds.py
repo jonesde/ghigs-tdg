@@ -64,6 +64,13 @@ class RegionPalette(NamedTuple):
         return self.path if surface == "path" else self.terrain[SURFACES.index(surface) - 1]
 
 
+def id_prefix(world_folder: str, unit: str) -> str:
+    """What every id of a unit starts with. A texture repeats its ids a hundred times, so the world is
+    one letter and ground units are shortened: `p-g0t2-` is terrain 2 in region 0 of Polymath."""
+    short_unit = re.sub(r"^ground(\d)-(p|t)(?:ath|errain)", r"g\1\2", unit)
+    return f"{world_folder[0]}-{short_unit}-"
+
+
 def section_module(world: World, section: str) -> ModuleType:
     return importlib.import_module(f"theme_art.{world.folder}.{section}")
 
@@ -87,6 +94,11 @@ def region_node_positions(world: World, region_id: int) -> dict[tuple[str, int],
     theme = json.loads((DATA_FOLDER / world.theme_file).read_text(encoding="utf-8"))
     nodes = theme["regions"][region_id]["mapLayout"]["nodes"]
     return {(node["kind"], node["level"]): (node["x"], node["y"]) for node in nodes}
+
+
+def tower_names() -> tuple[str, ...]:
+    """The towers of the game. Every world has a color for each of them."""
+    return tuple(palette_of(next(iter(WORLDS.values()))).TOWER_COLORS)
 
 
 @cache

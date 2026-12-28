@@ -16,6 +16,7 @@ from . import svg
 from .color import Ramp
 from .outline import inset_outline, signed_area
 from .svg import Point
+from .worlds import id_prefix
 
 GradientStop = tuple[float, str] | tuple[float, str, float]
 
@@ -26,12 +27,12 @@ SHADOW_OPACITY = 0.35
 
 
 class UnitDefs:
-    """The gradients and shared shapes of one unit. Ids are `{world}-{unit}-{name}`, because the
-    page holds all units of a theme at once. The markup goes into the unit's `defs` field, or
-    into the image for kinds that have no such field."""
+    """The gradients and shared shapes of one unit. Ids start with the world and the unit, because the
+    page holds all units of a theme at once. The markup goes into the unit's `defs` field, or into the
+    image for kinds that have no such field."""
 
     def __init__(self, world_folder: str, unit: str) -> None:
-        self.prefix = f"{world_folder}-{unit}-"
+        self.prefix = id_prefix(world_folder, unit)
         self._entries: dict[str, str] = {}
 
     @property
@@ -51,18 +52,22 @@ class UnitDefs:
             svg.element("stop", {"offset": stop[0], "stop_color": stop[1],
                                  "stop_opacity": stop[2] if len(stop) > 2 else None})
             for stop in stops)
-        attributes = {"gradientUnits": "userSpaceOnUse", **geometry}
-        return f"url(#{self._store(name, tag, attributes, content)})"
+        return f"url(#{self._store(name, tag, geometry, content)})"
 
-    def linear(self, name: str, start: Point, end: Point, stops: Sequence[GradientStop]) -> str:
-        """Coordinates are those of the shape that uses the gradient."""
-        geometry = {"x1": start[0], "y1": start[1], "x2": end[0], "y2": end[1]}
+    def linear(self, name: str, start: Point, end: Point, stops: Sequence[GradientStop],
+               spread: str | None = None, box_relative: bool = False) -> str:
+        """Coordinates are those of the shape that uses the gradient. With `box_relative` they are shares
+        of its box, so one gradient shades many shapes of any size. A `spread` of "repeat" or "reflect"
+        goes on beyond both ends, for corrugated iron or planks."""
+        geometry = {"gradientUnits": None if box_relative else "userSpaceOnUse", "x1": start[0],
+                    "y1": start[1], "x2": end[0], "y2": end[1], "spreadMethod": spread}
         return self._gradient(name, "linearGradient", geometry, stops)
 
     def radial(self, name: str, center: Point, radius: float, stops: Sequence[GradientStop],
-               focus: Point | None = None) -> str:
-        geometry = {"cx": center[0], "cy": center[1], "r": radius,
-                    "fx": focus[0] if focus else None, "fy": focus[1] if focus else None}
+               focus: Point | None = None, spread: str | None = None) -> str:
+        geometry = {"gradientUnits": "userSpaceOnUse", "cx": center[0], "cy": center[1], "r": radius,
+                    "fx": focus[0] if focus else None, "fy": focus[1] if focus else None,
+                    "spreadMethod": spread}
         return self._gradient(name, "radialGradient", geometry, stops)
 
     def height_dome(self, name: str, ramp: Ramp, center: Point, radius: float) -> str:
@@ -100,9 +105,28 @@ class UnitDefs:
         the cheapest way to keep an enemy with 11 frames inside its byte budget."""
         return self._store(name, "g", {}, markup)
 
+    def mirrored_shape(self, name: str, upper_half: str) -> str:
+        """`shape` for a part that is symmetric about the X axis: one half is stored once and placed
+        twice. Leave the paint out of `upper_half` and give it to svg.use, then the ink, the edge line and
+        the fill of the part share one outline."""
+        half = self.shape(name + "-half", upper_half)
+        return self.shape(name, svg.use(half) + svg.use(half, "scale(1 -1)"))
+
+    def placed_pair(self, name: str, markup: str) -> str:
+        """A part and its mirror image, written once inside the frame itself. All frames of a unit are on
+        the page at once, so `name` has to be different in every frame: add Pose.name or the fire state."""
+        identifier = self.prefix + name
+        return svg.group(markup, None, id=identifier) + svg.use(identifier, "scale(1 -1)")
+
     def clip(self, name: str, markup: str) -> str:
         """Returns the value for a `clip_path` attribute."""
         return f"url(#{self._store(name, 'clipPath', {}, markup)})"
+
+
+def ink_line(ink: str, width: float = 1.0) -> dict[str, object]:
+    """Paint attributes for a dark line of this width around any shape, outside its own outline:
+    `svg.path(outline, fill, **ink_line(INK))`."""
+    return {"stroke": ink, "stroke_width": width * 2, "paint_order": "stroke"}
 
 
 def edged_outline(points: Sequence[Point], fill: str, ink: str, edge: str, ink_width: float = 1.0,
@@ -112,21 +136,19 @@ def edged_outline(points: Sequence[Point], fill: str, ink: str, edge: str, ink_w
 
     `points` is the border between ink and edge, so the picture reaches `ink_width` further."""
     write = svg.smooth_path if smooth else svg.polygon_path
-    return (svg.path(write(points), edge, stroke=ink, stroke_width=ink_width * 2, paint_order="stroke")
+    return (svg.path(write(points), edge, **ink_line(ink, ink_width))
             + svg.path(write(inset_outline(points, edge_width)), fill))
 
 
 def edged_ellipse(center: Point, radius_x: float, radius_y: float, fill: str, ink: str, edge: str,
                   ink_width: float = 1.0, edge_width: float = 0.7) -> str:
-    return (svg.ellipse(*center, radius_x, radius_y, edge, stroke=ink, stroke_width=ink_width * 2,
-                        paint_order="stroke")
+    return (svg.ellipse(*center, radius_x, radius_y, edge, **ink_line(ink, ink_width))
             + svg.ellipse(*center, radius_x - edge_width, radius_y - edge_width, fill))
 
 
 def edged_rect(origin: Point, size: Point, fill: str, ink: str, edge: str, radius: float = 0,
                ink_width: float = 1.0, edge_width: float = 0.7) -> str:
-    return (svg.rect(*origin, *size, edge, radius, stroke=ink, stroke_width=ink_width * 2,
-                     paint_order="stroke")
+    return (svg.rect(*origin, *size, edge, radius, **ink_line(ink, ink_width))
             + svg.rect(origin[0] + edge_width, origin[1] + edge_width, size[0] - 2 * edge_width,
                        size[1] - 2 * edge_width, fill, max(radius - edge_width, 0)))
 
@@ -164,5 +186,6 @@ def painted_shadow(path_data: str, height: float, opacity: float = SHADOW_OPACIT
 
 
 def mirrored_pair(markup: str) -> str:
-    """A part and its mirror image about the X axis, such as two wheels."""
+    """A part and its mirror image about the X axis, such as two wheels. The markup is written twice. For
+    a long one use UnitDefs.mirrored_shape, or placed_pair when it differs in every frame."""
     return markup + svg.group(markup, "scale(1 -1)")

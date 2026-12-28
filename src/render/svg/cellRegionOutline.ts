@@ -50,10 +50,19 @@ interface PathStep {
   end: WorldPoint;
 }
 
+export interface OutlineCorner {
+  before: CellEdge;
+  after: CellEdge;
+  convex: boolean;
+  shape: VertexCorner;
+  // Where the two edges would meet if the corner were not cut.
+  point: WorldPoint;
+}
+
 // The part of an outline along one cell edge, or around one corner between two edges.
 export interface OutlinePiece {
   edge: CellEdge | null;
-  corner: { before: CellEdge; after: CellEdge; convex: boolean } | null;
+  corner: OutlineCorner | null;
   start: WorldPoint;
   steps: PathStep[];
 }
@@ -318,9 +327,10 @@ function ringPieces(ring: RingEdge[], options: CellOutlineOptions, isDiagonalCon
       ...(index > 0 ? [{ control: null, end: cornerStart(corner) }] : []),
       ...cornerSteps(corner),
     ]);
+    const { convex, shape, point } = endCorners[0]!;
     pieces.push({
       edge: null,
-      corner: { before: ringEdge.edge, after: after.edge, convex: endCorners[0]!.convex },
+      corner: { before: ringEdge.edge, after: after.edge, convex, shape, point },
       start: position,
       steps,
     });
@@ -363,26 +373,21 @@ class PathDataWriter {
   private pendingX = 0;
   private pendingY = 0;
 
-  constructor(
-    private offsetX: number,
-    private offsetY: number,
-  ) {}
-
   moveTo(point: WorldPoint): void {
     this.flushLine();
-    this.positionX = Math.round((point.x + this.offsetX) * 100);
-    this.positionY = Math.round((point.y + this.offsetY) * 100);
+    this.positionX = Math.round(point.x * 100);
+    this.positionY = Math.round(point.y * 100);
     this.commands.push(`M${this.positionX / 100} ${this.positionY / 100}`);
   }
 
   step(step: PathStep): void {
-    const deltaX = Math.round((step.end.x + this.offsetX) * 100) - this.positionX;
-    const deltaY = Math.round((step.end.y + this.offsetY) * 100) - this.positionY;
+    const deltaX = Math.round(step.end.x * 100) - this.positionX;
+    const deltaY = Math.round(step.end.y * 100) - this.positionY;
     if (deltaX === 0 && deltaY === 0) return;
     if (step.control) {
       this.flushLine();
-      const controlX = Math.round((step.control.x + this.offsetX) * 100) - this.positionX;
-      const controlY = Math.round((step.control.y + this.offsetY) * 100) - this.positionY;
+      const controlX = Math.round(step.control.x * 100) - this.positionX;
+      const controlY = Math.round(step.control.y * 100) - this.positionY;
       this.commands.push(`q${controlX / 100} ${controlY / 100} ${deltaX / 100} ${deltaY / 100}`);
     } else {
       const continuesHorizontally = deltaY === 0 && this.pendingY === 0 && deltaX * this.pendingX > 0;
@@ -415,13 +420,123 @@ class PathDataWriter {
   }
 }
 
-// Path data of one connected set. An offset is baked into the coordinates, because a transform
-// on the element would move its pattern as well.
-export function regionPathData(region: CellRegion, offsetX = 0, offsetY = 0): string {
-  const writer = new PathDataWriter(offsetX, offsetY);
+function travelDirection(edge: CellEdge): (typeof directions)[number] {
+  return directions.find((direction) => direction.facing === edge.facing)!;
+}
+
+// Takes a square out of every corner that `notchSizeAt` gives a size, and squares that corner.
+function withNotches(ring: OutlinePiece[], notchSizeAt: (corner: OutlineCorner) => number): OutlinePiece[] {
+  const pieces = [...ring];
+  for (const [index, { corner }] of ring.entries()) {
+    const size = corner ? notchSizeAt(corner) : 0;
+    if (!corner || size === 0) continue;
+    const start = movedAlong(corner.point, travelDirection(corner.before), -size);
+    const middle = movedAlong(start, travelDirection(corner.after), size);
+    const end = movedAlong(corner.point, travelDirection(corner.after), size);
+    const beforeIndex = (index + ring.length - 1) % ring.length;
+    const afterIndex = (index + 1) % ring.length;
+    pieces[beforeIndex] = { ...pieces[beforeIndex]!, steps: [{ control: null, end: start }] };
+    pieces[index] = {
+      edge: null,
+      corner,
+      start,
+      steps: [
+        { control: null, end: middle },
+        { control: null, end },
+      ],
+    };
+    pieces[afterIndex] = { ...pieces[afterIndex]!, start: end };
+  }
+  return pieces;
+}
+
+// Path data of one connected set.
+export function regionPathData(region: CellRegion): string {
+  const writer = new PathDataWriter();
   for (const ring of region.rings) {
     writer.moveTo(ring[0]!.start);
     for (const piece of ring) for (const step of piece.steps) writer.step(step);
+    writer.close();
+  }
+  return writer.pathData();
+}
+
+// Light comes from the north-west, so walls that face it are lit and the others cast the shadow.
+export function isLitEdge(edge: CellEdge): boolean {
+  return edge.facing === "north" || edge.facing === "west";
+}
+
+function middleOf(first: WorldPoint, second: WorldPoint): WorldPoint {
+  return { x: (first.x + second.x) / 2, y: (first.y + second.y) / 2 };
+}
+
+// Cuts a corner between a lit and an unlit edge where its outline runs along the light.
+function cornerHalves({ corner, start, steps }: OutlinePiece): [PathStep[], WorldPoint, PathStep[]] {
+  const { point, shape } = corner!;
+  const middleIndex = (steps.length - 1) / 2;
+  const { control, end } = steps[middleIndex]!;
+  // Between the roundings of two blocks that touch at a point a thin ray would get through.
+  if (shape.chamfer === 0 && shape.radius <= diagonalContactRadius) {
+    return [[{ control: null, end: point }], point, [{ control: null, end }]];
+  }
+  const middleStart = middleIndex === 0 ? start : steps[middleIndex - 1]!.end;
+  const firstControl = control && middleOf(middleStart, control);
+  const secondControl = control && middleOf(control, end);
+  const middle = middleOf(firstControl ?? middleStart, secondControl ?? end);
+  return [
+    [...steps.slice(0, middleIndex), { control: firstControl, end: middle }],
+    middle,
+    [{ control: secondControl, end }, ...steps.slice(middleIndex + 1)],
+  ];
+}
+
+function shadowSteps(ring: OutlinePiece[], length: number): PathStep[] {
+  const moved = (point: WorldPoint, eastward: number, southward: number): WorldPoint => ({
+    x: point.x + eastward,
+    y: point.y + southward,
+  });
+  const shadow: PathStep[] = [];
+  const addSteps = (isLit: boolean, start: WorldPoint, steps: PathStep[]): void => {
+    const distance = isLit ? 0 : length;
+    shadow.push({ control: null, end: moved(start, distance, distance) });
+    for (const { control, end } of steps) {
+      shadow.push({ control: control && moved(control, distance, distance), end: moved(end, distance, distance) });
+    }
+  };
+  for (const [index, piece] of ring.entries()) {
+    const { edge, corner, start, steps } = piece;
+    const startsLit = isLitEdge(edge ?? corner!.before);
+    const endsLit = isLitEdge(edge ?? corner!.after);
+    if (startsLit !== endsLit) {
+      const [firstHalf, middle, secondHalf] = cornerHalves(piece);
+      addSteps(startsLit, start, firstHalf);
+      addSteps(endsLit, middle, secondHalf);
+      continue;
+    }
+    const { edge: edgeBefore } = ring[(index + ring.length - 1) % ring.length]!;
+    if (edge && edgeBefore && isLitEdge(edgeBefore) !== startsLit) {
+      // A wall runs off the board here without a corner, so its shadow runs off as well.
+      const { facing } = startsLit ? edgeBefore : edge;
+      shadow.push({ control: null, end: facing === "east" ? moved(start, length, 0) : moved(start, 0, length) });
+    }
+    addSteps(startsLit, start, steps);
+  }
+  return shadow;
+}
+
+// Path data of the ground a connected set darkens: all it covers while it moves by `length` both to
+// the east and to the south. Lit edges stay in place, the others move the whole way, and lines along
+// the light join them. Where these lines cross the set itself, its own surface covers them.
+export function shadowPathData(
+  region: CellRegion,
+  length: number,
+  notchSizeAt: (corner: OutlineCorner) => number,
+): string {
+  const writer = new PathDataWriter();
+  for (const ring of region.rings) {
+    const steps = shadowSteps(withNotches(ring, notchSizeAt), length);
+    writer.moveTo(steps[steps.length - 1]!.end);
+    for (const step of steps) writer.step(step);
     writer.close();
   }
   return writer.pathData();
@@ -432,35 +547,52 @@ export function cellRegionPath(options: CellOutlineOptions): string[] {
   return traceCellRegions(options).map((region) => regionPathData(region));
 }
 
+// The point `distance` beyond `end` on the straight line that comes from `from`.
+function movedBeyond(from: WorldPoint, end: WorldPoint, distance: number): WorldPoint {
+  const length = Math.hypot(end.x - from.x, end.y - from.y);
+  if (length === 0) return end;
+  return { x: end.x + ((end.x - from.x) / length) * distance, y: end.y + ((end.y - from.y) / length) * distance };
+}
+
 // Open outline runs for strokes: consecutive pieces that `runNameOf` gives the same name form
-// one run, and pieces it gives null are left out. Returns path data by name.
+// one run, and pieces it gives null are left out. Returns path data by name. An overrun lets
+// both ends of each run go straight on by that length, under the run drawn after it.
 export function outlineRuns(
   regions: readonly CellRegion[],
   runNameOf: (piece: OutlinePiece) => string | null,
+  overrunOf: (runName: string) => number = () => 0,
 ): Map<string, string> {
   const writers = new Map<string, PathDataWriter>();
   for (const region of regions) {
     for (const ring of region.rings) {
       const names = ring.map(runNameOf);
+      const isWholeRing = names.every((name) => name === names[0]);
       // Starting where the name changes keeps a run that crosses the first piece in one part.
       const firstIndex = Math.max(
         0,
         names.findIndex((name, index) => name !== names[(index + ring.length - 1) % ring.length]),
       );
-      let previousName: string | null = null;
-      for (let step = 0; step < ring.length; step++) {
-        const index = (firstIndex + step) % ring.length;
+      for (let count = 0; count < ring.length; count++) {
+        const index = (firstIndex + count) % ring.length;
         const name = names[index]!;
-        if (name !== null) {
-          const writer = writers.get(name) ?? new PathDataWriter(0, 0);
-          writers.set(name, writer);
-          if (name !== previousName) writer.moveTo(ring[index]!.start);
-          for (const pathStep of ring[index]!.steps) writer.step(pathStep);
+        if (name === null) continue;
+        const { start, steps } = ring[index]!;
+        const writer = writers.get(name) ?? new PathDataWriter();
+        writers.set(name, writer);
+        const overrun = isWholeRing ? 0 : overrunOf(name);
+        if (count === 0 || name !== names[(index + ring.length - 1) % ring.length]) {
+          const [firstStep] = steps;
+          writer.moveTo(movedBeyond(firstStep!.control ?? firstStep!.end, start, overrun));
+          if (overrun > 0) writer.step({ control: null, end: start });
         }
-        previousName = name;
+        for (const step of steps) writer.step(step);
+        if (overrun > 0 && name !== names[(index + 1) % ring.length]) {
+          const { control, end } = steps[steps.length - 1]!;
+          const lastPoint = control ?? steps[steps.length - 2]?.end ?? start;
+          writer.step({ control: null, end: movedBeyond(lastPoint, end, overrun) });
+        }
       }
-      const wholeRingName = names.every((name) => name === names[0]) ? names[0]! : null;
-      if (wholeRingName !== null) writers.get(wholeRingName)!.close();
+      if (isWholeRing && names[0] !== null) writers.get(names[0]!)!.close();
     }
   }
   return new Map([...writers].map(([name, writer]) => [name, writer.pathData()]));

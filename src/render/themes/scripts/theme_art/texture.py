@@ -10,11 +10,22 @@ import math
 import random
 from collections.abc import Callable
 
-from .images import boxed_image
+from .images import DETAIL_SIZE, TONE_SIZE, detail_image, tone_image
 from .ink_bounds import frame_ink_box
 from .svg import Point, group
 
 DrawMark = Callable[[float, float], str]
+
+
+def repeated_places(place: Point, reach: float, size: float = DETAIL_SIZE) -> list[Point]:
+    """A place in a texture, and its copies beyond the opposite edges when a mark that extends by `reach`
+    in every direction crosses an edge there. Stamp the same mark at all of them."""
+    def positions(value: float) -> list[float]:
+        copies = (value % size + offset for offset in (0, -size, size))
+        return [copy for copy in copies if -reach < copy < size + reach]
+
+    columns, rows = positions(place[0]), positions(place[1])
+    return [(column, row) for column in columns for row in rows]
 
 
 class SeamlessTexture:
@@ -22,11 +33,17 @@ class SeamlessTexture:
         self.size = size
         self._marks: list[str] = []
 
-    def stamp(self, draw: DrawMark, center_x: float, center_y: float) -> None:
+    def stamp(self, draw: DrawMark, center_x: float, center_y: float, reach: float | None = None) -> None:
         """Adds a mark, and its copies on the opposite edges and corners when it crosses an edge.
         `draw` receives the center, so a copy costs no transform. It must return the same mark
-        every time: choose random values before the call, not inside it."""
+        every time: choose random values before the call, not inside it.
+
+        The mark is measured, which works only for plain shapes. A mark with svg.use needs `reach`, the
+        distance from its center that it stays within."""
         center_x, center_y = center_x % self.size, center_y % self.size
+        if reach is not None:
+            self._marks += [draw(*place) for place in repeated_places((center_x, center_y), reach, self.size)]
+            return
         minimum_x, minimum_y, maximum_x, maximum_y = frame_ink_box(draw(center_x, center_y))
         # A ripple across the whole texture is its own continuation, so it gets no copies there.
         offsets = (0, -self.size, self.size)
@@ -75,5 +92,4 @@ class SeamlessTexture:
     def image(self, defs: str = "", **paint: object) -> str:
         """`paint` goes on the group around all marks, for example one stroke color for all."""
         content = group(self.content, None, **paint) if paint else self.content
-        size = f"{self.size:g}"
-        return boxed_image(f"0 0 {size} {size}", content, defs)
+        return {DETAIL_SIZE: detail_image, TONE_SIZE: tone_image}[self.size](content, defs)

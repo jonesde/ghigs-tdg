@@ -8,6 +8,7 @@ whole. id, label, maps, mapLayout, names, icons, shapes and clip durations belon
 from __future__ import annotations
 
 import json
+import sys
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -15,7 +16,8 @@ from typing import Any
 import theme_field_patch
 from theme_field_patch import array_elements, array_text, object_members, object_text, render_value
 
-from .validation import KEPT_UNIT_FIELDS, THEME_FILE_BYTE_LIMIT, fragment_problems
+from .budgets import KILOBYTE, THEME_FILE_KILOBYTES, size_table
+from .validation import KEPT_UNIT_FIELDS, fragment_problems
 from .worlds import World, section_module
 
 THEME_FIELDS = ("id", "label", "maps", "menuBackground", "towers", "enemies", "regions", "sites",
@@ -53,6 +55,18 @@ def build_fragments(world: World, sections: tuple[str, ...],
     return fragments
 
 
+def build_surroundings(world: World, sections: tuple[str, ...]) -> dict[str, dict[str, Any]]:
+    """The sections that a preview shows beside its own subject. Another artist may be in the middle of a
+    change in one of them, so a section that cannot be built is left out with a note."""
+    fragments = {}
+    for section in sections:
+        try:
+            fragments.update(build_fragments(world, (section,)))
+        except Exception as reason:
+            print(f"{world.folder} {section} left out, {type(reason).__name__}: {reason}", file=sys.stderr)
+    return fragments
+
+
 def merged_theme_text(raw_text: str, fragments: dict[str, dict[str, Any]]) -> str:
     members = object_members(raw_text)
     for fragment in fragments.values():
@@ -64,7 +78,8 @@ def merged_theme_text(raw_text: str, fragments: dict[str, dict[str, Any]]) -> st
 
 
 def write_fragments(world: World, fragments: dict[str, dict[str, Any]], data_folder: Path) -> list[str]:
-    """Returns one line per file. Raises ArtRejected and writes nothing when a rule is broken."""
+    """Returns a line per file and the size table. Raises ArtRejected and writes nothing when a rule is
+    broken."""
     problems = [problem for section, fragment in fragments.items()
                 for problem in fragment_problems(world, section, fragment)]
     if problems:
@@ -72,10 +87,11 @@ def write_fragments(world: World, fragments: dict[str, dict[str, Any]], data_fol
     theme_path = data_folder / world.theme_file
     raw_text = theme_field_patch.load_theme_text(str(theme_path), world.theme_id, world.label)
     text = merged_theme_text(raw_text, fragments)
-    if len(text.encode()) > THEME_FILE_BYTE_LIMIT:
-        raise ArtRejected([f"{world.theme_file}: {len(text.encode())} bytes, the limit is "
-                           f"{THEME_FILE_BYTE_LIMIT}"])
-    report = [_write_if_changed(theme_path, text)]
+    file_bytes = len(text.encode())
+    sizes = size_table(json.loads(text), file_bytes)
+    if file_bytes > THEME_FILE_KILOBYTES * KILOBYTE:
+        raise ArtRejected([f"{world.theme_file} is too large\n{sizes}"])
+    report = [_write_if_changed(theme_path, text), sizes]
     if "menu" in fragments:
         # The main menu paints its world cards from this file without loading the theme, so both
         # copies have to change together.

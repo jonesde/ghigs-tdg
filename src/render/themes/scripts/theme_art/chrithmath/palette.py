@@ -60,7 +60,7 @@ ENEMY_COLORS = {
 
 REGIONS = (
     RegionPalette("The Yule Vale", "#3a323a", ("#f1f3ee", "#c0d0c5", "#83a68f", "#476c57"),
-                  cliff="#5b4236", rim="#fbfaf4", track="#413941", void="#17151c"),
+                  cliff="#34435a", rim="#fbfaf4", track="#413941", void="#17151c"),
     RegionPalette("The Sunspice Coast", "#3f3026", ("#edd9ab", "#cf9f56", "#8a8f4e", "#7f4a30"),
                   cliff="#6a3b26", rim="#f7e8c4", track="#49382c", void="#12262c"),
     RegionPalette("The Icon Snows", "#28325a", ("#cddaf3", "#93abdc", "#5a76b6", "#354f8e"),

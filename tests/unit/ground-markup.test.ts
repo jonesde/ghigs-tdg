@@ -11,7 +11,7 @@ import {
   trackRegions,
 } from "@/render/svg/groundMarkup.js";
 import { type RegionGroundMeta, TILE_KINDS, type TileKind } from "@/render/themes/index.js";
-import { getMap } from "@/sim/grid/Map.js";
+import { generateRandomMap, getMap } from "@/sim/grid/Map.js";
 import {
   boardToGeneratedMap,
   boardWithPlayerStamp,
@@ -92,6 +92,57 @@ function layersOf(map: GroundMap, layer: string, groundArt = ground): GroundPath
   return pathsOf(groundMarkup(map, groundArt)).filter((path) => path.layer === layer);
 }
 
+// A paint server reference inside the markup, resolved to its element.
+function referencedElement(page: Element, paint: string): Element {
+  return page.querySelector(`[id="${paint.match(/url\(#([^)]+)\)/)![1]}"]`)!;
+}
+
+interface Tone {
+  color: string;
+  opacity: number;
+}
+
+// The tone a stroke has at a point: its own color, or that of the gradient in its pattern tile.
+// Between two stops only the share of the way is known, so the tone is null there.
+function toneOfStroke(page: Element, stroke: Element): (point: PathPoint) => Tone | null {
+  const paint = stroke.getAttribute("stroke")!;
+  if (!paint.startsWith("url")) {
+    const tone = { color: paint, opacity: Number(stroke.getAttribute("stroke-opacity") ?? 1) };
+    return () => tone;
+  }
+  const pattern = referencedElement(page, paint);
+  const gradient = referencedElement(page, pattern.querySelector("path")!.getAttribute("fill")!);
+  const numberOf = (element: Element, name: string): number => Number(element.getAttribute(name));
+  const [from, to] = [numberOf(gradient, "x1"), numberOf(gradient, "x2")];
+  expect([numberOf(gradient, "y1"), numberOf(gradient, "y2")]).toEqual([from, to]);
+  const stops = [...gradient.querySelectorAll("stop")].map((stop) => ({
+    offset: numberOf(stop, "offset"),
+    color: stop.getAttribute("stop-color")!,
+    opacity: Number(stop.getAttribute("stop-opacity") ?? 1),
+  }));
+  const inTile = (position: number, start: number, size: number): number => (((position - start) % size) + size) % size;
+  return ({ x, y }) => {
+    const tileX = inTile(x, numberOf(pattern, "x"), numberOf(pattern, "width"));
+    const tileY = inTile(y, numberOf(pattern, "y"), numberOf(pattern, "height"));
+    const share = ((tileX + tileY) / 2 - from) / (to - from);
+    const last = stops[stops.length - 1]!;
+    // Path data and gradients are rounded to hundredths of a unit.
+    if (share <= 0.003) return { color: stops[0]!.color, opacity: stops[0]!.opacity };
+    if (share >= 0.997) return { color: last.color, opacity: last.opacity };
+    const next = stops.findIndex((stop) => stop.offset > share);
+    const [before, after] = [stops[next - 1]!, stops[next]!];
+    return before.color === after.color && before.opacity === after.opacity
+      ? { color: before.color, opacity: before.opacity }
+      : null;
+  };
+}
+
+function groundPage(map: GroundMap, groundArt = ground): Element {
+  const page = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  page.innerHTML = groundMarkup(map, groundArt);
+  return page;
+}
+
 function regionFill(regions: ReturnType<typeof groundLevelRegions>[number]): (point: PathPoint) => boolean {
   return nonzeroFill(regions.flatMap((region) => pathPolygons(regionPathData(region))));
 }
@@ -164,10 +215,16 @@ describe("surfaces", () => {
   it("emits nothing for empty art and never moves an element", () => {
     const markup = groundMarkup(mapOf(["12.34"]), ground);
     expect(groundDefsMarkup(ground, 0)).toBe("");
-    expect(markup).not.toContain('fill="url(#');
+    for (const { attributes } of pathsOf(markup)) expect(attributes.fill).not.toContain("url(#");
     expect(markup).not.toContain('d=""');
     // A pattern takes the coordinate system of its element, so a transform would slide it.
     expect(markup).not.toContain("transform");
+  });
+
+  it("needs few elements and little text for the largest board", () => {
+    const markup = groundMarkup(generateRandomMap(50, 50, "canyon", 0, 6, 7), ground);
+    expect(markup.length).toBeLessThan(90_000);
+    expect(pathsOf(markup).length).toBeLessThan(100);
   });
 
   it("draws the same board the same way every time", () => {
@@ -181,9 +238,9 @@ describe("height steps", () => {
     layersOf(mapOf(rows), "bank").map((path) => Number(path.attributes["stroke-width"]));
 
   it("draws a wider bank and a longer shadow for a higher step", () => {
+    // One stroke for the lit side, one for the shaded side, and one for the corners between them.
     expect(strokeWidths(["....", ".11.", "...."])).toEqual([2.4, 2.4, 2.4]);
-    const threeSteps = strokeWidths(["....", ".33.", "...."]);
-    expect(Math.max(...threeSteps)).toBeCloseTo(5.6, 6);
+    expect(strokeWidths(["....", ".33.", "...."])).toEqual([5.6, 5.6, 5.6]);
 
     const shadowReach = (rows: string[]): number => {
       const [shadow] = layersOf(mapOf(rows), "shadow");
@@ -234,6 +291,21 @@ describe("height steps", () => {
     expect(Number.parseInt(north.slice(1, 3), 16)).toBeGreaterThan(Number.parseInt(south.slice(1, 3), 16));
   });
 
+  it("lets a wide bank follow the curve of its wall where the ground below changes, so it narrows gradually", () => {
+    const banks = layersOf(mapOf(["....", ".31.", "...."]), "bank");
+    const highBanks = banks.filter((path) => path.attributes["stroke-width"] === "5.6");
+    const points = highBanks.flatMap((path) => pathPolygons(path.pathData).flat());
+    const onSouthSide = points.filter((point) => point.x > 1.5 * tileSize && point.y > 1.5 * tileSize);
+    // The south side of the high cell ends 7 units before the low one, and its bank turns north there.
+    expect(Math.max(...onSouthSide.map((point) => point.x))).toBeCloseTo(2 * tileSize, 6);
+    expect(Math.min(...onSouthSide.map((point) => point.y))).toBeLessThan(2 * tileSize - 6);
+    // The low wall keeps its own bank under that curve.
+    const lowBanks = banks.filter((path) => path.attributes["stroke-width"] === "2.4");
+    const lowPoints = lowBanks.flatMap((path) => pathPolygons(path.pathData).flat());
+    const lowSouthSide = lowPoints.filter((point) => Math.abs(point.y - 2 * tileSize) < 1e-6);
+    expect(Math.min(...lowSouthSide.map((point) => point.x))).toBeLessThan(2 * tileSize - 7);
+  });
+
   it("shades a wall the same whatever other heights its terrain borders", () => {
     for (const rows of [
       ["4....", "4....", "....."],
@@ -244,6 +316,80 @@ describe("height steps", () => {
       expect(shadowCount({ x: tileSize + 2, y: 1.7 * tileSize }), rows.join("/")).toBe(1);
       expect(shadowCount({ x: 3.5 * tileSize, y: 2.5 * tileSize }), rows.join("/")).toBe(0);
     }
+  });
+
+  it("lays no shadow where a high cell touches a lower one only at a corner point", () => {
+    // The high cell also has a real edge with the lower level, on its west side. The number says
+    // how far from the corner the ground is clear of the shadows of its other neighbors.
+    for (const [rows, clearFrom] of [
+      [["13.", "1.1"], 1],
+      [["14 ", "1 1"], 1],
+      [["132", "1.1"], 3],
+      [["13.", "121"], 3],
+      [[".31", ".1."], 5],
+      [[".42", ".2."], 7],
+    ] as const) {
+      const shadowCount = visibleShadowCount(groundMarkup(mapOf([...rows]), ground));
+      for (let stepX = clearFrom; stepX < 12; stepX++) {
+        for (let stepY = clearFrom; stepY < 12; stepY++) {
+          const point = { x: 2 * tileSize + stepX, y: tileSize + stepY };
+          expect(shadowCount(point), `${rows.join("/")} at ${stepX}, ${stepY}`).toBe(0);
+        }
+      }
+    }
+  });
+
+  it("lets the shadow of a wall reach the edge of the board that the wall runs off", () => {
+    const shadowCount = visibleShadowCount(groundMarkup(mapOf(["411", "111"]), ground));
+    for (const along of [0.2, 3, 0.5 * tileSize]) {
+      expect(shadowCount({ x: tileSize + 7.3, y: along }), `beside the east wall at ${along}`).toBe(1);
+      expect(shadowCount({ x: along, y: tileSize + 7.3 }), `below the south wall at ${along}`).toBe(1);
+      expect(shadowCount({ x: tileSize + 7.7, y: along })).toBe(0);
+    }
+  });
+
+  it("keeps the shadow along real edges up to such a corner", () => {
+    const beside = visibleShadowCount(groundMarkup(mapOf(["3.", ".1"]), ground));
+    expect(beside({ x: tileSize + 5, y: 0.6 * tileSize })).toBe(1);
+    expect(beside({ x: 0.6 * tileSize, y: tileSize + 5 })).toBe(1);
+    // The one-step wall between the high cell and the corner casts its short shadow to the end.
+    const between = visibleShadowCount(groundMarkup(mapOf(["32", "21"]), ground));
+    for (const along of [2, 4, 8, 20]) {
+      expect(between({ x: tileSize + along, y: tileSize + 2 }), `south of the wall at ${along}`).toBe(1);
+      expect(between({ x: tileSize + 2, y: tileSize + along }), `east of the wall at ${along}`).toBe(1);
+      expect(between({ x: tileSize + 5, y: tileSize + 5 + along })).toBe(0);
+    }
+    // Ground that goes on around the high cell keeps the whole shadow, with its corner.
+    const around = visibleShadowCount(groundMarkup(mapOf(["31", "11"]), ground));
+    expect(around({ x: tileSize + 1, y: tileSize + 1 })).toBe(1);
+  });
+
+  it("leaves no shadow at any corner contact on progressive boards, which have many", () => {
+    let contacts = 0;
+    for (let seed = 1; seed <= 24; seed++) {
+      const config: ProgressiveConfig = { regionId: seed % 3, level: 6, entryCount: 4, seed };
+      const { board, catalog } = replayProgressiveBoard(config, []);
+      const map = boardToGeneratedMap(config, board, catalog);
+      const shadowCount = visibleShadowCount(groundMarkup(map, ground));
+      for (let cellY = 1; cellY < map.height; cellY++) {
+        for (let cellX = 1; cellX < map.width; cellX++) {
+          const own = groundLevelAt(map, cellX, cellY);
+          const [west, north] = [groundLevelAt(map, cellX - 1, cellY), groundLevelAt(map, cellX, cellY - 1)];
+          const diagonal = groundLevelAt(map, cellX - 1, cellY - 1);
+          if (own < 0 || west === own || north === own || diagonal <= Math.max(own, west, north)) continue;
+          contacts++;
+          const reachOf = (level: number): number => Math.max(0, level - own) * 2.5;
+          // Inside the rounded corner of the cell, or of the shadow that two higher neighbors cast.
+          const rounding = west > own && north > own ? 1.8 : 0.7;
+          const point = {
+            x: (map.originTileX! + cellX) * tileSize + reachOf(west) + rounding,
+            y: (map.originTileY! + cellY) * tileSize + reachOf(north) + rounding,
+          };
+          if (shadowCount(point) !== 0) expect.fail(`seed ${seed}: shadow at the corner of ${cellX}, ${cellY}`);
+        }
+      }
+    }
+    expect(contacts).toBeGreaterThan(20);
   });
 
   it("never shows two shadows on top of each other on any catalog map", () => {
@@ -279,28 +425,129 @@ describe("height steps", () => {
   });
 
   it("draws the rim inside its level and only on the topmost one of a tall wall", () => {
-    const rims = layersOf(mapOf(["...", ".3.", "..."]), "rim");
-    const points = rims.flatMap((path) => pathPolygons(path.pathData).flat());
-    const halfStroke = Number(rims[0]!.attributes["stroke-width"]) / 2;
-    expect(Math.min(...points.map((point) => point.x)) - halfStroke).toBeCloseTo(tileSize, 6);
-    expect(Math.max(...points.map((point) => point.y)) + halfStroke).toBeCloseTo(tileSize * 2, 6);
-    const firstShading = rims.filter(
-      (path) => path.attributes["stroke-opacity"] === rims[0]!.attributes["stroke-opacity"],
+    const rims = [...groundPage(mapOf(["...", ".3.", "..."])).querySelectorAll('path[data-ground="rim"]')];
+    // One for the lit side, one for the shaded side, and one for the corners between them.
+    expect(rims).toHaveLength(3);
+    for (const rim of rims) {
+      expect(rim.closest("[clip-path]")!.getAttribute("clip-path")).toBe("url(#ground-r0-terrain3-area)");
+    }
+  });
+});
+
+describe("light around corners", () => {
+  // Each map has one kind of step, so every layer has one lit and one shaded tone.
+  const singleStepMaps = {
+    "a corner cut off toward the path": ["....", ".33.", ".33.", "...."],
+    "a rounded corner on lower terrain": ["1111", "1331", "1331", "1111"],
+    "a hollow in terrain": ["3333", "3..3", "3..3", "3333"],
+    "a diagonal contact": ["....", ".1..", "..1.", "...."],
+    "a board with a notch": ["11  ", "11  ", "1111", "1111"],
+  };
+  const isLitDirection = (from: PathPoint, to: PathPoint): boolean => to.x - from.x > 1e-6 || to.y - from.y < -1e-6;
+
+  it.each(Object.entries(singleStepMaps))("has no step in tone where a straight side meets %s", (_name, rows) => {
+    const page = groundPage(mapOf(rows));
+    let joints = 0;
+    for (const layer of ["bank", "rim", "board-edge"]) {
+      const strokes = [...page.querySelectorAll(`path[data-ground="${layer}"]`)];
+      const solidTones = strokes
+        .filter((stroke) => !stroke.getAttribute("stroke")!.startsWith("url"))
+        .map((stroke) => toneOfStroke(page, stroke)({ x: 0, y: 0 })!);
+      if (strokes.length === 0) continue;
+      const [shadedTone, litTone] = solidTones;
+      for (const stroke of strokes) {
+        if (!stroke.getAttribute("stroke")!.startsWith("url")) continue;
+        const toneAt = toneOfStroke(page, stroke);
+        const halfWidth = Number(stroke.getAttribute("stroke-width")) / 2;
+        // The region lies to the right of the outline. Banks show on its left, the others on its right.
+        const visibleSide = layer === "bank" ? -1 : 1;
+        for (const polygon of pathPolygons(stroke.getAttribute("d")!)) {
+          const [start, second] = [polygon[0]!, polygon[1]!];
+          const [beforeEnd, end] = [polygon[polygon.length - 2]!, polygon[polygon.length - 1]!];
+          const alongAxis = (from: PathPoint, to: PathPoint): PathPoint =>
+            Math.abs(to.x - from.x) > Math.abs(to.y - from.y)
+              ? { x: Math.sign(to.x - from.x), y: 0 }
+              : { x: 0, y: Math.sign(to.y - from.y) };
+          for (const [joint, direction] of [
+            [start, alongAxis(start, second)],
+            [end, alongAxis(beforeEnd, end)],
+          ] as const) {
+            const expected = isLitDirection({ x: 0, y: 0 }, direction) ? litTone : shadedTone;
+            for (const share of [0, 0.5, 1]) {
+              const distance = halfWidth * share * visibleSide;
+              const point = { x: joint.x - direction.y * distance, y: joint.y + direction.x * distance };
+              expect(toneAt(point), `${layer} at ${point.x}, ${point.y}`).toEqual(expected);
+            }
+            joints++;
+          }
+        }
+      }
+    }
+    expect(joints).toBeGreaterThan(3);
+  });
+
+  it("changes the tone evenly along the curve and keeps one tone on the straight cut of a corner", () => {
+    const page = groundPage(mapOf(["...", ".3.", "..."]));
+    const turn = page.querySelector('path[data-ground="bank"][stroke^="url"]')!;
+    const gradient = referencedElement(
+      page,
+      referencedElement(page, turn.getAttribute("stroke")!).querySelector("path")!.getAttribute("fill")!,
     );
-    expect(firstShading).toHaveLength(1);
+    const colors = [...gradient.querySelectorAll("stop")].map((stop) => stop.getAttribute("stop-color")!);
+    const brightness = colors.map((color) => Number.parseInt(color.slice(1, 3), 16));
+    expect(brightness[1]).toBe(brightness[2]);
+    expect(brightness[1]! - brightness[3]!).toBeCloseTo(brightness[0]! - brightness[1]!, -1);
+    const toneAt = toneOfStroke(page, turn);
+    const vertex = { x: 2 * tileSize, y: tileSize };
+    const chamfer = corridorWallInsetWorld(tileSize);
+    const curveEnd = 4 * Math.SQRT1_2;
+    for (const share of [0.01, 0.5, 0.99]) {
+      const along = curveEnd + (chamfer - 2 * curveEnd) * share;
+      const point = { x: vertex.x - chamfer + along, y: vertex.y + along };
+      expect(toneAt(point)?.color, `cut at ${share}`).toBe(colors[1]);
+    }
+  });
+
+  it("gives north-west and south-east corners the tone of the sides they connect", () => {
+    const page = groundPage(mapOf(["...", ".3.", "..."]));
+    const [shaded, lit] = [...page.querySelectorAll('path[data-ground="bank"]')].map((path) =>
+      pathPolygons(path.getAttribute("d")!),
+    );
+    expect(shaded).toHaveLength(1);
+    expect(lit).toHaveLength(1);
+    const reaches = (polygon: PathPoint[], x: number, y: number): boolean =>
+      polygon.some((point) => Math.abs(point.x - x) < 1e-6) && polygon.some((point) => Math.abs(point.y - y) < 1e-6);
+    expect(reaches(lit![0]!, tileSize, tileSize)).toBe(true);
+    expect(reaches(shaded![0]!, 2 * tileSize, 2 * tileSize)).toBe(true);
+  });
+
+  it("turns on every catalog map with tiles that are centered on the grid vertices", () => {
+    for (let mapIndex = 0; mapIndex < catalogMapCount; mapIndex++) {
+      const page = groundPage(getMap(mapIndex));
+      const patterns = [...page.querySelectorAll("pattern")];
+      expect(patterns.length).toBeGreaterThan(0);
+      for (const pattern of patterns) {
+        for (const side of ["x", "y"]) expect(Number(pattern.getAttribute(side))).toBe(-tileSize / 2);
+        for (const size of ["width", "height"]) expect(Number(pattern.getAttribute(size))).toBe(tileSize);
+      }
+      for (const stroke of page.querySelectorAll('path[stroke^="url"]')) {
+        expect(referencedElement(page, stroke.getAttribute("stroke")!)?.tagName).toBe("pattern");
+      }
+    }
   });
 });
 
 describe("board outline", () => {
-  it("draws an edge band that stays inside the map rectangle", () => {
-    const bands = layersOf(mapOf(["12", ".."]), "board-edge");
-    expect(bands.length).toBeGreaterThan(0);
+  it("draws an edge band on the outline of the board, whose outer half the void color covers", () => {
+    const paths = pathsOf(groundMarkup(mapOf(["12", ".."]), ground));
+    const bands = paths.filter((path) => path.layer === "board-edge");
+    expect(bands).toHaveLength(3);
+    const board = pathPolygons(paths.find((path) => path.layer === "path")!.pathData).flat();
+    const isOnBoardOutline = ({ x, y }: PathPoint): boolean =>
+      board.some((point) => Math.hypot(point.x - x, point.y - y) < 0.51);
     for (const band of bands) {
-      const halfStroke = Number(band.attributes["stroke-width"]) / 2;
-      for (const { x, y } of pathPolygons(band.pathData).flat()) {
-        expect(Math.min(x, y) - halfStroke).toBeGreaterThanOrEqual(-1e-9);
-        expect(Math.max(x, y) + halfStroke).toBeLessThanOrEqual(2 * tileSize + 1e-9);
-      }
+      for (const point of pathPolygons(band.pathData).flat()) expect(isOnBoardOutline(point)).toBe(true);
+      expect(paths.indexOf(band)).toBeLessThan(paths.findIndex((path) => path.layer === "void"));
     }
   });
 

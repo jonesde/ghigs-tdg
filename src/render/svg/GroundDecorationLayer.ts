@@ -1,6 +1,7 @@
 import type { RegionGroundMeta } from "@/render/themes/index.js";
 import type { Grid } from "@/sim/grid/Grid.js";
-import { cellHash } from "./cellHash.js";
+import { corridorWallInsetWorld } from "@/sim/navmesh/navmeshConfig.js";
+import { cellHash, hashShare, hasLowestHashAround } from "./cellHash.js";
 import { type GroundMap, groundDecorationId, groundLevelAt, surfaceOfLevel } from "./groundMarkup.js";
 import { SVG_NS, GRID_TILE_SIZE as TILE_SIZE } from "./types.js";
 
@@ -17,7 +18,12 @@ export interface GroundDecorationState {
   buildMode: boolean;
 }
 
-const cellsPerDecoration = 7;
+const largestOffset = 4;
+const smallestScale = 0.88;
+// How far the ink of a full-size prop reaches from the middle of its cell toward a corner. The art
+// toolkit holds props to it (PROP_CORNER_REACH in theme_art/validation.py).
+const decorationReach = 13.2;
+
 const buildMarkPatternId = "ground-build-marks";
 const buildMarkInset = 3;
 const buildMarkLength = 5;
@@ -27,6 +33,20 @@ interface PlacedDecoration {
   tileY: number;
   element: SVGUseElement;
   shown: boolean;
+}
+
+// Where a prop stands in its cell, and how large it is. The lowest hash of nine has small high
+// bits, so everything here is read from the low ones.
+function decorationBox(hash: number): { left: number; top: number; size: number } {
+  const scale = smallestScale + (1 - smallestScale) * hashShare(hash, 11, 4);
+  const offsetX = (hashShare(hash, 1, 5) * 2 - 1) * largestOffset;
+  const offsetY = (hashShare(hash, 6, 5) * 2 - 1) * largestOffset;
+  // Nothing clips a prop at a terrain corner that is cut off toward the path. The room for one
+  // counts in every cell, because a growing board can turn any corner at its border into one.
+  const cornerRoom = TILE_SIZE - corridorWallInsetWorld(TILE_SIZE) - decorationReach * scale * Math.SQRT2;
+  const fit = Math.min(1, cornerRoom / (Math.abs(offsetX) + Math.abs(offsetY)));
+  const margin = (TILE_SIZE * (1 - scale)) / 2;
+  return { left: margin + offsetX * fit, top: margin + offsetY * fit, size: TILE_SIZE * scale };
 }
 
 // Corner marks of one tile. The dark line under the light one keeps them readable on snow.
@@ -116,17 +136,22 @@ export class GroundDecorationLayer {
         const level = groundLevelAt(map, tileX, tileY);
         if (level < 0) continue;
         const surface = surfaceOfLevel(level);
-        const artCount = ground.surfaces[surface].decorations.length;
-        const hash = cellHash(map.seed, originTileX + tileX, originTileY + tileY);
-        if (artCount === 0 || hash % cellsPerDecoration !== 0) continue;
-        const artIndex = Math.floor(hash / cellsPerDecoration) % artCount;
-        if (!ground.surfaces[surface].decorations[artIndex]) continue;
+        const { decorations } = ground.surfaces[surface];
+        const absoluteTileX = originTileX + tileX;
+        const absoluteTileY = originTileY + tileY;
+        if (decorations.length === 0 || !hasLowestHashAround(map.seed, absoluteTileX, absoluteTileY)) continue;
+        const hash = cellHash(map.seed, absoluteTileX, absoluteTileY);
+        // Enemies walk on the path, so only every second cell picked there gets a prop.
+        if (surface === "path" && hashShare(hash, 0, 1) === 1) continue;
+        const artIndex = (hash >>> 15) % decorations.length;
+        if (!decorations[artIndex]) continue;
+        const { left, top, size } = decorationBox(hash);
         const element = document.createElementNS(SVG_NS, "use");
         element.setAttribute("href", `#${groundDecorationId(map.regionId ?? 0, surface, artIndex)}`);
-        element.setAttribute("x", String((originTileX + tileX) * TILE_SIZE));
-        element.setAttribute("y", String((originTileY + tileY) * TILE_SIZE));
-        element.setAttribute("width", String(TILE_SIZE));
-        element.setAttribute("height", String(TILE_SIZE));
+        element.setAttribute("x", (absoluteTileX * TILE_SIZE + left).toFixed(2));
+        element.setAttribute("y", (absoluteTileY * TILE_SIZE + top).toFixed(2));
+        element.setAttribute("width", size.toFixed(2));
+        element.setAttribute("height", size.toFixed(2));
         element.style.display = "none";
         this.decorationLayer.appendChild(element);
         this.decorations.push({ tileX, tileY, element, shown: false });

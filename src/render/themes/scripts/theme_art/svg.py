@@ -1,28 +1,29 @@
 """SVG primitives with compact number formatting.
 
 Paint goes into keyword arguments that become attributes: `stroke_width=1` is written as
-stroke-width="1". A value of None leaves the attribute out, so `fill=None` inherits the fill
+stroke-width='1'. A value of None leaves the attribute out, so `fill=None` inherits the fill
 of the surrounding group.
+
+Path data may have any form. `path` and everything that draws with it write the shortest relative
+form, so there is nothing to gain from writing path data by hand in a short way. `digits` is the
+number of decimals: two for units, one for large faint marks. The image wrappers of ground, region maps
+and menus round to one decimal by themselves.
 """
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterable, Sequence
+
+from .path_data import NUMBER, compact_path, grid_step, grid_text
 
 Point = tuple[float, float]
 
+OFFSET_ONLY = re.compile(rf"translate\(({NUMBER.pattern})(?:[ ,]?({NUMBER.pattern}))?\)")
+
 
 def number(value: float, digits: int = 2) -> str:
-    text = f"{round(float(value), digits):.{digits}f}"
-    if "." in text:
-        text = text.rstrip("0").rstrip(".")
-    if text in ("-0", ""):
-        return "0"
-    if text.startswith("0."):
-        return text[1:]
-    if text.startswith("-0."):
-        return "-" + text[2:]
-    return text
+    return grid_text(grid_step(value, 10 ** digits), digits)
 
 
 def numbers(values: Iterable[float], digits: int = 2) -> str:
@@ -35,12 +36,15 @@ def numbers(values: Iterable[float], digits: int = 2) -> str:
 
 
 def element(name: str, attributes: dict[str, object], content: str = "") -> str:
+    """A theme file stores its pictures as JSON strings, where every double quote costs a second
+    character. So all attributes stand in single quotes, except the ids, which the tests look for."""
     parts = [f"<{name}"]
     for key, value in attributes.items():
-        if value is None:
+        if value is None or key == "transform" and not value:
             continue
         text = number(value) if isinstance(value, (int, float)) else str(value)
-        parts.append(f' {key.replace("_", "-")}="{text}"')
+        quote = '"' if key == "id" else "'"
+        parts.append(f" {key.replace('_', '-')}={quote}{text}{quote}")
     parts.append(f">{content}</{name}>" if content else "/>")
     return "".join(parts)
 
@@ -69,24 +73,24 @@ def rect(origin_x: float, origin_y: float, width: float, height: float, fill: st
                             "height": height, "rx": radius or None, "fill": fill, **paint})
 
 
-def path(path_data: str, fill: str | None, **paint: object) -> str:
-    return element("path", {"d": path_data, "fill": fill, **paint})
+def path(path_data: str, fill: str | None, digits: int = 2, **paint: object) -> str:
+    return element("path", {"d": compact_path(path_data, digits), "fill": fill, **paint})
 
 
 def line(start_x: float, start_y: float, end_x: float, end_y: float, stroke: str | None,
-         stroke_width: float | None, **paint: object) -> str:
-    return element("path", {"d": f"M{numbers((start_x, start_y))}L{numbers((end_x, end_y))}",
-                            "stroke": stroke, "stroke_width": stroke_width, **paint})
+         stroke_width: float | None, digits: int = 2, **paint: object) -> str:
+    return path(polygon_path([(start_x, start_y), (end_x, end_y)], closed=False), None, digits,
+                stroke=stroke, stroke_width=stroke_width, **paint)
 
 
-def polygon(points: Sequence[Point], fill: str | None, **paint: object) -> str:
-    return path(polygon_path(points), fill, **paint)
+def polygon(points: Sequence[Point], fill: str | None, digits: int = 2, **paint: object) -> str:
+    return path(polygon_path(points), fill, digits, **paint)
 
 
 def polyline(points: Sequence[Point], stroke: str | None, stroke_width: float | None,
-             **paint: object) -> str:
-    return element("path", {"d": polygon_path(points, closed=False), "fill": "none",
-                            "stroke": stroke, "stroke_width": stroke_width, **paint})
+             digits: int = 2, **paint: object) -> str:
+    return path(polygon_path(points, closed=False), "none", digits, stroke=stroke,
+                stroke_width=stroke_width, **paint)
 
 
 def polygon_path(points: Sequence[Point], closed: bool = True) -> str:
@@ -118,17 +122,46 @@ def smooth_path(points: Sequence[Point], closed: bool = True, tension: float = 1
 
 
 def use(identifier: str, transform: str | None = None, **paint: object) -> str:
-    return element("use", {"href": f"#{identifier}", "transform": transform, **paint})
+    offset = OFFSET_ONLY.fullmatch(transform or "")
+    if not offset:
+        return element("use", {"href": f"#{identifier}", "transform": transform, **paint})
+    place = {"x": float(offset[1]) or None, "y": float(offset[2] or 0) or None}
+    return element("use", {"href": f"#{identifier}", **place, **paint})
 
+
+# A step that changes nothing is an empty string, which leaves the attribute out.
 
 def translate(offset_x: float, offset_y: float = 0) -> str:
-    return f"translate({number(offset_x)} {number(offset_y)})"
+    horizontal, vertical = number(offset_x), number(offset_y)
+    if vertical == "0":
+        return "" if horizontal == "0" else f"translate({horizontal})"
+    return f"translate({horizontal} {vertical})"
 
 
 def rotate(degrees: float, pivot_x: float = 0, pivot_y: float = 0) -> str:
+    turn = number(degrees)
     pivot = f" {number(pivot_x)} {number(pivot_y)}" if pivot_x or pivot_y else ""
-    return f"rotate({number(degrees)}{pivot})"
+    return "" if turn == "0" else f"rotate({turn}{pivot})"
 
 
 def scale(factor_x: float, factor_y: float | None = None) -> str:
-    return f"scale({number(factor_x)}{'' if factor_y is None else ' ' + number(factor_y)})"
+    # The sign stays out of the rounding, so a mirrored part gets exactly the size of its twin.
+    horizontal, vertical = (("-" if factor < 0 else "") + number(abs(factor))
+                            for factor in (factor_x, factor_x if factor_y is None else factor_y))
+    if horizontal == vertical:
+        return "" if horizontal == "1" else f"scale({horizontal})"
+    return f"scale({horizontal} {vertical})"
+
+
+def rounded_markup(markup: str, digits: int) -> str:
+    """The same picture with `digits` decimals in all paths and offsets. Scales and sizes keep theirs."""
+    markup = re.sub(r" d='([^']*)'", lambda found: f" d='{compact_path(found[1], digits)}'", markup)
+    markup = re.sub(r" ([xy])='([^']*)'",
+                    lambda found: f" {found[1]}='{number(float(found[2]), digits)}'", markup)
+    return re.sub(
+        r"(translate|rotate)\(([^)]*)\)",
+        lambda found: f"{found[1]}({_joined(NUMBER.findall(found[2]), digits)})", markup)
+
+
+def _joined(values: Iterable[str], digits: int) -> str:
+    return " ".join(number(float(value), digits) for value in values)

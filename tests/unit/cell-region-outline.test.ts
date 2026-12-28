@@ -5,6 +5,7 @@ import {
   diagonalContactRadius,
   outlineRuns,
   regionPathData,
+  shadowPathData,
   traceCellRegions,
 } from "@/render/svg/cellRegionOutline.js";
 import { nonzeroFill, pathPolygons, signedArea } from "../helpers/path-geometry.js";
@@ -44,15 +45,6 @@ describe("cellRegionPath", () => {
     const isFilled = nonzeroFill(polygons);
     expect(isFilled({ x: 5, y: 15 })).toBe(true);
     expect(isFilled({ x: 15, y: 15 })).toBe(false);
-  });
-
-  it("keeps two moved copies in one path solid where they overlap", () => {
-    const [region] = traceCellRegions(outlineOptions(["###", "#.#", "###"]));
-    const isFilled = nonzeroFill(pathPolygons(regionPathData(region!) + regionPathData(region!, 4, 4)));
-    expect(isFilled({ x: 5, y: 5 })).toBe(true);
-    // In the hole of the first copy, under the moved wall of the second.
-    expect(isFilled({ x: 12, y: 12 })).toBe(true);
-    expect(isFilled({ x: 17, y: 17 })).toBe(false);
   });
 
   it("gives every connected set its own path", () => {
@@ -141,6 +133,70 @@ describe("cellRegionPath", () => {
   });
 });
 
+describe("shadowPathData", () => {
+  const noNotch = () => 0;
+
+  it("darkens exactly what the set covers on its way to the south-east", () => {
+    const shapes = [
+      ["#"],
+      ["####", "#..#", "#..#", "####"],
+      ["##..", ".##.", "..##", "#..#"],
+      ["#.#.#", "#####", "..#..", ".###.", "#...#"],
+      ["#.#.", ".#.#", "#.#."],
+    ];
+    const jitters = [-0.6, 0, 0.6].flatMap((x) => [-0.6, 0, 0.6].map((y) => ({ x, y })));
+    for (const rows of shapes) {
+      for (const chamfer of [0, 3]) {
+        const regions = traceCellRegions(outlineOptions(rows, { cornerAtVertex: () => ({ chamfer, radius: 1 }) }));
+        const covers = nonzeroFill(regions.flatMap((region) => pathPolygons(regionPathData(region))));
+        const isDark = nonzeroFill(regions.flatMap((region) => pathPolygons(shadowPathData(region, 4, noNotch))));
+        const isOnTheWay = (x: number, y: number): boolean =>
+          Array.from({ length: 41 }, (_, step) => step / 10).some((moved) => covers({ x: x - moved, y: y - moved }));
+        let compared = 0;
+        for (let x = -1.13; x < rows[0]!.length * 10 + 6; x += 0.9) {
+          for (let y = -1.07; y < rows.length * 10 + 6; y += 0.9) {
+            const expected = isOnTheWay(x, y);
+            // The surface of the set hides its own shadow, and right at the border both answers are fine.
+            if (covers({ x, y }) || jitters.some((jitter) => isOnTheWay(x + jitter.x, y + jitter.y) !== expected)) {
+              continue;
+            }
+            compared++;
+            if (isDark({ x, y }) !== expected) expect.fail(`${rows.join("/")}, cut ${chamfer}: ${x}, ${y}`);
+          }
+        }
+        expect(compared).toBeGreaterThan(40);
+      }
+    }
+  });
+
+  it("starts at the full length where a wall runs off the board", () => {
+    const [region] = traceCellRegions(outlineOptions(["#..", "...", "..."]));
+    const isDark = nonzeroFill(pathPolygons(shadowPathData(region!, 4, noNotch)));
+    for (const along of [0.1, 2, 9]) {
+      expect(isDark({ x: 13.9, y: along })).toBe(true);
+      expect(isDark({ x: along, y: 13.9 })).toBe(true);
+    }
+    expect(isDark({ x: 14.1, y: 2 })).toBe(false);
+    expect(isDark({ x: 2, y: 14.1 })).toBe(false);
+  });
+
+  it("takes a square notch out of the corners that have one, whatever their rounding", () => {
+    for (const radius of [1, 2, 4]) {
+      const corners = { cornerAtVertex: () => ({ chamfer: 0, radius }) };
+      const [region] = traceCellRegions(outlineOptions(["#"], corners));
+      const pathData = shadowPathData(region!, 3, ({ before, after }) =>
+        before.facing === "east" && after.facing === "south" ? 3 : 0,
+      );
+      const isDark = nonzeroFill(pathPolygons(pathData));
+      expect(isDark({ x: 10.1, y: 10.1 })).toBe(false);
+      expect(isDark({ x: 12.9, y: 12.9 })).toBe(false);
+      expect(isDark({ x: 9.9, y: 12.9 })).toBe(true);
+      expect(isDark({ x: 12.9, y: 9.9 })).toBe(true);
+      expect(isDark({ x: 5, y: 5 })).toBe(true);
+    }
+  });
+});
+
 describe("outlineRuns", () => {
   it("collects consecutive pieces of one name and leaves out the unnamed ones", () => {
     const regions = traceCellRegions(outlineOptions(["##"]));
@@ -154,6 +210,22 @@ describe("outlineRuns", () => {
   it("closes a ring that has one name all the way round", () => {
     const runs = outlineRuns(traceCellRegions(outlineOptions(["#"])), () => "edge");
     expect(runs.get("edge")).toBe("M0 0h10v10h-10v-10z");
+  });
+
+  it("lets both ends of a run go straight on under its neighbors by the overrun of its name", () => {
+    const rounded = { cornerAtVertex: () => ({ chamfer: 0, radius: 2 }) };
+    const runs = outlineRuns(
+      traceCellRegions(outlineOptions(["#"], rounded)),
+      (piece) => (piece.edge ? piece.edge.facing : piece.corner!.before.facing === "north" ? "turn" : null),
+      (name) => (name === "turn" ? 0 : 0.5),
+    );
+    expect(Object.fromEntries(runs)).toEqual({
+      north: "M1.5 0h7",
+      turn: "M8 0q2 0 2 2",
+      east: "M10 1.5v7",
+      south: "M8.5 10h-7",
+      west: "M0 8.5v-7",
+    });
   });
 
   it("does not split a run at the point where tracing began", () => {

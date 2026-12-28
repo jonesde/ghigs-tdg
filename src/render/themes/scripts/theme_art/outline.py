@@ -77,6 +77,20 @@ def irregular_symmetric_outline(random_source: random.Random, center_x: float, r
     return symmetric_outline(upper_side)
 
 
+def tapered_stroke(line: Sequence[Point], widths: Sequence[float]) -> list[Point]:
+    """The outline of a stroke that follows a line with its own width at every point: a blade, a crack,
+    a horn. Draw it as a polygon, or with smooth_path."""
+    left, right = [], []
+    for index, (point_x, point_y) in enumerate(line):
+        before, after = line[max(index - 1, 0)], line[min(index + 1, len(line) - 1)]
+        delta_x, delta_y = after[0] - before[0], after[1] - before[1]
+        length = math.hypot(delta_x, delta_y) or 1.0
+        offset_x, offset_y = -delta_y / length * widths[index] / 2, delta_x / length * widths[index] / 2
+        left.append((point_x + offset_x, point_y + offset_y))
+        right.append((point_x - offset_x, point_y - offset_y))
+    return [*left, *reversed(right)]
+
+
 def signed_area(points: Sequence[Point]) -> float:
     return sum(points[index - 1][0] * point[1] - point[0] * points[index - 1][1]
                for index, point in enumerate(points)) / 2

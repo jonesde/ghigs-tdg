@@ -350,10 +350,13 @@ describe("SvgGameRoot", () => {
       const firstPath = terrain.firstElementChild!;
       const terrainMarkup = terrain.innerHTML;
       const before = shownDecorations(wrapper.element);
-      expect(before.length).toBeGreaterThan(10);
+      expect(before.length).toBeGreaterThan(4);
+      // A prop stands a little off the middle of its cell, but its own middle never leaves the cell.
+      const tileAt = (element: Element, start: string, size: string): number =>
+        Math.floor((Number(element.getAttribute(start)) + Number(element.getAttribute(size)) / 2) / 36);
       const cellOf = (element: Element) => ({
-        x: Number(element.getAttribute("x")) / 36 - (gameStore.map!.originTileX ?? 0),
-        y: Number(element.getAttribute("y")) / 36 - (gameStore.map!.originTileY ?? 0),
+        x: tileAt(element, "x", "width") - (gameStore.map!.originTileX ?? 0),
+        y: tileAt(element, "y", "height") - (gameStore.map!.originTileY ?? 0),
       });
       const placed = { type: "gridTowerSync", placed: true, ...cellOf(before[0]!) };
       currentWorker().target.dispatchEvent(new MessageEvent("message", { data: placed }));

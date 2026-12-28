@@ -32,7 +32,7 @@ from the side. The owner wants restraint: no red hit flash, small glows, no text
   "towers": {
     "basic": {
       "name": "Ten-Miss Blaster", "color": "#b87333", "icon": "▪",
-      "defs": "<linearGradient id=\"aftermath-basic-pipe\" ...>",
+      "defs": "<linearGradient id=\"a-basic-pipe\" ...>",
       "mount": "<svg viewBox=\"0 0 36 36\">...</svg>",
       "animation": { "duration": 0.3, "frames": [{ "image": "<svg viewBox=\"-16 -16 32 32\">...</svg>" }] },
       "shot": "<svg viewBox=\"-16 -16 32 32\">...</svg>"
@@ -127,6 +127,9 @@ mender 34, boss 45, flyer 27, jet 28, aegis 31, skyhold 38, broodwing 38.
 **Shadows and height**
 
 - The renderer casts the shadow of every unit, mount and turret. Never paint one into a unit frame.
+- It casts none for sites, caches, drops, decorations and bases. They paint their own ground shadow, to the south-east.
+- Everything in a unit frame casts a shadow, wisps, sparks and flashes too. Keep those small, and draw them only in the
+  discharge or strike frame. A firing turret casts the shadow of its rest frame.
 - Inside a picture that never rotates, one part may cast a painted shadow on another, to the south-east (`painted_shadow`).
 - Flyers are drawn at full size and at their true position. Height shows only in the distance of the cast shadow, so do
   not shrink or shift the drawing.
@@ -134,9 +137,12 @@ mender 34, boss 45, flyer 27, jet 28, aegis 31, skyhold 38, broodwing 38.
 
 ## Outline and shading
 
-- Ink outline: the world's `INK`, about 1 world unit wide.
-- On the dark lanes ink has almost no contrast. Every unit therefore carries a thin light line directly inside the ink,
-  all the way round (`edged_outline`, `edged_ellipse`, `edged_rect`).
+- Three line weights: the outer contour in the world's `INK` 1 world unit, overlaps between parts 0.6, surface detail 0.25
+  to 0.35 or only a change of tone.
+- On the dark lanes ink has almost no contrast. Every unit therefore carries a thin light line directly inside the ink
+  (`edged_outline`, `edged_ellipse`, `edged_rect`). It runs along the outer silhouette, not around every inner part.
+- Every part larger than a tenth of the picture has three tones and a contact shadow on what lies below it.
+- At 24 pixels at most three tone groups remain, and one bright accent at the front.
 - Materials are ramps of shadow, mid and light in the world's `palette.py`. Use them, do not invent new browns.
 - The declared `color` of a unit is a paint of its art, because the minimap, bars and shot glow use it.
 - Polymath enemies are faceted solids: top facets lighter by 20%, main facets the declared color, outer facets 15% darker,
@@ -145,8 +151,9 @@ mender 34, boss 45, flyer 27, jet 28, aegis 31, skyhold 38, broodwing 38.
 **Gradients and ids**
 
 - Linear and radial gradients are allowed and wanted. `<filter>` is not.
-- An id is `{world}-{unit}-{name}` with the world folder name, for example `aftermath-basic-pipe`. `UnitDefs` builds it.
-  The page holds all units of a theme at once, so two pictures must never share an id for different content.
+- An id is `{world}-{unit}-{name}` with the first letter of the world folder, for example `a-basic-pipe`. `UnitDefs` builds
+  it, and shortens ground units: `p-g0t2-` is terrain 2 and `p-g0p-` the path in region 0 of Polymath. The page holds all
+  units of a theme at once, so two pictures must never share an id for different content.
 - Unit names in ids: the tower or enemy id, `site-armory`, `cache-sealed`, `supply-drop`, `spawn-open`, `ground0-path`
   (region 0, surface), `ground0-tone`, `base0`, `map0`, `effects`, `menu`.
 - Every `url(#id)` and `href="#id"` resolves inside the unit: its `defs`, or the picture itself.
@@ -187,8 +194,8 @@ cells.
 
 - `fill`: the flat color of the surface. Everything that shows a surface as one color reads it, such as the placement
   preview.
-- `detail`: a transparent texture over the fill. Keep it faint, within about 8% of the lightness of the fill, so that the
-  height steps stay clear and units stand out.
+- `detail`: a transparent texture over the fill. Keep it faint, so that the height steps stay clear and units stand out: at
+  least 85% of it lies within 8 steps of lightness (CIE L*, 0 to 100) of the fill.
 - `tone`: one transparent texture over the whole board, for large, very soft light and dark areas. It carries no detail.
   Detail repeats every 5 tiles and tone every 7, so the pair repeats every 35.
 - `cliff` is the bank below a height step, `rim` its lit edge, `track` the worn middle of the path, `void` the area around
@@ -203,9 +210,12 @@ number of waves (`SeamlessTexture.wave`). Marks should differ in size and spacin
 repeat.
 
 **Decorations.** Each is one prop in a tile box, lit from the north-west, with its own small painted shadow. It appears on
-about one of seven free cells, and disappears when a tower or site takes the cell. It must not look like something to
-click: smaller than 24 units, muted colors, no frame, no pad. Keep it near the middle of its box: terrain corners that
-face the path are cut off by 13 units, and nothing clips a prop there. Path and terrain can both have them.
+about one of nine free cells, on the path on half as many, never on two that touch, and disappears when a tower or site
+takes the cell. The renderer shifts it by up to 4 units and shrinks it by up to 12%. It must not look like something to
+click: about 20 units wide, muted colors, no frame, no pad. Nothing clips a prop, and terrain corners that face the path
+are cut off by 13 units. So all ink, the painted shadow too, stays within 14 units of the middle of the box to each side
+and within 13.2 toward each corner. Path and terrain can both have props. Their outlines are thinner than those of units,
+about 0.6, and take a dark shade of the ground color, not ink.
 
 ## Bases, sites, spawns
 
@@ -253,11 +263,39 @@ Flyers cross all surfaces, so no single color can stand out everywhere. They com
 
 ## Budgets and banned markup
 
-- 3 KB per frame, mount, shot, chip and decoration. 6 KB per `defs` field, site or spawn. 20 KB per ground texture.
-  900 KB per theme file, because Biome silently skips files over 1 MiB.
-- The cheapest way to stay inside: put the unchanged body into `defs` with `UnitDefs.shape` and place it with `svg.use`.
-- Not allowed: `<filter>`, text, images, scripts, style sheets, SVG animation, references to anything outside the picture.
-- Strokes need round joins and caps. The wrappers in `images.py` set them.
+A theme file stays below 900 KB with everything drawn, because Biome silently skips files over 1 MiB. `budgets.py` divides
+them, and each unit keeps to its own share, so that several people can draw at the same time.
+
+| Section | Units | KB each | KB |
+|---|---|---|---|
+| Ground of a region: 5 textures, tone and all props | 3 | 102 | 306 |
+| Enemy with all frames and `defs` | 12 | 22 | 264 |
+| Tower with mount, turret, shot and `defs` | 8 | 11.5 | 92 |
+| Building, cache state, supply drop | 10 | 5.75 | 57.5 |
+| Spawn marker | 3 | 4.5 | 13.5 |
+| Base | 3 | 14 | 42 |
+| Effects, all chips and the death clip | 1 | 14 | 14 |
+| Region map | 3 | 20 | 60 |
+| Menu | 1 | 18 | 18 |
+| Names, level catalog, map nodes, indentation | | | 23 |
+| Together | | | 890 |
+
+Single pictures have limits too: 2.5 KB per unit frame, mount, shot and chip, 5.5 per `defs` field, 16 per `detail`, 4 for the
+tone, 3 per prop. A preview prints the size of every unit it draws. The writer refuses a unit over its share and prints
+what every section takes.
+
+- Put the unchanged body into `defs` with `UnitDefs.shape` and place it with `svg.use`. Store a symmetric part as one half:
+  `UnitDefs.mirrored_shape`, or `UnitDefs.placed_pair` when it differs in every frame.
+- Path data may have any form. `svg.path` and all that use it write the shortest relative form. Their `digits` argument is
+  the number of decimals: two for units, one for large bodies that change in every frame. The wrappers for ground, region
+  maps and menu round to one decimal by themselves. A texture of small soft marks can use none.
+- Attributes stand in single quotes, except ids, because a JSON file needs two characters for each double quote.
+- Thin out marks before you shorten outlines. Nobody counts the blades of a lawn.
+- Allowed elements: `g`, `use`, `defs`, `path`, `circle`, `ellipse`, `rect`, `line`, `polygon`, `polyline`, gradients,
+  `clipPath`, `mask` and `pattern`. So no `<filter>`, text, images, scripts, style sheets or SVG animation, and no
+  references to anything outside the picture. The attributes `style`, `class` and `filter` are not allowed either.
+- Strokes have round joins and caps, which the wrappers in `images.py` set. Miter joins and square caps are not allowed:
+  they reach further than the check of the box measures.
 
 ## The toolkit
 
@@ -265,27 +303,33 @@ Flyers cross all surfaces, so no single color can stand out everywhere. They com
 src/render/themes/scripts/
   generate_theme_art.py      command line
   theme_field_patch.py       replaces values in the raw text of a theme file
+  scene_board.mjs            ground, props and tiles of a catalog map from the renderer's own modules
   theme_art/
     worlds.py                worlds, sections, data paths, draw sizes
-    color.py svg.py outline.py   color arithmetic, SVG primitives, point lists for shapes
-    shading.py               UnitDefs, height_* and lit_* gradients, outlines, bevels
+    color.py svg.py outline.py   color arithmetic, SVG primitives, point lists for shapes, tapered_stroke
+    path_data.py             reads path data and writes it in the shortest form
+    shading.py               UnitDefs, height_* and lit_* gradients, ink_line, outlines, bevels
     images.py                one wrapper per kind of picture
     frames.py                Pose, tower_record, enemy_record, effects_record
-    texture.py               SeamlessTexture
+    texture.py               SeamlessTexture, repeated_places for textures made of svg.use
     ink_bounds.py            where ink lands, computed from the markup
+    budgets.py               kilobytes per section and picture
     validation.py            all rules above that need no pixels
     contact_sheet.py chrome.py   preview pages, headless Chrome
+    scene.py                 the scene page
     writer.py                merges fragments into the theme files
     polymath/ aftermath/ chrithmath/
       palette.py towers.py enemies.py ground.py sites.py bases.py effects.py region_maps.py menu.py
 ```
 
-Only the Python standard library is used. Previews need `/usr/bin/google-chrome`.
+Only the Python standard library is used. Previews need `/usr/bin/google-chrome`, the scene page also Node.js and the
+packages of the project.
 
 ```
 cd src/render/themes/scripts
 python3 generate_theme_art.py aftermath --only towers --preview               PNG files, no data written
 python3 generate_theme_art.py aftermath --only towers --preview --unit basic  one tower, faster
+python3 generate_theme_art.py aftermath --scene 0                             a game scene in region 0
 python3 generate_theme_art.py aftermath --only towers                         writes the theme file
 python3 generate_theme_art.py                                                 writes everything
 ```
@@ -294,7 +338,12 @@ python3 generate_theme_art.py                                                 wr
 - Preview files go to `tmp/art/<world>/<section>/`: `sheet-*` (24, 32, 60 and 160 pixels on all path and terrain colors),
   `rotation-*` (eight headings), `frames-*`, `old-new-*` (same zoom, old art from commit `5bb0e69`) and `blind-*` (the same
   rows with the sides swapped at random). Ground, bases, effects, maps and menus have pages of their own.
-- Broken rules are printed as `PROBLEM`. A preview still renders then. The writer writes nothing.
+- The scene page shows a catalog map as the game draws it, at 1.25, 2.5 and 5 pixels per unit: ground and props from the
+  renderer's own modules, towers that aim, walkers on the lane, flyers, sites with and without power, spawn and base. It
+  picks the map of the region that shows the most of every surface. What no section module has drawn yet is left out, and
+  so is a section that fails at the moment, because somebody else is changing it. A line names it.
+- Broken rules are printed as `PROBLEM` before anything is drawn. A preview still renders then, unless a needed field is
+  missing. The writer writes nothing.
 
 **A section module** has one function, `build()`, that returns a part of the theme JSON, or `None` while it has no art. It
 may name only the units that are drawn; everything else in the file keeps its bytes.
@@ -303,7 +352,7 @@ may name only the units that are drawn; everything else in the file keeps its by
 |---|---|
 | `towers` | `{"towers": {"basic": tower_record(...)}}` |
 | `enemies` | `{"enemies": {"minion": enemy_record(...)}}` |
-| `ground` | `{"regions": [{"id": 0, "ground": {...}}]}` |
+| `ground` | `{"regions": [{"id": 0, "ground": {...}}]}` with `detail_image`, `tone_image` and `prop_image` |
 | `bases` | `{"regions": [{"id": 0, "base": base_image(...)}]}` |
 | `region_maps` | `{"regions": [{"id": 0, "mapImage": map_image(...)}]}` |
 | `sites` | `{"sites": {"buildings": {...}, "caches": {...}, "supplyDrop": tile_image(...)}, "spawns": {...}}` |
@@ -333,6 +382,29 @@ def pipe_gun() -> dict[str, Any]:
     return tower_record(defs, palette.TOWER_COLORS["basic"], mount, turret, shot)
 ```
 
+An enemy and a building in short:
+
+```python
+def beetle() -> dict[str, Any]:
+    defs = UnitDefs("aftermath", "minion")
+    leg = defs.shape("leg", svg.line(0, 0, 3, 7, palette.INK, 1.6))
+    shell = defs.shape("shell", edged_ellipse((-1, 0), 9, 6.5, palette.ENEMY_COLORS["minion"], palette.INK, "#e4f08a"))
+
+    def body(pose: Pose) -> str:
+        legs = "".join(svg.use(leg, side + svg.translate(place + 1.5 * pose.stride(lag), 4))
+                       for lag, side in ((0, ""), (140, "scale(1 -1)")) for place in (-6, -1, 4))
+        return legs + svg.group(svg.use(shell), svg.translate(1.5 * pose.reach))
+
+    return enemy_record("minion", defs, palette.ENEMY_COLORS["minion"], body)
+
+
+def hut() -> str:
+    defs = UnitDefs("aftermath", "site-armory")
+    roof = defs.lit_plate("roof", palette.RUST, (8, 8), (20, 20))
+    walls = svg.polygon_path([(8, 8), (28, 8), (28, 28), (8, 28)])
+    return tile_image(painted_shadow(walls, 4) + svg.path(walls, roof, **ink_line(palette.INK)), defs.markup)
+```
+
 **Rules for several people or agents at once**
 
 - One person edits one section module of one world. Shared modules and palettes stay as they are. A new helper goes into the
@@ -349,15 +421,20 @@ After writing: a second run reports `unchanged`, `npx biome check src/render/the
 Every sprite passes two checks before it ships. A sprite gets at most three rounds. After that its best version ships and
 is named in the report.
 
-**Measured,** on renders at 24, 32 and 60 pixels. `tmp/art-tools/measure.py <world> [--section towers|enemies|ground]
-[--unit ids]` prints a table with pass or FAIL. It needs numpy and PIL and is not part of the repository.
+**Measured,** on renders at 24, 32 and 60 pixels. `tmp/art-tools/measure.py <world>
+[--section towers|enemies|ground|sites|bases|effects] [--unit ids]` prints a table with pass or FAIL. It needs numpy and PIL
+and is not part of the repository.
 
-- Ink covers 35 to 80% of the box, and nothing is cut off at the edge of the box.
-- The median brightness of a ground enemy reaches at least 3:1 on every path of its world.
+- Ink of turrets and ground enemies covers 35 to 80% of the box, of flyers 30 to 80%, of a mount at least 50%, of a site at
+  least 30%. Nothing is cut off at the edge of the box.
+- The median brightness of a ground enemy reaches at least 3:1 on the color of every path of its world, and 2.5:1 on the
+  path with its texture and on the worn track.
 - Two units of a set overlap by at most 0.80 in silhouette, or differ clearly in color.
 - The halves on both sides of the X axis are equally bright, within 3%.
-- Walk frames differ, and the step from the last to the first is no larger than the others.
-- Ground textures show no edge, and the surfaces as drawn still get darker with height, path darkest.
+- Walk frames change by 3.5% on average, and the step from the last to the first is no larger than the others.
+- Ground textures are calm and show no edge, and the surfaces as drawn still get darker with height, path darkest.
+- Buildings, cache states and spawn markers can be told apart at 30 pixels, buildings also when grayed out.
+- The eight sentry pads of a base are plain. Chips are light, and the death clip fades out.
 
 **Judged,** by two reviewers who see only the pictures. Each scores 1 to 5, and every score is at least 4: it reads as its
 concept, it is seen strictly from above at all eight headings, its shading, it is clear at 24 to 32 pixels, it fits its
@@ -373,7 +450,7 @@ world. Both also prefer the new version on the `blind-*` page.
 | Sites | `site-building-armory`, `site-cache-sealed`, `site-supply-drop` |
 | Ground texture and decoration of region 0 | `ground-r0-path`, `ground-r0-tone`, `ground-r0-path-decoration-0` |
 
-Art ids start with the world folder name, so they never meet these.
+Art ids start with a single letter for the world, so they never meet these.
 
 ## Adding a world
 

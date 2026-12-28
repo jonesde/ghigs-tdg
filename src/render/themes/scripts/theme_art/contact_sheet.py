@@ -23,11 +23,14 @@ TURRET_UNITS = 32.4
 SENTRY_UNITS = 18
 SITE_UNITS = 30
 RESTING_HEADING = -45
-# The distances TowerSpriteLayer.ts and EnemySpriteLayer.ts cast shadows at.
+# How TowerSpriteLayer.ts and EnemySpriteLayer.ts cast shadows.
+MOUNT_SHADOW_DISTANCE = 2.5
 TURRET_SHADOW_DISTANCE = 2.5
 WALKER_SHADOW_DISTANCE = 2.2
 FLYER_SHADOW_DISTANCE = 4
 FLYER_SHADOW_DISTANCE_PER_HEIGHT = 2.2
+FLYER_SHADOW_FADE_PER_HEIGHT = 0.09
+FLYER_SHADOW_SPREAD_PER_HEIGHT = 0.025
 SENTRY_CENTERS = (18, 54, 90)
 
 # What the old renderer drew units and sites at.
@@ -85,43 +88,73 @@ def sized(image: str, width: float, height: float | None = None, defs: str = "",
             f'style="{turn}{style}">{shared}{rest}')
 
 
-def _shadowed(image: str, pixels: float, scale: float, defs: str, heading: float, distance: float) -> str:
-    offset_x, offset_y = (part * distance * scale for part in SHADOW_DIRECTION)
-    shadow = (f"left:{offset_x:.2f}px;top:{offset_y:.2f}px;"
-              f"filter:brightness(0) opacity({SHADOW_OPACITY})")
-    return (sized(image, pixels, defs=defs, heading=heading, style=shadow)
-            + sized(image, pixels, defs=defs, heading=heading, style="left:0;top:0"))
+def cast_shadow(image: str, pixels: float, scale: float, defs: str, heading: float, distance: float,
+                opacity: float = SHADOW_OPACITY, spread: float = 1) -> str:
+    """The black copy of a picture that spriteShadow.ts draws to the south-east of it."""
+    offset_x, offset_y = (part * distance * scale - pixels * (spread - 1) / 2 for part in SHADOW_DIRECTION)
+    style = f"left:{offset_x:.2f}px;top:{offset_y:.2f}px;filter:brightness(0) opacity({opacity:.3g})"
+    return sized(image, pixels * spread, defs=defs, heading=heading, style=style)
 
 
-def _stack(pixels: float, content: str) -> str:
+def drawn_unit(image: str, pixels: float, defs: str, heading: float) -> str:
+    return sized(image, pixels, defs=defs, heading=heading, style="left:0;top:0")
+
+
+def stack(pixels: float, content: str) -> str:
     return f'<div class="stack" style="width:{pixels:g}px;height:{pixels:g}px">{content}</div>'
+
+
+def mount_layers(record: dict[str, Any], scale: float) -> tuple[str, str]:
+    """The shadow of a mount, and the mount."""
+    defs, pixels = record.get("defs", ""), TILE_UNITS * scale
+    return (stack(pixels, cast_shadow(record["mount"], pixels, scale, defs, 0, MOUNT_SHADOW_DISTANCE)),
+            stack(pixels, drawn_unit(record["mount"], pixels, defs, 0)))
+
+
+def turret_layers(record: dict[str, Any], scale: float, heading: float, frame_index: int = 0,
+                  extent: float = TURRET_UNITS) -> tuple[str, str]:
+    """The shadow of a turret, and the turret. A firing turret casts the shadow of its rest frame, so
+    a flash never shows as a black patch."""
+    defs, pixels = record.get("defs", ""), extent * scale
+    frames = [frame["image"] for frame in record["animation"]["frames"]]
+    distance = TURRET_SHADOW_DISTANCE * extent / TURRET_UNITS
+    return (stack(pixels, cast_shadow(frames[0], pixels, scale, defs, heading, distance)),
+            stack(pixels, drawn_unit(frames[frame_index], pixels, defs, heading)))
+
+
+def enemy_layers(enemy_id: str, record: dict[str, Any], scale: float, heading: float,
+                 image: str) -> tuple[str, str]:
+    """The shadow of an enemy, and the enemy. A higher flyer casts it further away, fainter and wider."""
+    defs, pixels = record.get("defs", ""), enemy_draw_sizes()[enemy_id] * scale
+    height, distance = flying_heights().get(enemy_id, 0), WALKER_SHADOW_DISTANCE
+    if height:
+        distance = FLYER_SHADOW_DISTANCE + FLYER_SHADOW_DISTANCE_PER_HEIGHT * height
+    shadow = cast_shadow(image, pixels, scale, defs, heading, distance,
+                         SHADOW_OPACITY * (1 - FLYER_SHADOW_FADE_PER_HEIGHT * height),
+                         1 + FLYER_SHADOW_SPREAD_PER_HEIGHT * height)
+    return stack(pixels, shadow), stack(pixels, drawn_unit(image, pixels, defs, heading))
+
+
+def _overlaid(layers: tuple[str, str], inset: float = 0) -> str:
+    return "".join(f'<div style="position:absolute;left:{inset:g}px;top:{inset:g}px">{layer}</div>'
+                   for layer in layers)
 
 
 def tower_tile(record: dict[str, Any], scale: float, heading: float = RESTING_HEADING,
                frame_index: int = 0) -> str:
-    """Mount, turret shadow and turret on one tile, at the renderer's proportions."""
-    defs, tile_pixels = record.get("defs", ""), TILE_UNITS * scale
-    content = ""
-    if "mount" in record:
-        content = sized(record["mount"], tile_pixels, defs=defs, style="left:0;top:0")
+    """Mount and turret on one tile with their shadows, at the renderer's proportions."""
+    content = _overlaid(mount_layers(record, scale)) if "mount" in record else ""
     if record["animation"]:
-        turret_pixels = TURRET_UNITS * scale
-        inset = (tile_pixels - turret_pixels) / 2
-        turret = record["animation"]["frames"][frame_index]["image"]
-        content += (f'<div style="position:absolute;left:{inset:g}px;top:{inset:g}px">'
-                    + _stack(turret_pixels, _shadowed(turret, turret_pixels, scale, defs, heading,
-                                                      TURRET_SHADOW_DISTANCE)) + "</div>")
-    return _stack(tile_pixels, content)
+        inset = (TILE_UNITS - TURRET_UNITS) / 2 * scale
+        content += _overlaid(turret_layers(record, scale, heading, frame_index), inset)
+    return stack(TILE_UNITS * scale, content)
 
 
 def enemy_sprite(enemy_id: str, record: dict[str, Any], scale: float, heading: float = 0,
                  image: str | None = None) -> str:
-    pixels = enemy_draw_sizes()[enemy_id] * scale
-    distance = WALKER_SHADOW_DISTANCE
-    if enemy_id in flying_heights():
-        distance = FLYER_SHADOW_DISTANCE + FLYER_SHADOW_DISTANCE_PER_HEIGHT * flying_heights()[enemy_id]
     picture = image or record["walking"]["frames"][0]["image"]
-    return _stack(pixels, _shadowed(picture, pixels, scale, record.get("defs", ""), heading, distance))
+    return stack(enemy_draw_sizes()[enemy_id] * scale,
+                 _overlaid(enemy_layers(enemy_id, record, scale, heading, picture)))
 
 
 def _subjects(world: World, section: str, fragment: dict[str, Any],
@@ -293,8 +326,6 @@ def _ground_pages(world: World, _section: str, fragment: dict[str, Any], _theme:
     for record in fragment["regions"]:
         region_id, ground = record["id"], record["ground"]
         heading = f"<h2>{regions[region_id].name}</h2>"
-        yield Page(output_folder / f"region-{region_id}-board.png", 1024, 620,
-                   heading + _sample_board(region_id, ground), style=STYLE)
         yield Page(output_folder / f"region-{region_id}-surfaces.png", 1240, 540,
                    heading + _surface_row(region_id, ground), style=STYLE)
         decorations = "".join(
@@ -317,32 +348,6 @@ def _surface_rect(region_id: int, ground: dict[str, Any], surface: str, attribut
     if ground["surfaces"][surface]["detail"]:
         markup += f'<rect {attributes} fill="url(#{region_id}-{surface})"/>'
     return markup
-
-
-def _sample_board(region_id: int, ground: dict[str, Any]) -> str:
-    """Nested terraces from the path up to height 4, with decorations. A rough stand-in for the
-    game's ground: corners, shadows and banks are simplified."""
-    columns, rows, scale = 14, 8, 2
-    size = f'width="{columns * TILE_UNITS}" height="{rows * TILE_UNITS}"'
-    markup = _surface_rect(region_id, ground, "path", size)
-    placement = seeded_random("decorations", region_id)
-    for height, surface in enumerate(SURFACES[1:]):
-        left, top = (1 + height * 1.5) * TILE_UNITS, (1 + height * 0.5) * TILE_UNITS
-        width, depth = (12 - height * 2.5) * TILE_UNITS, (6 - height) * TILE_UNITS
-        box = f'x="{left}" y="{top}" width="{width}" height="{depth}" rx="9"'
-        markup += (f'<rect {box} fill="#000" opacity=".4" transform="translate(2.5 2.5)"/>'
-                   + _surface_rect(region_id, ground, surface, box)
-                   + f'<rect {box} fill="none" stroke="{ground["cliff"]}" stroke-width="1.4"/>')
-        for image in ground["surfaces"][surface]["decorations"]:
-            position_x = left + placement.randrange(0, 2) * TILE_UNITS / 2
-            position_y = top + placement.randrange(0, 5 - height) * TILE_UNITS
-            placed = f'<svg x="{position_x}" y="{position_y}" width="36" height="36" '
-            markup += image.replace("<svg ", placed, 1)
-    if ground["tone"]:
-        markup += f'<rect {size} fill="url(#{region_id}-tone)"/>'
-    return (f'<svg viewBox="0 0 {columns * TILE_UNITS} {rows * TILE_UNITS}" '
-            f'width="{columns * TILE_UNITS * scale}" height="{rows * TILE_UNITS * scale}" '
-            f'style="margin:0 8px">{_ground_defs(region_id, ground)}{markup}</svg>')
 
 
 def _surface_row(region_id: int, ground: dict[str, Any]) -> str:
@@ -385,7 +390,7 @@ def _base_pages(world: World, _section: str, fragment: dict[str, Any], theme: di
     for record in fragment["regions"]:
         region = regions[record["id"]]
         old_base = old_theme(world)["regions"][record["id"]]["base"]
-        pictures = ((_base_with_sentries(record["base"], theme, 4.5), 510),
+        pictures = ((base_with_sentries(record["base"], theme["towers"], 4.5), 510),
                     (sized(record["base"], 324), 340), (sized(record["base"], 108), 124),
                     (sized(old_base, 324), 340))
         cells = "".join(_cell(picture, region.path, width, 510) for picture, width in pictures)
@@ -394,22 +399,20 @@ def _base_pages(world: World, _section: str, fragment: dict[str, Any], theme: di
         yield Page(output_folder / f"region-{record['id']}.png", 1360, 550, body, style=STYLE)
 
 
-def _base_with_sentries(base_image: str, theme: dict[str, Any], scale: float) -> str:
-    """Corner pads carry the basic turret, edge pads the sniper turret, as in the game."""
+def base_with_sentries(base_image: str, towers: dict[str, Any], scale: float) -> str:
+    """Corner pads carry the basic turret, edge pads the sniper turret, as in the game. A turret that is
+    not drawn yet is left out."""
     markup = sized(base_image, 108 * scale, style="left:0;top:0")
-    pixels = SENTRY_UNITS * scale
     for center_y in SENTRY_CENTERS:
         for center_x in SENTRY_CENTERS:
-            if center_x == center_y == 54:
-                continue
             on_corner = 54 not in (center_x, center_y)
-            record = theme["towers"]["basic" if on_corner else "sniper"]
-            left, top = center_x * scale - pixels / 2, center_y * scale - pixels / 2
-            turret = _shadowed(record["animation"]["frames"][0]["image"], pixels, scale,
-                               record.get("defs", ""), RESTING_HEADING, TURRET_SHADOW_DISTANCE / 2)
-            markup += (f'<div style="position:absolute;left:{left:g}px;top:{top:g}px">'
-                       f"{_stack(pixels, turret)}</div>")
-    return _stack(108 * scale, markup)
+            record = towers.get("basic" if on_corner else "sniper")
+            if center_x == center_y == 54 or not record:
+                continue
+            layers = turret_layers(record, scale, RESTING_HEADING, extent=SENTRY_UNITS)
+            left, top = ((center - SENTRY_UNITS / 2) * scale for center in (center_x, center_y))
+            markup += f'<div style="position:absolute;left:{left:g}px;top:{top:g}px">{_overlaid(layers)}</div>'
+    return stack(108 * scale, markup)
 
 
 def _effect_pages(world: World, _section: str, fragment: dict[str, Any], _theme: dict[str, Any],

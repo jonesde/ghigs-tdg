@@ -31,6 +31,10 @@ class Pose:
         self.action = action
         self.index = index
 
+    @property
+    def name(self) -> str:
+        return f"{self.action}{self.index}"
+
     def _angle(self, lag_degrees: float) -> float:
         return math.radians(45.0 * self.index - lag_degrees)
 

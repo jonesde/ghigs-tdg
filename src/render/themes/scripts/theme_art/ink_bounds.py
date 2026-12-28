@@ -13,6 +13,7 @@ import xml.etree.ElementTree as ElementTree
 from collections.abc import Sequence
 from typing import NamedTuple
 
+from .path_data import NUMBER, path_segments
 from .svg import Point
 
 Matrix = tuple[float, float, float, float, float, float]
@@ -20,11 +21,8 @@ Box = tuple[float, float, float, float]
 Element = ElementTree.Element
 
 IDENTITY: Matrix = (1.0, 0.0, 0.0, 1.0, 0.0, 0.0)
-NUMBER = re.compile(r"[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?")
-PATH_COMMAND = re.compile(r"([MmLlHhVvCcSsQqTtAaZz])([^MmLlHhVvCcSsQqTtAaZz]*)")
 TRANSFORM_OPERATION = re.compile(r"(\w+)\s*\(([^)]*)\)")
 CLIP_REFERENCE = re.compile(r"url\(#([^)]+)\)")
-ARGUMENT_COUNTS = {"M": 2, "L": 2, "H": 1, "V": 1, "C": 6, "S": 4, "Q": 4, "T": 2, "A": 7}
 CURVE_STEPS = 48
 NOT_DRAWN_TAGS = {"defs", "linearGradient", "radialGradient", "clipPath", "pattern", "mask", "symbol"}
 
@@ -75,6 +73,12 @@ def frame_ink_reach(markup: str, defs: str = "") -> float:
     """The largest distance of ink from the origin, which is what a turning part sweeps. A clip
     path is ignored here, so clipped ink can be reported too far out, never too near."""
     return max((shape.reach for shape in ink_shapes(markup, defs)), default=0.0)
+
+
+def corner_reach(markup: str, middle: Point) -> float:
+    """How far ink reaches from `middle` along the diagonals, toward the corners of its box."""
+    return max((max(abs(point_x - middle[0]) + abs(point_y - middle[1]) for point_x, point_y in shape.points)
+                * math.sqrt(0.5) + shape.growth for shape in ink_shapes(markup)), default=0.0)
 
 
 def ink_shapes(markup: str, defs: str = "") -> list[InkShape]:
@@ -177,53 +181,20 @@ def _rect_outline(node: Element) -> list[Point]:
 def path_points(path_data: str) -> list[Point]:
     points: list[Point] = []
     position = subpath_start = (0.0, 0.0)
-    # The last control point, which S and T mirror. None when the last command was no curve of
-    # the same kind.
-    control: tuple[str, Point] | None = None
-    for letter, argument_text in PATH_COMMAND.findall(path_data):
-        command, relative = letter.upper(), letter.islower()
+    for command, values in path_segments(path_data):
         if command == "Z":
-            position, control = subpath_start, None
+            position = subpath_start
             continue
-        values = [float(value) for value in NUMBER.findall(argument_text)]
-        width = ARGUMENT_COUNTS[command]
-        if not values or len(values) % width:
-            raise ValueError(f"path command {letter} has {len(values)} numbers")
-        for first in range(0, len(values), width):
-            arguments = _absolute(command, values[first:first + width], position, relative)
-            if command == "M" and first == 0:
-                subpath_start = (arguments[0], arguments[1])
-            if command == "A":
-                points += _arc_outline(position, arguments)
-                position, control = (arguments[5], arguments[6]), None
-                continue
-            controls = [(arguments[index], arguments[index + 1]) for index in range(0, len(arguments), 2)]
-            if command in ("S", "T"):
-                kind = "C" if command == "S" else "Q"
-                mirrored = position
-                if control and control[0] == kind:
-                    mirrored = (2 * position[0] - control[1][0], 2 * position[1] - control[1][1])
-                controls.insert(0, mirrored)
-            if len(controls) > 1:
-                points += _bezier_outline([position, *controls])
-                control = ("C" if len(controls) == 3 else "Q", controls[-2])
-            else:
-                points.append(controls[0])
-                control = None
-            position = controls[-1]
+        if command == "A":
+            points += _arc_outline(position, values)
+        elif command in ("C", "Q"):
+            points += _bezier_outline([position, *zip(values[::2], values[1::2])])
+        else:
+            points.append((values[0], values[1]))
+        position = (values[-2], values[-1])
+        if command == "M":
+            subpath_start = position
     return points
-
-
-def _absolute(command: str, values: list[float], position: Point, relative: bool) -> list[float]:
-    """Arguments as absolute coordinates. H and V become a full point."""
-    offset_x, offset_y = position if relative else (0.0, 0.0)
-    if command == "H":
-        return [values[0] + offset_x, position[1]]
-    if command == "V":
-        return [position[0], values[0] + offset_y]
-    if command == "A":
-        return [*values[:5], values[5] + offset_x, values[6] + offset_y]
-    return [value + (offset_y if index % 2 else offset_x) for index, value in enumerate(values)]
 
 
 def _bezier_outline(controls: list[Point]) -> list[Point]:
@@ -238,7 +209,7 @@ def _bezier_outline(controls: list[Point]) -> list[Point]:
     return outline
 
 
-def _arc_outline(start: Point, arguments: list[float]) -> list[Point]:
+def _arc_outline(start: Point, arguments: Sequence[float]) -> list[Point]:
     """Endpoint to center conversion as in the SVG implementation notes."""
     radius_x, radius_y, tilt_degrees, large_arc, sweep, end_x, end_y = arguments
     end = (end_x, end_y)
