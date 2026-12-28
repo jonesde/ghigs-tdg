@@ -210,6 +210,19 @@ describe("GameHud", () => {
     expect(wrapper.text()).toContain("25");
   });
 
+  it("scrolls only the enemy list, so the Last Stand and early-call buttons stay in reach", () => {
+    const { pinia, gameStore } = mountGameHud();
+    gameStore.nextWavePreview = { wave: 61, composition: { minion: 22, boss: 3 }, bossAbilities: ["Mend"] };
+    gameStore.earlyCallGold = 55;
+    const wrapper = mount(GameHud, { global: { plugins: [pinia] } });
+    const enemyList = wrapper.get(".next-wave-chips");
+    expect(enemyList.findAll(".next-wave-chip")).toHaveLength(2);
+    expect(enemyList.find("button").exists()).toBe(false);
+    expect(wrapper.find(".last-stand-btn").exists()).toBe(true);
+    expect(wrapper.find(".call-wave-btn").exists()).toBe(true);
+    wrapper.unmount();
+  });
+
   it("displays current time scale", () => {
     // biome-ignore lint/correctness/noUnusedVariables: unused stores from mount helper
     const { pinia, gameStore, persistStore, uiStore } = mountGameHud();

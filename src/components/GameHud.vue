@@ -20,6 +20,8 @@ const baseHealthRatio = computed(() =>
   gameStore.maxBaseHealth > 0 ? gameStore.baseHealth / gameStore.maxBaseHealth : 0,
 );
 
+const mapTitle = computed(() => getMapDisplayName(gameStore.map, themeStore.activeTheme));
+
 const bonusParts = computed(() => [
   ...runBonusSummaryParts(gameStore.runBonuses),
   ...buildingEffectSummaryParts(gameStore.buildingEffects),
@@ -59,7 +61,7 @@ onUnmounted(() => {
   <div class="hud-container">
     <div ref="barRef" class="hud-bar">
       <div class="hud-left">
-        <span class="hud-label map-title">{{ getMapDisplayName(gameStore.map, themeStore.activeTheme) }}</span>
+        <span class="hud-label map-title" :title="mapTitle">{{ mapTitle }}</span>
       </div>
       <div class="hud-center">
         <span class="hud-stat base-health" :class="{ warning: baseHealthRatio <= 0.5 && baseHealthRatio > 0.25, critical: baseHealthRatio <= 0.25 }">
@@ -95,7 +97,7 @@ onUnmounted(() => {
             <span v-for="part in bonusParts" :key="part" class="effects-part">{{ part }}</span>
           </span>
         </button>
-        <span v-if="gameStore.commanderHold" class="commander-hold">Paused for commander</span>
+        <span v-if="gameStore.commanderHold" class="commander-hold" title="Paused for commander">Paused for commander</span>
       </div>
       <div class="hud-right">
         <button
@@ -147,13 +149,14 @@ onUnmounted(() => {
   top: 0;
   left: 0;
   right: 0;
-  /* The bar owns its layout (40px row, auto-wrap under 720px) and publishes
+  /* The bar owns its layout (40px row, two rows under 1280px, one per group under 720px) and publishes
      the rendered height as --hud-height; sizing itself from that token would
      make the measurement circular and pin a wrapped height past the wrap. */
   height: 40px;
   display: flex;
   align-items: center;
   justify-content: space-between;
+  column-gap: 12px;
   padding: 0 12px;
   background: var(--color-panel);
   border-bottom: 1px solid var(--color-border);
@@ -169,6 +172,18 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   gap: 8px;
+  flex-shrink: 0;
+}
+
+/* The one group that gives way, and in it only the next-wave strip does: its enemy
+   list scrolls, so the buttons at the end of the bar stay on screen. */
+.hud-center-extra {
+  flex-shrink: 1;
+  min-width: 0;
+}
+
+.hud-center-extra > :not(.next-wave-strip) {
+  flex-shrink: 0;
 }
 
 .hud-label {
@@ -329,11 +344,40 @@ onUnmounted(() => {
   to { opacity: 0.5; }
 }
 
-@media (max-width: 720px) {
+/* The narrowest single row: two long texts give up room so that nothing overlaps. */
+@media (min-width: 1280px) and (max-width: 1399px) {
+  .map-title,
+  .commander-hold {
+    max-width: 150px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .commander-hold {
+    max-width: 60px;
+  }
+}
+
+/* Below this width the wave row no longer fits beside the other groups, with every
+   optional part of it showing, so it moves to a second row. */
+@media (max-width: 1279px) {
   .hud-bar {
     height: auto;
     flex-wrap: wrap;
     row-gap: 4px;
+    padding: 5px 12px;
+  }
+
+  .hud-center-extra {
+    order: 1;
+    flex: 1 1 100%;
+    justify-content: center;
+  }
+}
+
+@media (max-width: 720px) {
+  .hud-bar {
     padding: 4px 6px 6px;
   }
 
@@ -351,7 +395,12 @@ onUnmounted(() => {
     flex: 1 1 100%;
     min-width: 0;
     flex-wrap: wrap;
+    justify-content: flex-start;
     row-gap: 4px;
+  }
+
+  .hud-center-extra {
+    order: 0;
   }
 
   .hud-right {

@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from "vue";
 import { usePanelDrag } from "@/composables/usePanelDrag.js";
-import { getGameContent } from "@/content/gameContent.js";
 import { type TowerId, TowerIds } from "@/content/towerIds.js";
 import { dispatchCommand } from "@/sim/commandBus.js";
 import { buildCost } from "@/sim/towers/towerEconomy.js";
@@ -91,7 +90,9 @@ function onResize() {
   let newX = x;
   let newY = y;
 
-  if (pinnedLeft) {
+  if (pinnedLeft && pinnedRight) {
+    newX = (innerWidth - w) / 2;
+  } else if (pinnedLeft) {
     newX = clamp(x, 0, innerWidth - w);
   } else if (pinnedRight) {
     const offsetRight = prevWidth - (x + w);
@@ -173,6 +174,10 @@ onUnmounted(() => {
   border-radius: 6px 6px 0 0;
   border: 1px solid var(--color-border);
   overflow: visible;
+  /* Sized by its towers, not by the space right of its left offset, so a drag does not
+     squeeze it. A narrow window caps it and the towers scroll. */
+  width: max-content;
+  max-width: 100vw;
 }
 
 .build-bar-header {
@@ -201,12 +206,15 @@ onUnmounted(() => {
   height: var(--build-bar-footer-height);
   display: flex;
   align-items: center;
-  justify-content: center;
+  /* "safe": plain center would put the first towers left of the scroll origin. */
+  justify-content: safe center;
   gap: 6px;
   padding: 0 12px;
   border-top: 1px solid var(--color-border);
   z-index: 19;
   overflow-x: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-line-strong) transparent;
 }
 
 .shop-tower {
@@ -216,6 +224,7 @@ onUnmounted(() => {
   align-items: center;
   justify-content: space-between;
   width: 150px;
+  flex-shrink: 0;
   height: 48px;
   padding: 0 10px;
   border-radius: 6px;

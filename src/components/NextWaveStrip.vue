@@ -89,6 +89,7 @@ function callNextWave(): void {
     </button>
     <template v-if="gameStore.nextWavePreview">
     <span class="next-wave-label">Next {{ gameStore.nextWavePreview.wave }}</span>
+    <span class="next-wave-chips">
     <span
       v-for="chip in chips"
       :key="chip.type"
@@ -102,6 +103,7 @@ function callNextWave(): void {
       <span class="chip-count">{{ chip.count }}</span>
       <span v-for="trait in chip.traits" :key="trait" class="chip-trait">{{ traitGlyph[trait] }}</span>
       <span v-if="chip.type === 'boss' && bossAbilities.length" class="chip-ability">{{ bossAbilities.join(", ") }}</span>
+    </span>
     </span>
     <button
       v-if="callLabel !== null"
@@ -122,8 +124,20 @@ function callNextWave(): void {
   display: flex;
   align-items: center;
   gap: 4px;
+  min-width: 0;
   font-size: 12px;
   white-space: nowrap;
+}
+
+/* Late waves list more enemies than the bar has room for. The list scrolls, so the
+   Last Stand and early-call buttons and the HUD buttons after it stay in place. */
+.next-wave-chips {
+  display: flex;
+  gap: 4px;
+  min-width: 60px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-line-strong) transparent;
 }
 
 .next-wave-label {
@@ -133,6 +147,7 @@ function callNextWave(): void {
 
 .next-wave-chip {
   display: inline-flex;
+  flex-shrink: 0;
   align-items: center;
   gap: 2px;
   padding: 1px 5px;
@@ -166,6 +181,7 @@ function callNextWave(): void {
 }
 
 .call-wave-btn {
+  flex-shrink: 0;
   margin-left: 4px;
   padding: 2px 8px;
   border-radius: 4px;
@@ -177,6 +193,7 @@ function callNextWave(): void {
 }
 
 .last-stand-btn {
+  flex-shrink: 0;
   margin-right: 6px;
   padding: 2px 8px;
   border-radius: 4px;

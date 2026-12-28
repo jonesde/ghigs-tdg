@@ -1,7 +1,7 @@
 // @ts-nocheck
 import { mount } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import GameShop from "@/components/GameShop.vue";
 import { useGameStore } from "@/stores/game.js";
 import { usePersistStore } from "@/stores/persist.js";
@@ -146,5 +146,34 @@ describe("GameShop", () => {
     expect(gameStore.selectedTowerType).toBeTruthy();
     await firstTower.trigger("click");
     expect(gameStore.selectedTowerType).toBeNull();
+  });
+
+  it("centers again when a window that was narrower than the bar grows", async () => {
+    vi.useFakeTimers();
+    const fullWidth = 1268;
+    const originalWidth = window.innerWidth;
+    // jsdom has no layout; the CSS caps the bar at the window width.
+    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(() =>
+      Math.min(fullWidth, window.innerWidth),
+    );
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(86);
+    const resizeTo = (width: number) => {
+      window.innerWidth = width;
+      window.dispatchEvent(new Event("resize"));
+    };
+    try {
+      window.innerWidth = 800;
+      const { pinia, gameStore } = mountGameShop();
+      const wrapper = mount(GameShop, { global: { plugins: [pinia] } });
+      vi.advanceTimersByTime(20);
+      expect(gameStore.gameShopPos.x).toBe(0);
+      resizeTo(1600);
+      expect(gameStore.gameShopPos.x).toBe((1600 - fullWidth) / 2);
+      wrapper.unmount();
+    } finally {
+      window.innerWidth = originalWidth;
+      vi.restoreAllMocks();
+      vi.useRealTimers();
+    }
   });
 });
