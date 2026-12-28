@@ -110,13 +110,14 @@ describe("PauseMenu", () => {
     expect(wrapper.text()).toContain("×2.00");
   });
 
-  it("updates difficulty on slider change", async () => {
-    // biome-ignore lint/correctness/noUnusedVariables: unused stores from mount helper
-    const { pinia, gameStore, persistStore, uiStore, router } = mountPauseMenu();
+  it("shows the run's difficulty but does not let it change until the next run", () => {
+    const { pinia, persistStore, router } = mountPauseMenu();
+    persistStore.setDifficultyTick(4);
     const wrapper = mount(PauseMenu, { global: { plugins: [router, pinia] } });
     const slider = wrapper.find('input[type="range"]');
-    await slider.setValue(6);
-    expect(persistStore.difficulty.multiplierTick).toBe(6);
+    expect((slider.element as HTMLInputElement).value).toBe("4");
+    expect(slider.attributes("disabled")).toBeDefined();
+    expect(wrapper.find(`#${slider.attributes("aria-describedby")}`).text()).toContain("next one");
   });
 
   it("Resume button calls closePauseMenu", async () => {

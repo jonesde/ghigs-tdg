@@ -211,7 +211,7 @@ const keyboardKeys = [...row0, ...row1, ...row2, ...row3, ...row3Arrows, ...row4
             <p class="help-description">
               • Fully playable by keyboard alone (friend mode is a future feature)
             </p>
-            <svg class="keyboard-diagram" viewBox="0 0 580 300" xmlns="http://www.w3.org/2000/svg">
+            <svg class="keyboard-diagram" viewBox="0 0 620 300" xmlns="http://www.w3.org/2000/svg">
               <g class="kb-keys">
                 <g v-for="(key, idx) in keyboardKeys" :key="idx">
                   <rect :x="key.x" :y="key.y" :width="key.width" height="28" class="kb-key"

@@ -4,7 +4,7 @@ import { enemyOrder } from "@/components/enemyOrder.js";
 import { formatEnemyLevelMult } from "@/content/formulas.js";
 import { getGameContent } from "@/content/gameContent.js";
 import type { EnemyMeta } from "@/content/schemas/enemies.js";
-import { computeEnemyWaveStats } from "@/sim/enemies/enemyWaveStats.js";
+import { computeEnemyWaveStats, regionDifficultyFactor } from "@/sim/enemies/enemyWaveStats.js";
 import { getMapDisplayName } from "@/sim/grid/Map.js";
 import { boardBossCount, boardUnitCount, rampedEnemyLevel, type WaveBoard } from "@/sim/waves/waveComposition.js";
 import { useGameStore } from "@/stores/game.js";
@@ -38,7 +38,7 @@ const board = computed<WaveBoard>(() => ({
 }));
 const difficultyTick = computed(() => persistStore.difficulty?.multiplierTick ?? 0);
 const difficultyMult = computed(() => difficultyTick.value * getGameContent().economy.difficultyMultTick + 1);
-const regionFactor = computed(() => getGameContent().economy.regionDifficultyMult * (gameStore.map?.regionId ?? 0));
+const regionFactor = computed(() => regionDifficultyFactor(gameStore.map?.regionId ?? 0));
 
 const firstWaveByType = new Map<string, number>();
 for (const threshold of getGameContent().enemies.tierThresholds) {
@@ -124,12 +124,25 @@ const spawnableTypes = computed(() =>
   enemyOrder.filter((type) => isAvailable(type)).map((type) => themeStore.getEnemyVisual(type)?.name ?? type),
 );
 
-const hpFormula = `HP = base × (${formatEnemyLevelMult(getGameContent().enemies.levelHpMult)}) × (1 + ${
-  getGameContent().enemies.waveHpMult
-} × (wave − 1)) × difficulty`;
-const damageFormula = `Damage = base × (${formatEnemyLevelMult(getGameContent().enemies.levelDamageMult)}) × (1 + ${
-  getGameContent().enemies.waveDamageMult
-} × (wave − 1)) × difficulty`;
+const enemies = getGameContent().enemies;
+const hpFormula = `HP = base × (${formatEnemyLevelMult(enemies.levelHpMult)}) × (1 + ${
+  enemies.waveHpMult
+} × (wave − 1)) × late × difficulty × region`;
+const damageFormula = `Damage = base × (${formatEnemyLevelMult(enemies.levelDamageMult)}) × (1 + ${
+  enemies.waveDamageMult
+} × (wave − 1))${enemies.lateWaveDamageGrowth > 0 ? " × late" : ""} × difficulty × region`;
+const lateFormula = `Late = 1 through wave ${enemies.lateWaveStartWave}; p waves past it, HP × (1 + ${
+  enemies.lateWaveHpGrowth
+}p + ${enemies.lateWaveHpGrowthQuadratic}p²)${
+  enemies.lateWaveDamageGrowth > 0 ? ` and damage × (1 + ${enemies.lateWaveDamageGrowth}p)` : ""
+}`;
+const regionFormula = computed(() =>
+  regionFactor.value === 1
+    ? "Region = 1 on this map"
+    : `Region grows evenly to ${formatStat(regionFactor.value, 2)} on this map over the first ${
+        getGameContent().economy.regionRampWaves
+      } waves`,
+);
 </script>
 
 <template>
@@ -202,7 +215,7 @@ const damageFormula = `Damage = base × (${formatEnemyLevelMult(getGameContent()
     </div>
 
     <p class="help-footnote">
-      {{ hpFormula }}. {{ damageFormula }}. Shield scales with health and absorbs damage first. Armor comes off every hit (down to {{ armorFloorPercent }}% of the hit) and grows with enemy level. Move is tiles per
+      {{ hpFormula }}. {{ damageFormula }}. {{ lateFormula }}. {{ regionFormula }}. Shield scales with health and absorbs damage first. Armor comes off every hit (down to {{ armorFloorPercent }}% of the hit) and grows with enemy level. Move is tiles per
       second, size is body diameter in tiles, and bounty is the gold dropped. Enemies attack towers and the base
       only while blocked, so Atk/s is their siege rate.
     </p>

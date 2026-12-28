@@ -209,7 +209,7 @@ spawn weighting, and UI.
 
 - `computeEnemyWaveStats` (`enemies/enemyWaveStats.ts`) is the only place enemy HP, damage, shield, armor, and bounty
   scale with level, wave, late wave, region, and difficulty. The help tables and the LLM prompt read the same pack
-  coefficients.
+  coefficients. A run keeps the difficulty it started with, so the pause menu shows it without letting it change.
 - `waveComposition.ts` holds the composition formulas used by `WaveManager`, the next-wave preview, and the help
   enemy table, so the shown roster is the spawned roster. Per-board rules (a progressive board scales its early
   counts and sends no boss through wave 15) are in `boardUnitCount` and `boardBossCount`; call those, not the raw
@@ -462,7 +462,8 @@ key-repeat throttle resets on keyup. Menus have no keyboard navigation framework
 
 - `GameScreen.vue` composes the game screen and gates most overlays with `v-if`; `BonusPicker`,
   `ProgressivePlacement`, `TowerPanel`, and `BasePanel` are always mounted and gate their own content.
-- Floating panels drag by the header through `composables/usePanelDrag.ts` (mouse and touch, viewport clamp).
+- Floating panels drag by the header through `composables/usePanelDrag.ts` (mouse and touch, viewport clamp). A
+  press on a button in the header is left alone; anything clickable there has to be a real `<button>`.
 - Design tokens are CSS custom properties in `App.vue` (`--color-*`, plus `--hud-height`, which `GameHud` measures
   and publishes). Component styles are scoped. `detailPanel.css` is shared and global, so an override in a scoped
   block must repeat the panel class (`.tower-panel .sell-btn`) to win on specificity rather than chunk order.

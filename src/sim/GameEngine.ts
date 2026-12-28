@@ -20,6 +20,7 @@ import { armorIgnoringHit } from "@/sim/enemies/damage.js";
 import type { AttackTarget, Enemy } from "@/sim/enemies/Enemy.js";
 import { invalidateNearestWalkableCache, resetEnemyId } from "@/sim/enemies/Enemy.js";
 import { EnemyManager, gameplayEnemyCap } from "@/sim/enemies/EnemyManager.js";
+import { regionDifficultyFactor } from "@/sim/enemies/enemyWaveStats.js";
 import { writeFlightVelocities } from "@/sim/enemies/flyingSteer.js";
 import type { GameRunState } from "@/sim/GameRunState.js";
 import {
@@ -426,7 +427,7 @@ export class GameEngine {
     this.enemyManager.setWoundDamageReductionPct(this.woundDamageReductionPct());
     // Region bump on enemy HP & damage so higher regions feel like Region 0's late maps.
     // Region 0 -> factor 1, byte-identical to prior behavior.
-    this.enemyManager.regionFactor = 1 + getGameContent().economy.regionDifficultyMult * mapData.regionId;
+    this.enemyManager.regionFactor = regionDifficultyFactor(mapData.regionId);
     // Runs inside spawn, after the ability field is set and before the crowd agent.
     this.enemyManager.onSpawned = (enemy) => this.onEnemySpawned(enemy);
     this.projectileManager = new ProjectileManager(this.enemyManager, this.particleSpawner, null, this.grid);

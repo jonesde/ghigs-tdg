@@ -6,11 +6,14 @@ import { nextTick } from "vue";
 import { enemyOrder } from "@/components/enemyOrder.js";
 import HelpDialog from "@/components/HelpDialog.vue";
 import { getGameContent } from "@/content/gameContent.js";
+import { getMap } from "@/sim/grid/Map.js";
 import { generateProgressiveMapByIndex } from "@/sim/grid/ProgressiveMap.js";
 import { WaveManager } from "@/sim/waves/WaveManager.js";
+import { rampedEnemyLevel } from "@/sim/waves/waveComposition.js";
 import { useGameStore } from "@/stores/game.js";
 import { useMapThemeStore } from "@/stores/mapTheme.js";
 import { useUiStore } from "@/stores/ui.js";
+import { createTestEngine } from "../../helpers/engine-snapshot";
 import { mockDefaultTheme } from "../../helpers/mock-stores";
 
 const towerBase = getGameContent().towers.base;
@@ -277,6 +280,37 @@ describe("HelpDialog", () => {
       const baseHp = getGameContent().enemies.types.minion.baseHp;
       expect(minionHpAtStart).toBe(Math.round(baseHp));
       expect(minionHpAtEnd).toBeGreaterThan(minionHpAtStart);
+    });
+
+    it.each([5, 15, 35])("lists the health and damage the engine spawns on campaign map %i", async (mapIndex) => {
+      const engine = createTestEngine(mapIndex);
+      const wave = 100;
+      const level = rampedEnemyLevel(wave, engine.runState.map.level);
+      const spawned = engine.enemyManager.spawn("minion", level, 0, wave);
+      const pinia = createPinia();
+      setActivePinia(pinia);
+      useGameStore().map = engine.runState.map;
+      mount(HelpDialog, { global: { plugins: [pinia] } });
+      clickTab(2);
+      await nextTick();
+      setSlider("#help-enemy-wave", 10);
+      await nextTick();
+      const minionRow = statRows()[enemyOrder.indexOf("minion")];
+      expect(cellText(minionRow, 2)).toBe(String(Math.round(spawned.maxHp)));
+      expect(Number(cellText(minionRow, 3))).toBeCloseTo(spawned.attackDamage, 1);
+    });
+
+    it("explains the region and late-wave factors behind the numbers", async () => {
+      const pinia = createPinia();
+      setActivePinia(pinia);
+      const { economy, enemies } = getGameContent();
+      useGameStore().map = { ...getMap(35) };
+      mount(HelpDialog, { global: { plugins: [pinia] } });
+      clickTab(2);
+      await nextTick();
+      const footnote = document.querySelector(".help-footnote").textContent;
+      expect(footnote).toContain(`Region grows evenly to ${1 + economy.regionDifficultyMult * 2} on this map`);
+      expect(footnote).toContain(`Late = 1 through wave ${enemies.lateWaveStartWave}`);
     });
 
     it("returns to How to Play and hides the stat tables", async () => {

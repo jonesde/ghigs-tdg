@@ -47,6 +47,11 @@ export function lateDamageMult(wave: number): number {
   return 1 + getGameContent().enemies.lateWaveDamageGrowth * pastStart;
 }
 
+// The multiplier a region reaches once its ramp is complete; the first region is 1.
+export function regionDifficultyFactor(regionId: number): number {
+  return 1 + getGameContent().economy.regionDifficultyMult * regionId;
+}
+
 export function computeEnemyWaveStats(
   meta: EnemyCombatMeta,
   level: number,

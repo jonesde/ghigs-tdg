@@ -4,12 +4,10 @@ import { useRouter } from "vue-router";
 import { BUILTIN_STUBBS, BUILTIN_STUBBY } from "@/commanders/index.js";
 import { getGameContent } from "@/content/gameContent.js";
 import { dispatchCommand } from "@/sim/commandBus.js";
-import { useGameStore } from "@/stores/game.js";
 import { usePersistStore } from "@/stores/persist.js";
 import { useUiStore } from "@/stores/ui.js";
 
 const router = useRouter();
-const gameStore = useGameStore();
 const persistStore = usePersistStore();
 const uiStore = useUiStore();
 
@@ -22,12 +20,6 @@ const maxDifficultyTick = computed(
     (getGameContent().economy.difficultyMultMax - getGameContent().economy.difficultyMultMin) /
     getGameContent().economy.difficultyMultTick,
 );
-
-function onDiffSliderInput(event: Event) {
-  const target = event.target as HTMLInputElement;
-  const tickValue = parseInt(target.value, 10);
-  persistStore.setDifficultyTick(tickValue);
-}
 
 function closeMenu() {
   uiStore.closePauseMenu();
@@ -80,13 +72,15 @@ function handleCommanderChange(event: Event) {
           min="0"
           :max="maxDifficultyTick"
           :value="diffTick"
-          @input="onDiffSliderInput"
           class="diff-slider"
+          disabled
+          aria-describedby="run-difficulty-note"
         />
         <div class="diff-values">
           <span>Enemy: ×{{ diffMult.toFixed(2) }}</span>
           <span>Gems: ×{{ gemMult.toFixed(2) }}</span>
         </div>
+        <p id="run-difficulty-note" class="diff-note">Set for this run. The main menu changes it for the next one.</p>
       </div>
 
       <div class="commander-section">
@@ -189,6 +183,12 @@ function handleCommanderChange(event: Event) {
   justify-content: space-between;
   margin-top: 8px;
   font-size: var(--font-sm);
+  color: var(--color-text-dim);
+}
+
+.diff-note {
+  margin-top: 8px;
+  font-size: var(--font-xs);
   color: var(--color-text-dim);
 }
 
