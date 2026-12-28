@@ -143,6 +143,18 @@ describe("MainMenu", () => {
     expect(persistStore.difficulty.multiplierTick).toBe(6);
   });
 
+  it("puts the difficulty back when a swipe on the slider scrolls the page", async () => {
+    const { pinia, persistStore, router } = mountMainMenu();
+    persistStore.setDifficultyTick(3);
+    const wrapper = mount(MainMenu, { global: { plugins: [router, pinia] } });
+    const slider = wrapper.find('input[type="range"]');
+    await slider.trigger("pointerdown");
+    await slider.setValue("11");
+    await slider.trigger("pointercancel");
+    expect(persistStore.difficulty.multiplierTick).toBe(3);
+    expect((slider.element as HTMLInputElement).value).toBe("3");
+  });
+
   it("slider reflects store difficulty changes from outside", async () => {
     // biome-ignore lint/correctness/noUnusedVariables: unused stores from mount helper
     const { pinia, gameStore, persistStore, uiStore, router } = mountMainMenu();

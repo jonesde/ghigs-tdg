@@ -39,6 +39,14 @@ function onDiffSliderInput(event: Event) {
   persistStore.setDifficultyTick(tickValue);
 }
 
+let tickAtPointerDown = 0;
+
+// The browser cancels the touch when a swipe that starts on the slider scrolls the page instead.
+function onDiffSliderPointerCancel(event: PointerEvent) {
+  persistStore.setDifficultyTick(tickAtPointerDown);
+  (event.target as HTMLInputElement).value = String(tickAtPointerDown);
+}
+
 function selectTheme(themeId: string) {
   persistStore.lastSelectedThemeId = themeId;
   persistStore.save();
@@ -184,6 +192,8 @@ function openSkillTree() {
                 min="0"
                 :max="maxDifficultyTick()"
                 :value="diffTick"
+                @pointerdown="tickAtPointerDown = diffTick"
+                @pointercancel="onDiffSliderPointerCancel"
                 @input="onDiffSliderInput"
                 class="diff-slider"
               />
