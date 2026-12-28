@@ -272,6 +272,8 @@ export interface SnapshotMeta {
   earlyCallGold?: number | null;
   // Seconds until the base's Last Stand can fire again (0 = ready).
   lastStandCooldown?: number;
+  // The lowest difficulty an enemy of this run spawned at; null before the first one.
+  lowestDifficultyTick?: number | null;
   // Sim time Last Stand last fired, for the shockwave ring.
   lastStandFiredAt?: number | null;
   bombardShots?: BombardShotSnapshot[];

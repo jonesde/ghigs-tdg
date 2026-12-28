@@ -482,6 +482,8 @@ export class SnapshotStore {
     // Whole seconds are all the HUD shows, so the store only changes once a second.
     const lastStandCooldown = Math.ceil(meta.lastStandCooldown ?? 0);
     if (gs.lastStandCooldown !== lastStandCooldown) gs.lastStandCooldown = lastStandCooldown;
+    const lowestDifficultyTick = meta.lowestDifficultyTick ?? null;
+    if (gs.lowestDifficultyTick !== lowestDifficultyTick) gs.lowestDifficultyTick = lowestDifficultyTick;
     const names = meta.nextBossAbilityNames ?? [];
     const nameSignature = `${meta.runId ?? 0}|${names.join("|")}`;
     if (nameSignature !== this.bossNameSignature) {

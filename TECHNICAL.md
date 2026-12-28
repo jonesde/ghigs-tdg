@@ -215,7 +215,9 @@ spawn weighting, and UI.
 
 - `computeEnemyWaveStats` (`enemies/enemyWaveStats.ts`) is the only place enemy HP, damage, shield, armor, and bounty
   scale with level, wave, late wave, region, and difficulty. The help tables and the LLM prompt read the same pack
-  coefficients. A run keeps the difficulty it started with, so the pause menu shows it without letting it change.
+  coefficients. The difficulty slider in the pause menu sends `action:setDifficulty`, which applies to enemies that
+  spawn afterwards, their leak damage included. `persistStore.difficulty` is the one setting: the main menu, the help
+  table, and the next-wave strip show it too.
 - `waveComposition.ts` holds the composition formulas used by `WaveManager`, the next-wave preview, and the help
   enemy table, so the shown roster is the spawned roster. Per-board rules (a progressive board scales its early
   counts and sends no boss through wave 15) are in `boardUnitCount` and `boardBossCount`; call those, not the raw
@@ -279,7 +281,8 @@ Mechanisms here; numbers and reasons in `plans/BalanceNotes.md`.
   their undo window, the picker, the victory wave, or while the wave is still emitting.
 - Build surcharge: each owned non-wall tower adds `buildCostEscalation.goldPerTower` to the next build.
 - Gems: milestones (waves 15/30/50, doubled the first time per map), boss kills, and the end-of-run bonus, all scaled
-  by the map gem multiplier and difficulty. Wave clears pay no gems.
+  by the map gem multiplier and difficulty. The difficulty that counts is the lowest one an enemy of the run spawned
+  at (`lowestDifficultyTick`, saved in the checkpoint), or the current one when that is lower. Wave clears pay no gems.
 
 ### Map sites
 

@@ -280,6 +280,8 @@ interface GameStateShape {
   // Gold an early call of the next wave pays now; null when the call is not allowed.
   earlyCallGold: number | null;
   lastStandCooldown: number;
+  // The lowest difficulty an enemy of this run spawned at, which its gems pay at.
+  lowestDifficultyTick: number | null;
   // Set by Continue on the menus, read once when the game screen starts its worker.
   pendingCheckpoint: RunCheckpoint | null;
   // The wave Continue would start this run at. Null while storage holds no checkpoint of it.
@@ -348,6 +350,7 @@ export const useGameStore = defineStore("game", {
     nextWavePreview: null,
     earlyCallGold: null,
     lastStandCooldown: 0,
+    lowestDifficultyTick: null,
     pendingCheckpoint: null,
     resumeWave: null,
     keepRunOnLeave: false,
@@ -453,6 +456,7 @@ export const useGameStore = defineStore("game", {
       this.nextBossAbilityNames = [];
       this.nextWavePreview = null;
       this.earlyCallGold = null;
+      this.lowestDifficultyTick = null;
       this.supplyDrops = [];
       this.mapCaches = [];
       this.mapBuildings = [];

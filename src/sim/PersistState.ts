@@ -193,7 +193,10 @@ export function stampRunHistoryDate(entry: unknown, nowMillis: number): void {
 // Clamped at both ends: a corrupt/negative tick (e.g. a hand-edited save) must
 // never invert scaling below 1x, and NaN must never propagate into gem math.
 export function difficultyMultiplier(state: PersistState): number {
-  const rawTick = state.difficulty?.multiplierTick ?? 0;
+  return difficultyMultiplierAtTick(state.difficulty?.multiplierTick ?? 0);
+}
+
+export function difficultyMultiplierAtTick(rawTick: number): number {
   const safeTick = Number.isFinite(rawTick) ? Math.max(0, rawTick) : 0;
   return Math.max(1, safeTick * 0.25 + 1);
 }

@@ -4,10 +4,12 @@ import { getGameContent } from "@/content/gameContent.js";
 import { dispatchCommand } from "@/sim/commandBus.js";
 import { useGameStore } from "@/stores/game.js";
 import { useMapThemeStore } from "@/stores/mapTheme.js";
+import { usePersistStore } from "@/stores/persist.js";
 import { enemyOrder } from "./enemyOrder.js";
 
 const gameStore = useGameStore();
 const themeStore = useMapThemeStore();
+const persistStore = usePersistStore();
 
 interface PreviewChip {
   type: string;
@@ -55,6 +57,10 @@ const chips = computed<PreviewChip[]>(() => {
   });
 });
 
+const difficultyMult = computed(
+  () => (persistStore.difficulty?.multiplierTick ?? 0) * getGameContent().economy.difficultyMultTick + 1,
+);
+
 const bossAbilities = computed(() => gameStore.nextWavePreview?.bossAbilities ?? []);
 
 const callLabel = computed(() => {
@@ -88,7 +94,10 @@ function callNextWave(): void {
       ⚡ <span class="last-stand-state">{{ lastStandLabel }}</span>
     </button>
     <template v-if="gameStore.nextWavePreview">
-    <span class="next-wave-label">Next {{ gameStore.nextWavePreview.wave }}</span>
+    <span class="next-wave-label">
+      Next {{ gameStore.nextWavePreview.wave }}
+      <span v-if="difficultyMult > 1" title="Enemy health and damage at this difficulty">×{{ difficultyMult.toFixed(2) }}</span>
+    </span>
     <span class="next-wave-chips">
     <span
       v-for="chip in chips"

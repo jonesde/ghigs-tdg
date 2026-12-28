@@ -1,3 +1,4 @@
+import { maxDifficultyTick } from "@/content/difficulty.js";
 import { getGameContent } from "@/content/gameContent.js";
 import type { Command } from "./Command.js";
 import { isValidTimeScale } from "./GameRunState.js";
@@ -145,6 +146,11 @@ export function validateCommand(command: Command, grid?: CommandGridInfo | null)
       return null;
     case "action:cycleSpeed":
       if (command.direction !== 1 && command.direction !== -1) return "action:cycleSpeed direction must be 1 or -1";
+      return null;
+    case "action:setDifficulty":
+      if (!Number.isInteger(command.tick) || command.tick < 0 || command.tick > maxDifficultyTick()) {
+        return `action:setDifficulty tick must be an integer 0-${maxDifficultyTick()}`;
+      }
       return null;
     case "action:executeSell": {
       if (typeof command.towerId !== "string" || command.towerId.length === 0) {

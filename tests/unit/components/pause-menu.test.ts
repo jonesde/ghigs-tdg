@@ -5,6 +5,9 @@ import { beforeEach, describe, expect, it } from "vitest";
 import type { RouteRecordRaw } from "vue-router";
 import { createMemoryHistory, createRouter } from "vue-router";
 import PauseMenu from "@/components/PauseMenu.vue";
+import { getGameContent } from "@/content/gameContent.js";
+import type { Command } from "@/sim/Command.js";
+import { resetCommandBusForTests, setCommandDispatcher } from "@/sim/commandBus.js";
 import { useGameStore } from "@/stores/game.js";
 import { usePersistStore } from "@/stores/persist.js";
 import { useUiStore } from "@/stores/ui.js";
@@ -111,14 +114,30 @@ describe("PauseMenu", () => {
     expect(wrapper.text()).toContain("×2.00");
   });
 
-  it("shows the run's difficulty but does not let it change until the next run", () => {
-    const { pinia, persistStore, router } = mountPauseMenu();
+  it("changes the difficulty of the run, and shows what its gems pay at", async () => {
+    const { pinia, gameStore, persistStore, router } = mountPauseMenu();
+    const commands: Command[] = [];
+    resetCommandBusForTests();
+    setCommandDispatcher({ dispatch: (command) => commands.push(command) });
     persistStore.setDifficultyTick(4);
     const wrapper = mount(PauseMenu, { global: { plugins: [router, pinia] } });
     const slider = wrapper.find('input[type="range"]');
     expect((slider.element as HTMLInputElement).value).toBe("4");
-    expect(slider.attributes("disabled")).toBeDefined();
-    expect(wrapper.find(`#${slider.attributes("aria-describedby")}`).text()).toContain("next one");
+    expect(wrapper.find(`#${slider.attributes("aria-describedby")}`).text()).toContain("lowest one used");
+    await slider.setValue("8");
+    setCommandDispatcher(null);
+    expect(commands).toEqual([expect.objectContaining({ type: "action:setDifficulty", tick: 8 })]);
+    expect(persistStore.difficulty.multiplierTick).toBe(8);
+
+    const { difficultyMultGemBase, difficultyMultTick } = getGameContent().economy;
+    const gemsShownAt = (tick: number) =>
+      `Gems: ×${(1 + difficultyMultGemBase * difficultyMultTick * tick).toFixed(2)}`;
+    expect(wrapper.text()).toContain("Enemy: ×3.00");
+    expect(wrapper.text()).toContain(gemsShownAt(8));
+    gameStore.lowestDifficultyTick = 4;
+    await wrapper.vm.$nextTick();
+    expect(wrapper.text()).toContain("Enemy: ×3.00");
+    expect(wrapper.text()).toContain(gemsShownAt(4));
   });
 
   it("Resume button calls closePauseMenu", async () => {

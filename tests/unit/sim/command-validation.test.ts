@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { maxDifficultyTick } from "@/content/difficulty.js";
 import { getGameContent } from "@/content/gameContent.js";
 import { applyCommand } from "@/sim/applyCommand.js";
 import type { Command } from "@/sim/Command.js";
@@ -30,6 +31,15 @@ describe("validateCommand (pure)", () => {
   it("accepts a known towerType and null for selectBuildType", () => {
     expect(validateCommand({ commandId: 1, type: "action:selectBuildType", towerType: "basic" })).toBeNull();
     expect(validateCommand({ commandId: 1, type: "action:selectBuildType", towerType: null })).toBeNull();
+  });
+
+  it("accepts only the positions of the difficulty slider", () => {
+    const reasonFor = (tick: unknown) =>
+      validateCommand({ commandId: 1, type: "action:setDifficulty", tick } as unknown as Command);
+    for (const tick of [0, 5, maxDifficultyTick()]) expect(reasonFor(tick)).toBeNull();
+    for (const tick of [-1, 1.5, maxDifficultyTick() + 1, Number.NaN, Number.POSITIVE_INFINITY, "4", null, undefined]) {
+      expect(reasonFor(tick)).toMatch(/tick must be an integer/);
+    }
   });
 
   it("rejects prototype-chain names as towerType", () => {

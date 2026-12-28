@@ -152,6 +152,19 @@ describe("SnapshotStore selectedTower mirroring", () => {
     }
   });
 
+  it("mirrors the lowest difficulty an enemy spawned at, for the pause menu", () => {
+    const gameStore = createTestGameStore();
+    const store = new SnapshotStore(gameStore as never);
+    const engine = createTestEngine();
+    engine.setDifficulty(3);
+    store.apply(buildSnapshot(engine, nextCommandId++));
+    expect(gameStore.lowestDifficultyTick).toBeNull();
+    engine.enemyManager!.spawn("minion", 1, 0, 1);
+    engine.setDifficulty(9);
+    store.apply(buildSnapshot(engine, nextCommandId++));
+    expect(gameStore.lowestDifficultyTick).toBe(3);
+  });
+
   it("mirrors progressiveUndoAvailable from snapshot meta", () => {
     const gameStore = createTestGameStore();
     const store = new SnapshotStore(gameStore as never);

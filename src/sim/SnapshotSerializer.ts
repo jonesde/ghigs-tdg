@@ -220,6 +220,7 @@ function buildMeta(engine: GameEngine, receipt: SnapshotCommandReceipt): Snapsho
     nextWavePreview: engine.nextWavePreview,
     earlyCallGold: engine.earlyCallGold(),
     lastStandCooldown: engine.lastStandCooldown(),
+    lowestDifficultyTick: engine.lowestDifficultyTick,
     lastStandFiredAt: engine.lastStandFiredAt,
     bombardShots: snapshotBombards(engine),
   };

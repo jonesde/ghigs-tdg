@@ -86,8 +86,8 @@ import { NoopParticleSpawner } from "@/sim/ParticleSystem.js";
 import type { PersistState } from "@/sim/PersistState.js";
 import {
   cloneThemeProgress,
+  difficultyMultiplierAtTick,
   ensureThemeProgress,
-  difficultyMultiplier as getDifficultyMultiplier,
   getDifficultyTick,
   addRunToHistory as persistAddRunToHistory,
   hasClaimedMilestone as persistHasClaimedMilestone,
@@ -176,6 +176,9 @@ export class GameEngine {
   totalGoldEarned: number;
   // Gems the persist save already holds from waves a resumed run is about to replay.
   private replayedGems = 0;
+  // The lowest difficulty an enemy of this run has spawned at. Null before the first one, so
+  // a slider moved while the run is paused counts only for what it ends on.
+  lowestDifficultyTick: number | null = null;
   private firstTimeMilestonesPaid = new Set<number>();
   totalHealingReceived: number;
   maxBaseHealth: number;
@@ -380,6 +383,7 @@ export class GameEngine {
     this.gameEnded = false;
     this.shouldEndGame = false;
     this.replayedGems = 0;
+    this.lowestDifficultyTick = null;
     this.firstTimeMilestonesPaid = new Set();
 
     this.runState = {
@@ -607,6 +611,20 @@ export class GameEngine {
     return gemMultiplierForRegionLevel(map.regionId, map.level);
   }
 
+  // Gems pay at the lowest difficulty the run was played at. At the current one, a player could
+  // fight at a low difficulty and raise it just before a reward.
+  private gemDifficultyMultiplier(): number {
+    const currentTick = getDifficultyTick(this.persistState);
+    const paidTick = Math.min(currentTick, this.lowestDifficultyTick ?? currentTick);
+    return 1 + difficultyMultGemBase * (difficultyMultiplierAtTick(paidTick) - 1);
+  }
+
+  // Enemies on the board keep the stats and leak damage they spawned with.
+  setDifficulty(tick: number): void {
+    this.persistState.difficulty = { multiplierTick: tick };
+    if (this.enemyManager) this.enemyManager.difficultyTick = tick;
+  }
+
   // Every gem reward of a run. The run total and breakdown always show the full amount;
   // the save gets only what an earlier attempt at the same waves has not already paid.
   private awardRunGems(amount: number): void {
@@ -642,8 +660,7 @@ export class GameEngine {
     this.runState.bossesKilledThisRun++;
 
     const base = 1;
-    const diffMult = getDifficultyMultiplier(this.persistState);
-    const gemMult = 1 + difficultyMultGemBase * (diffMult - 1);
+    const gemMult = this.gemDifficultyMultiplier();
     const mapMult = this.runGemMapMultiplier();
 
     const afterDiff = Math.ceil(base * gemMult);
@@ -962,8 +979,7 @@ export class GameEngine {
           !this.firstTimeMilestonesPaid.has(milestoneWave) &&
           persistHasClaimedMilestone(this.persistState, this.themeId, this.runState.mapIndex, milestoneWave);
         const base = getGameContent().economy.milestoneGems[String(milestoneWave)] ?? 0;
-        const diffMult = getDifficultyMultiplier(this.persistState);
-        const gemMult = 1 + difficultyMultGemBase * (diffMult - 1);
+        const gemMult = this.gemDifficultyMultiplier();
         const mapMult = this.runGemMapMultiplier();
 
         const afterDiff = Math.ceil(base * gemMult);
@@ -1082,8 +1098,7 @@ export class GameEngine {
     const totalBonus = Math.floor((finalWave * perWaveRate) / 10);
 
     if (totalBonus > 0) {
-      const diffMult = getDifficultyMultiplier(this.persistState);
-      const gemMult = 1 + difficultyMultGemBase * (diffMult - 1);
+      const gemMult = this.gemDifficultyMultiplier();
       const mapMult = this.runGemMapMultiplier();
       const afterDiff = Math.ceil(totalBonus * gemMult);
       const afterRegion = Math.ceil(afterDiff * mapMult);
@@ -2079,6 +2094,8 @@ export class GameEngine {
   }
 
   private onEnemySpawned(enemy: Enemy): void {
+    const spawnTick = this.enemyManager!.difficultyTick;
+    this.lowestDifficultyTick = Math.min(this.lowestDifficultyTick ?? spawnTick, spawnTick);
     if (enemy.type !== "boss" || !this.grid) return;
     this.runState.bossesSpawned += 1;
     this.host.playSound("boss_spawn");
@@ -2196,6 +2213,7 @@ export class GameEngine {
       totalGoldEarned: this.totalGoldEarned,
       banked: this.bankedRewards(),
       ...(sellMode && { sellMode }),
+      ...(this.lowestDifficultyTick !== null && { lowestDifficultyTick: this.lowestDifficultyTick }),
       ...(progressiveConfig && this.progressiveRng
         ? {
             progressive: {
@@ -2250,6 +2268,7 @@ export class GameEngine {
       // Past the cancel window: a resumed tower sells, it does not cancel for a full refund.
       tower._gameSeconds = getGameContent().towers.tuning.cancelBuildWindowMs / 1000 + 1;
     }
+    this.lowestDifficultyTick = checkpoint.lowestDifficultyTick ?? checkpoint.difficultyTick;
     this.runState.runBonuses = structuredClone(checkpoint.runBonuses);
     this.sites.restoreState(checkpoint.sites, grid);
     this.runState.milestoneRewardsClaimed = { ...checkpoint.milestoneRewardsClaimed };

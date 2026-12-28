@@ -210,6 +210,17 @@ describe("GameHud", () => {
     expect(wrapper.text()).toContain("25");
   });
 
+  it("shows the current difficulty beside the next wave while it is above the lowest", async () => {
+    const { pinia, gameStore, persistStore } = mountGameHud();
+    gameStore.nextWavePreview = { wave: 5, composition: { minion: 22 }, bossAbilities: [] };
+    const wrapper = mount(GameHud, { global: { plugins: [pinia] } });
+    expect(wrapper.get(".next-wave-label").text()).toBe("Next 5");
+    persistStore.setDifficultyTick(2);
+    await wrapper.vm.$nextTick();
+    expect(wrapper.get(".next-wave-label").text()).toBe("Next 5 ×1.50");
+    wrapper.unmount();
+  });
+
   it("scrolls only the enemy list, so the Last Stand and early-call buttons stay in reach", () => {
     const { pinia, gameStore } = mountGameHud();
     gameStore.nextWavePreview = { wave: 61, composition: { minion: 22, boss: 3 }, bossAbilities: ["Mend"] };

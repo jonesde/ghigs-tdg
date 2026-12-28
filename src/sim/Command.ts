@@ -40,6 +40,8 @@ export type Command =
   // worker skip decide, so a think-hold has to stay in the playing state.
   | { commandId: number; type: "action:commanderHold"; hold: boolean }
   | { commandId: number; type: "action:cycleSpeed"; direction: 1 | -1 }
+  // The slider position, applied to enemies that spawn after it arrives.
+  | { commandId: number; type: "action:setDifficulty"; tick: number }
   | { commandId: number; type: "action:upgradeSelected" }
   | { commandId: number; type: "action:sellSelected" } // triggers confirm via host
   | { commandId: number; type: "action:executeSell"; towerId: string; creditAmount?: number } // post-confirm

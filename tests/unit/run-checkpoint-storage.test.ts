@@ -32,7 +32,7 @@ describe("saved run storage", () => {
         progressive: { ...progressive.progressive!, config: { ...progressive.progressive!.config, level: 1.5 } },
       },
     ];
-    const discounted: RunCheckpoint = { ...campaign, sellMode: "discount" };
+    const discounted: RunCheckpoint = { ...campaign, sellMode: "discount", lowestDifficultyTick: 4 };
     for (const checkpoint of [campaign, progressive, generated, customProgressive, discounted, ...fractionalLevels]) {
       storeRunCheckpoint(checkpoint);
       expect(loadRunCheckpoint()).toEqual(checkpoint);

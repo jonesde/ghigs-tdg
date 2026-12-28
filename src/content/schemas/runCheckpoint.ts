@@ -122,6 +122,7 @@ export const RunCheckpointSchema = z
     progressive: ProgressiveCheckpointSchema.exactOptional(),
     banked: z.object({ gems: amount, firstTimeMilestones: z.array(count) }).exactOptional(),
     sellMode: z.enum(sellOptionModes).exactOptional(),
+    lowestDifficultyTick: amount.exactOptional(),
   })
   .refine((checkpoint) => checkpoint.mapIndex !== customRandomMapIndex || checkpoint.randomMapParams !== null)
   .refine(

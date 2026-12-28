@@ -77,6 +77,9 @@ export function applyCommand(engine: GameEngine, command: Command, enemyLookup?:
         engine.cycleSpeedReverse();
       }
       return true;
+    case "action:setDifficulty":
+      engine.setDifficulty(command.tick);
+      return true;
     case "action:upgradeSelected":
       engine.upgradeSelected();
       return true;

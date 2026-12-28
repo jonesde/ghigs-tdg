@@ -17,7 +17,17 @@ const uiStore = useUiStore();
 
 const diffTick = computed(() => persistStore.difficulty?.multiplierTick || 0);
 const diffMult = computed(() => diffTick.value * getGameContent().economy.difficultyMultTick + 1);
-const gemMult = computed(() => 1 + getGameContent().economy.difficultyMultGemBase * (diffMult.value - 1));
+const gemMult = computed(() => {
+  const { difficultyMultGemBase, difficultyMultTick } = getGameContent().economy;
+  const paidTick = Math.min(diffTick.value, gameStore.lowestDifficultyTick ?? diffTick.value);
+  return 1 + difficultyMultGemBase * difficultyMultTick * paidTick;
+});
+
+function onDifficultyInput(event: Event) {
+  const target = event.target as HTMLInputElement;
+  persistStore.setDifficultyTick(parseInt(target.value, 10));
+  dispatchCommand({ commandId: 0, type: "action:setDifficulty", tick: persistStore.getDifficultyTick() });
+}
 
 function closeMenu() {
   uiStore.closePauseMenu();
@@ -77,14 +87,15 @@ function handleCommanderChange(event: Event) {
           :max="maxDifficultyTick()"
           :value="diffTick"
           class="diff-slider"
-          disabled
+          aria-label="Difficulty"
+          @input="onDifficultyInput"
           aria-describedby="run-difficulty-note"
         />
         <div class="diff-values">
           <span>Enemy: ×{{ diffMult.toFixed(2) }}</span>
           <span>Gems: ×{{ gemMult.toFixed(2) }}</span>
         </div>
-        <p id="run-difficulty-note" class="diff-note">Set for this run. The main menu changes it for the next one.</p>
+        <p id="run-difficulty-note" class="diff-note">Applies to enemies that spawn from now on. Gems pay at the lowest one used in this run.</p>
       </div>
 
       <div class="commander-section">
@@ -201,7 +212,10 @@ function handleCommanderChange(event: Event) {
   color: var(--color-text-dim);
 }
 
+/* No width of its own, so the text wraps instead of widening the menu. */
 .diff-note {
+  width: 0;
+  min-width: 100%;
   margin-top: 8px;
   font-size: var(--font-xs);
   color: var(--color-text-dim);
