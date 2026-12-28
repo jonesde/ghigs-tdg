@@ -1088,7 +1088,8 @@ function offerMenuAfterFailedStart(): void {
     onConfirm() {
       // Ends the run state first, or the leave guard of the game screen would ask again.
       gameStore.resetToMenu();
-      leaveGame(router, "/");
+      // A worker that starts after all would otherwise end the resumed run and drop its save.
+      leaveGame(router, "/", "keep");
     },
   });
 }

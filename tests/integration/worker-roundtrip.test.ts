@@ -555,6 +555,9 @@ describe("worker round-trip", () => {
     sendInit();
     await wait(40);
     expect(posted.map((message) => message.type)).toEqual(["initFailed"]);
+    // Leaving saves nothing: no history entry, no gems, no word on the stored checkpoint.
+    mockSelf.onmessage!({ data: { type: "dispose", keepRun: true } });
+    expect(posted.map((message) => message.type)).toEqual(["initFailed", "disposed"]);
 
     sendInit();
     expect(await waitFor(() => snapshotCount() > 0)).toBe(true);

@@ -239,8 +239,13 @@ describe("SvgGameRoot", () => {
       currentWorker().target.dispatchEvent(failure());
       const uiStore = useUiStore();
       expect(uiStore.confirmDialog?.confirmLabel).toBe("Main Menu");
+      expect(uiStore.confirmDialog?.message).toContain("saved run is kept");
+      // The app's router reads this when it stops the worker.
+      const leftWith: (string | null)[] = [];
+      router.beforeEach(() => void leftWith.push(gameStore.leavingRun));
       uiStore.executeConfirm();
       await vi.waitUntil(() => router.currentRoute.value.path === "/", { timeout: 4000 });
+      expect(leftWith).toEqual(["keep"]);
       expect(gameStore.isInGame).toBe(false);
       wrapper.unmount();
     });
