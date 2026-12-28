@@ -115,6 +115,7 @@ export const RunCheckpointSchema = z
     bossesSpawned: count,
     totalGoldEarned: amount,
     progressive: ProgressiveCheckpointSchema.exactOptional(),
+    banked: z.object({ gems: amount, firstTimeMilestones: z.array(count) }).exactOptional(),
   })
   .refine((checkpoint) => checkpoint.mapIndex !== customRandomMapIndex || checkpoint.randomMapParams !== null)
   .refine(

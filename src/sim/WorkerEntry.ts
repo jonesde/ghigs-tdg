@@ -471,8 +471,8 @@ function stopLoop(): void {
   }
 }
 
-// Build the persist slice the host needs to persist. PersistStateSlice is a
-// Pick<PersistState, ...> (see HostBindings), so this literal must cover exactly
+// Build the persist slice the host needs to persist. PersistStateSlice picks its
+// fields from PersistState (see HostBindings), so this literal must cover exactly
 // those fields — adding a picked field without copying it here is a compile
 // error instead of silent drift. Copied collections are shallow-cloned so the
 // postMessage structured clone is independent of live engine mutation. After
@@ -491,6 +491,7 @@ function buildPersistSlice(engineRef: GameEngine): PersistStateSlice {
     // unlocks/addon changes with the worker's stale init-time copy. They reach
     // the worker via action:syncPersist.
     runHistory: [...persistState.runHistory],
+    bankedRewards: engineRef.storedCheckpointRewards(),
   };
 }
 

@@ -335,9 +335,10 @@ run-time code never needs the index.
 ### Run checkpoints
 
 `onWaveCleared` sends `captureCheckpoint()` through `host.saveCheckpoint`; the main thread keeps one in localStorage
-(`ghigs_checkpoint_1`), and `endGame` clears it. A `RunCheckpoint` (`src/sim/runCheckpoint.ts`) holds only what the
-player built and earned at a wave boundary: towers with paid level costs, base level costs, gold, health, run cards,
-sites, milestone and boss counters, and for a progressive board its config, stamp log, and offer stream state.
+(`ghigs_checkpoint_1`), and `endGame` clears it if this run saved or resumed it. A `RunCheckpoint`
+(`src/sim/runCheckpoint.ts`) holds only what the player built and earned at a wave boundary: towers with paid level
+costs, base level costs, gold, health, run cards, sites, milestone and boss counters, and for a progressive board its
+config, stamp log, and offer stream state.
 
 `loadRunCheckpoint` validates the whole shape with `RunCheckpointSchema` (`content/schemas/runCheckpoint.ts`), so a new
 checkpoint field goes in both. A checkpoint that does not validate, or whose map no longer exists, is dropped with a
@@ -348,6 +349,11 @@ run would, and passes the checkpoint in the worker `init` message. `restoreCheck
 layout first, then purchases at their paid prices; a level the current unlocks no longer allow comes back as gold.
 Because the save is taken before a hold wave's offer is drawn, a restored hold wave reopens the hold with the same
 offer.
+
+Boss and milestone gems reach the persist save as they are earned, so after a reload the save is ahead of the
+checkpoint. Each persist flush therefore notes on the stored checkpoint what the save already holds from the run
+(`RunCheckpoint.banked`), and `awardRunGems`, the one place a run credits gems, does not pay the replayed part again.
+The run's own total and gem breakdown count every reward in full.
 
 ## Rendering
 

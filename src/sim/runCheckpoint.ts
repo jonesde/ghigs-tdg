@@ -37,6 +37,14 @@ export interface ProgressiveCheckpoint {
   offerRngState: number;
 }
 
+// What the persist save already holds from this run. Boss and milestone rewards are
+// saved as they are earned, so after a reload the save is ahead of the checkpoint.
+export interface BankedRunRewards {
+  gems: number;
+  // Milestone waves this run claimed for the first time. Replaying one is still that first claim.
+  firstTimeMilestones: number[];
+}
+
 export interface RunCheckpoint {
   version: number;
   themeId: string;
@@ -60,4 +68,6 @@ export interface RunCheckpoint {
   bossesSpawned: number;
   totalGoldEarned: number;
   progressive?: ProgressiveCheckpoint;
+  // Kept current by every persist flush after the checkpoint was stored. Absent on older checkpoints.
+  banked?: BankedRunRewards;
 }

@@ -44,9 +44,10 @@ describe("saved run storage", () => {
     expect(useUiStore().notification?.message).toContain("could not be read");
   }
 
-  it("drops a run that lacks any field the engine wrote, and tells the player", () => {
+  it("drops a run that lacks a required field, and tells the player", () => {
     for (const checkpoint of [campaign, { ...progressive, mapIndex: -2 }]) {
-      for (const field of Object.keys(checkpoint)) {
+      // Checkpoints saved before the banked rewards were recorded lack that one field.
+      for (const field of Object.keys(checkpoint).filter((key) => key !== "banked")) {
         const damaged: Record<string, unknown> = { ...checkpoint };
         delete damaged[field];
         expectDropped(JSON.stringify(damaged));

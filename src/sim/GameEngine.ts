@@ -111,7 +111,12 @@ import {
   replaceOwnedKeystone,
   rollSpecialistType,
 } from "@/sim/runBonuses.js";
-import { type ProgressiveCheckpoint, type RunCheckpoint, runCheckpointVersion } from "@/sim/runCheckpoint.js";
+import {
+  type BankedRunRewards,
+  type ProgressiveCheckpoint,
+  type RunCheckpoint,
+  runCheckpointVersion,
+} from "@/sim/runCheckpoint.js";
 import type { BaseDefenseSnapshot } from "@/sim/SimulationSnapshot.js";
 import { stepSecondsForTimeScale } from "@/sim/stepBudget.js";
 import { BaseDefense, baseSelectionId } from "@/sim/towers/BaseDefense.js";
@@ -166,6 +171,11 @@ export class GameEngine {
   particleSpawner: ParticleSpawner;
   waveGraphTracker: WaveGraphTracker | null = null;
   totalGoldEarned: number;
+  // True once the host's one stored checkpoint is this run's: it was saved or resumed here.
+  private ownsStoredCheckpoint = false;
+  // Gems the persist save already holds from waves a resumed run is about to replay.
+  private replayedGems = 0;
+  private firstTimeMilestonesPaid = new Set<number>();
   totalHealingReceived: number;
   maxBaseHealth: number;
   simSeconds: number;
@@ -369,6 +379,9 @@ export class GameEngine {
     this.progressiveRng = null;
     this.gameEnded = false;
     this.shouldEndGame = false;
+    this.ownsStoredCheckpoint = false;
+    this.replayedGems = 0;
+    this.firstTimeMilestonesPaid = new Set();
 
     this.runState = {
       state: GameState.PAUSED,
@@ -597,6 +610,28 @@ export class GameEngine {
     return gemMultiplierForRegionLevel(map.regionId, map.level);
   }
 
+  // Every gem reward of a run. The run total and breakdown always show the full amount;
+  // the save gets only what an earlier attempt at the same waves has not already paid.
+  private awardRunGems(amount: number): void {
+    const alreadyPaid = Math.min(amount, this.replayedGems);
+    this.replayedGems -= alreadyPaid;
+    this.persistState.gems += amount - alreadyPaid;
+    this.runState.runGemsEarned += amount;
+    this.persistDirty = true;
+  }
+
+  private bankedRewards(): BankedRunRewards {
+    return {
+      gems: this.runState.runGemsEarned + this.replayedGems,
+      firstTimeMilestones: [...this.firstTimeMilestonesPaid],
+    };
+  }
+
+  // For the host to note on the stored checkpoint, or null when that checkpoint is another run's.
+  storedCheckpointRewards(): BankedRunRewards | null {
+    return this.ownsStoredCheckpoint ? this.bankedRewards() : null;
+  }
+
   onBossKilled(): void {
     this.runState.bossesKilledThisRun++;
 
@@ -614,9 +649,7 @@ export class GameEngine {
     breakdown.afterRegion += afterRegion;
     breakdown.afterFirstTime += afterRegion;
 
-    this.persistState.gems += afterRegion;
-    this.runState.runGemsEarned += afterRegion;
-    this.persistDirty = true;
+    this.awardRunGems(afterRegion);
 
     this.host.playSound("boss_die");
   }
@@ -883,8 +916,11 @@ export class GameEngine {
     this.earnGold(clearGold.base + clearGold.perWave * wave);
     this.host.playSound("wave_clear");
     this.applyWaveProgressRewards(wave);
-    // Cross-module: hands the cleared board to the host to keep for resume.
-    if (wave < victoryWave) this.host.saveCheckpoint?.(this.captureCheckpoint());
+    if (wave < victoryWave) {
+      // Cross-module: hands the cleared board to the host to keep for resume, replacing any older run's.
+      this.host.saveCheckpoint?.(this.captureCheckpoint());
+      this.ownsStoredCheckpoint = true;
+    }
     // Stamped at the end of the wave, not onWaveStart, so the medals are already
     // up when the between-waves countdown overlay appears. The victoryWave clear
     // ends the run in this same tick and never opens a countdown.
@@ -915,6 +951,7 @@ export class GameEngine {
 
         const hasClaimed =
           !isCustomMapIndex(this.runState.mapIndex) &&
+          !this.firstTimeMilestonesPaid.has(milestoneWave) &&
           persistHasClaimedMilestone(this.persistState, this.themeId, this.runState.mapIndex, milestoneWave);
         const base = getGameContent().economy.milestoneGems[String(milestoneWave)] ?? 0;
         const diffMult = getDifficultyMultiplier(this.persistState);
@@ -939,10 +976,10 @@ export class GameEngine {
         // can never be granted without the claim flag being persisted.
         if (!hasClaimed && !isCustomMapIndex(this.runState.mapIndex)) {
           persistMarkFirstTimeMilestone(this.persistState, this.themeId, this.runState.mapIndex, milestoneWave);
+          this.firstTimeMilestonesPaid.add(milestoneWave);
         }
 
-        this.persistState.gems += afterFirstTime;
-        this.runState.runGemsEarned += afterFirstTime;
+        this.awardRunGems(afterFirstTime);
       }
     }
 
@@ -1025,7 +1062,9 @@ export class GameEngine {
     if (this.gameEnded) return;
     this.gameEnded = true;
     // Cross-module: a finished run has nothing to resume, so the host drops its checkpoint.
-    this.host.saveCheckpoint?.(null);
+    // A run quit before its first clear stored none, and the kept one is an older run's.
+    if (this.ownsStoredCheckpoint) this.host.saveCheckpoint?.(null);
+    this.ownsStoredCheckpoint = false;
     this.runState.selectedTowerId = null;
     this.runState.selectedTowerType = null;
     this.runState.hoverTile = null;
@@ -1051,8 +1090,7 @@ export class GameEngine {
       breakdown.afterRegion += afterRegion;
       breakdown.afterFirstTime += afterRegion;
 
-      this.persistState.gems += afterRegion;
-      this.runState.runGemsEarned += afterRegion;
+      this.awardRunGems(afterRegion);
     }
 
     const catalogRun = !isCustomMapIndex(this.runState.mapIndex);
@@ -1065,8 +1103,7 @@ export class GameEngine {
           breakdown.waveCompletion.afterFirstTime;
         const bonus = subtotal * getGameContent().economy.firstFullClearMult;
         this.runState.gemBreakdown.firstClearBonus = bonus;
-        this.persistState.gems += bonus;
-        this.runState.runGemsEarned += bonus;
+        this.awardRunGems(bonus);
         persistMarkFirstClear(this.persistState, this.themeId, this.runState.mapIndex);
       }
     }
@@ -2141,6 +2178,7 @@ export class GameEngine {
       bossesReachedBaseThisRun: this.runState.bossesReachedBaseThisRun,
       bossesSpawned: this.runState.bossesSpawned,
       totalGoldEarned: this.totalGoldEarned,
+      banked: this.bankedRewards(),
       ...(progressiveConfig && this.progressiveRng
         ? {
             progressive: {
@@ -2157,6 +2195,8 @@ export class GameEngine {
   // replayed at the price paid; a level the current unlocks no longer allow (a
   // refund between runs) comes back as gold instead.
   restoreCheckpoint(checkpoint: RunCheckpoint): boolean {
+    // Set before anything can fail: a checkpoint that will not restore is dropped when this run ends.
+    this.ownsStoredCheckpoint = true;
     const grid = this.grid;
     const defense = this.baseDefense;
     const towerManager = this.towerManager;
@@ -2199,6 +2239,8 @@ export class GameEngine {
     this.sites.restoreState(checkpoint.sites, grid);
     this.runState.milestoneRewardsClaimed = { ...checkpoint.milestoneRewardsClaimed };
     this.runState.runGemsEarned = checkpoint.runGemsEarned;
+    this.replayedGems = Math.max(0, (checkpoint.banked?.gems ?? 0) - checkpoint.runGemsEarned);
+    this.firstTimeMilestonesPaid = new Set(checkpoint.banked?.firstTimeMilestones);
     this.runState.gemBreakdown = structuredClone(checkpoint.gemBreakdown);
     this.runState.bossesKilledThisRun = checkpoint.bossesKilledThisRun;
     this.runState.bossesReachedBaseThisRun = checkpoint.bossesReachedBaseThisRun;

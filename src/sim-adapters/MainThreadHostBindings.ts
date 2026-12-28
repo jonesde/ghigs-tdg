@@ -6,7 +6,7 @@ import type { SoundManager } from "@/sound/SoundManager.js";
 import { useGameStore } from "@/stores/game.js";
 import { useMapThemeStore } from "@/stores/mapTheme.js";
 import { usePersistStore } from "@/stores/persist.js";
-import { storeRunCheckpoint } from "@/stores/runCheckpointStorage.js";
+import { recordBankedRewards, storeRunCheckpoint } from "@/stores/runCheckpointStorage.js";
 import { useUiStore } from "@/stores/ui.js";
 
 export class MainThreadHostBindings implements HostBindings {
@@ -63,6 +63,7 @@ export class MainThreadHostBindings implements HostBindings {
     // clobber mid-run unlocks/addon changes with its stale init-time copy.
     persistStore.runHistory = [...state.runHistory];
     persistStore.save();
+    if (state.bankedRewards) recordBankedRewards(state.bankedRewards);
   }
 
   requestConfirm(payload: ConfirmPayload): Promise<boolean> {

@@ -1,5 +1,5 @@
 import { RunCheckpointSchema } from "@/content/schemas/runCheckpoint.js";
-import type { RunCheckpoint } from "@/sim/runCheckpoint.js";
+import type { BankedRunRewards, RunCheckpoint } from "@/sim/runCheckpoint.js";
 import { useUiStore } from "@/stores/ui.js";
 
 // The one saved run, kept apart from the persist save so a corrupt or outdated
@@ -39,5 +39,16 @@ export function storeRunCheckpoint(checkpoint: RunCheckpoint | null): void {
     else localStorage.removeItem(checkpointStorageKey);
   } catch {
     // Storage blocked or full: the run simply cannot be resumed later.
+  }
+}
+
+// Called with each persist flush, so a resumed run knows which of the waves it replays
+// have already paid into the save.
+export function recordBankedRewards(banked: BankedRunRewards): void {
+  try {
+    const raw = localStorage.getItem(checkpointStorageKey);
+    if (raw) storeRunCheckpoint({ ...(JSON.parse(raw) as RunCheckpoint), banked });
+  } catch {
+    // Unreadable: loadRunCheckpoint drops it when the menu next opens.
   }
 }

@@ -2,7 +2,7 @@ import type { TowerId } from "@/content/towerIds.js";
 import type { EnemyVisualMeta, MapThemeData, TowerVisualMeta } from "@/render/themes/index.js";
 import type { EndScreenPayload } from "./GameRunState.js";
 import type { PersistState } from "./PersistState.js";
-import type { RunCheckpoint } from "./runCheckpoint.js";
+import type { BankedRunRewards, RunCheckpoint } from "./runCheckpoint.js";
 
 // Canonical sound-name type — replaces the module-private declaration in SoundManager.ts.
 // Uses a template-literal for tower shoot sounds to give compile-time safety against typos.
@@ -50,7 +50,11 @@ export interface ConfirmPayload {
 // per-world map progress (save v5); the worker only writes the bucket for its
 // own run's theme, and buildPersistSlice deep-clones every bucket so the host
 // can replace the whole record without aliasing live engine state.
-export type PersistStateSlice = Pick<PersistState, "gems" | "themeProgress" | "activeWaves" | "runHistory">;
+export type PersistStateSlice = Pick<PersistState, "gems" | "themeProgress" | "activeWaves" | "runHistory"> & {
+  // What this flush banks of the run, for the host to note on the run's stored checkpoint.
+  // Null when no checkpoint of this run is stored.
+  bankedRewards: BankedRunRewards | null;
+};
 
 // Narrow interface for TowerManager/Tower — they only need playSound, not the full HostBindings.
 export interface SoundPlayer {
