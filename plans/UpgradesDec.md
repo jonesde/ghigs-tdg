@@ -33,9 +33,9 @@ Of 24 mid, late, and full cells (four bots, maps 1 and 13), 23 moved by a wave o
 targets in `BalanceNotes.md` still hold, but fresh map 1 now sits at the bottom of its 20–35 range, and the
 wave-20 boss is where those runs end.
 
-**Decide:** whether to give fresh runs those two waves back. The narrowest lever is the first two bosses (boss `baseHp`
-or `speed` in `enemies.json`), because the added base damage comes from the wave-20 boss. Raising starting gold would
-also lift maps that need no help. (S)
+Decided: leave it and playtest (2.9). If fresh runs do need those two waves back, the narrowest lever is the first two
+bosses (boss `baseHp` or `speed` in `enemies.json`), because the added base damage comes from the wave-20 boss. More
+starting gold would also lift maps that need no help. (S)
 
 Three more balance facts to weigh:
 
@@ -45,24 +45,29 @@ Three more balance facts to weigh:
   for Heavy. On map 1 the two are level. It was not measured until this review.
 - **No bot builds walls**, so no reading covers the siege changes. See 5.3.
 
-## 2. Decisions for the owner
+## 2. Decisions made (December 28, 2026)
 
-Each of these behaves consistently today and may be intended. Nothing was changed.
+The owner went through these after the review. "Build" is ready to implement; "measure first" means the readings go to
+the owner before a pack value changes.
 
-| # | Today | Alternative | Where |
+| # | Subject | Decision | State |
 |---|---|---|---|
-| 2.1 | Custom maps pay the doubled first-time milestone gems on every run. Region 2, level 12, wave 15: 24, 24, 24 against 24, 12, 12 on the matching catalog map | Treat custom runs as already claimed | `GameEngine.applyWaveProgressRewards` (`hasClaimed`) |
-| 2.2 | Every replay of a map rolls the same crits and procs: each run gets a new worker, so `runId` is always 1. The comment on `forkRunSeed` says replays differ | Pass a run number in the worker `init` message | `forkRunSeed` in `Map.ts`, `WorkerEntry.ts` |
-| 2.3 | Overlapping stuns each spend the 0.7 s budget in full. Four 0.2 s stuns at once give 0.2 s of stun and use it all | Charge only the time a stun adds. This strengthens stun builds | `Enemy.applyStun` |
-| 2.4 | Stun Shell (300 gems) stuns only the enemies around the one it hits, so it does nothing to a lone boss | Stun the direct target too, or say "nearby enemies" in the text | splash branch in `ProjectileManager.ts` |
-| 2.5 | Two Napalm cannons of the same level burn for the same total as one, because equal burns refresh one entry | Key burn entries by source tower, or say so in the text | `Enemy.applyBurn` |
-| 2.6 | Only lightning stuns draw a stun mark. Sniper, railgun, splash, Ice Burst, fence, and Last Stand stuns are invisible | Mark all of them. Snipers stun on every hit, so this may be too much on screen | `bufferStunEffect` calls in `ProjectileManager.ts` |
-| 2.7 | Sell Flexibility switches for free during a run: build at the discount, then switch to full refunds. Refunds are otherwise locked mid-run | Lock the switch during a run | `SkillTree.ts` (`sellActive`), `SkillTree.vue` |
-| 2.8 | Difficulty is fixed when a run starts. The pause menu slider is now disabled in a run and says so | Apply it live through a command | `PauseMenu.vue`, `Command.ts` |
-| 2.9 | Caps Lock disables every letter key except `r` | Compare `event.key` in lower case. Shift+letter would then act as the letter | `Input.ts` |
-
-Recommended without reservation: 2.1, 2.2, and 2.4 (wording at least), since the documentation or card text already
-promises the alternative.
+| 2.1 | End-of-run gem bonus: `floor(1.09^(wave/10))` stays 1 until wave 90, then jumps | Drop the inner floor, keep 1.09. Base gems: wave 50 pays 7 (was 5), 70 pays 12 (7), 80 pays 15 (8), 100 pays 23 (20) | Build |
+| 2.2 | First full clear adds 2× the run's gems on top, so 3× in total | Keep the pay. Rename `firstFullClearMult` so it says it is an added bonus | Build |
+| 2.3 | Custom maps pay first-time milestone gems on every run | Custom maps always pay the repeat rate | Build |
+| 2.4 | Sell Flexibility switches free during a run | Lock the mode during a run. Buying it mid-run still works | Build |
+| 2.5 | Stun Shell never stuns the enemy it hits | Stun that enemy too | Build |
+| 2.6 | Overlapping stuns each spend the stun cap in full | Charge only the time a stun adds | Build, then measure |
+| 2.7 | Equal Napalm burns refresh instead of stacking | One burn per tower, same cap of 5 | Build, then measure |
+| 2.8 | Only lightning stuns draw a mark | Also mark Last Stand, Ice Burst, and Stun Shell. Not sniper, railgun, or fence stuns | Build |
+| 2.9 | Fresh runs on map 1 lost about 2 waves | Leave it, and playtest on a fresh profile | Owner |
+| 2.10 | Late Rapid reaches wave 97 on map 12, target 60–80 | More seeds and maps, then trim its late damage | Measure first |
+| 2.11 | Sniper-only: Piercer wins wave 100, Marksman stops at 64 (map 13, late) | More seeds and maps, then buff Marksman | Measure first |
+| 2.12 | From about wave 90, spawning takes longer than the 90 s wave timer | Finish spawning within 60 s; only waves that take longer change | Build, then measure |
+| 2.13 | The full upgrade tree costs about 20,700 gems | Third tower add-on from 900 to 500 gems. Saves that own one get the difference back | Build |
+| 2.14 | Leaving a run always ends it | Save and Quit in the pause menu and in the leave dialog, beside End Run (3.1) | Build |
+| 2.15 | Replays repeat the same combat rolls and block offers | Vary them per run. A resumed run keeps its own | Build |
+| 2.16 | Caps Lock disables letter keys; key `9` selects the first of 8 towers; difficulty is fixed during a run | Letters work with Caps Lock; `9` does nothing; difficulty applies during a run to enemies that spawn afterwards. Gems pay at the lowest difficulty used in the run | Build |
 
 ## 3. Gameplay
 
@@ -174,7 +179,7 @@ Two descriptions had drifted from their numbers (Double Discharge, Piercer). Fil
 | # | Recommendation | Size | Findings |
 |---|---|---|---|
 | 6.1 | `action:setPaused` with a value, in place of `action:togglePause` for overlays | S | `ui.ts` toggles on open and close. A toggle sent twice, or before the worker is ready, ends in the wrong state; one such race was fixed in this review |
-| 6.2 | A run id made on the main thread, sent in `init`, stamped on snapshots | S | `runId` and `workerGeneration` are always 1, so every "is this a new run" check on them was dead. `resetSnapshotMirror` now covers it by hand. Also gives 2.2 its seed |
+| 6.2 | A run id made on the main thread, sent in `init`, stamped on snapshots | S | `runId` and `workerGeneration` are always 1, so every "is this a new run" check on them was dead. `resetSnapshotMirror` now covers it by hand. Also gives 2.15 its seed |
 | 6.3 | Move combat numbers into the packs | S | Railgun stun 0.3, critical multiplier 2, Stormcall radius ×3, and the keystone constants at the top of `ProjectileManager.ts` and `Tower.ts` |
 | 6.4 | Delete `initRunState` | S | Only one test calls it. The engine builds its own state in `_initMap` and accepts an unknown region that `initRunState` rejects, so that test protects nothing. Move the check into the engine |
 | 6.5 | Rewrite or retire `ArchitecturePlan.md` | S | It says rendering is "pure SVG" with 6 tower types. `TECHNICAL.md` now carries the architecture; keep only the forward-looking parts |
@@ -204,7 +209,7 @@ a 60-tower stress scene, because shots no longer circle.
 ## Suggested order
 
 1. 5.1, then 3.1: a safety net, then the feature players will notice most.
-2. The section 1 decision on fresh runs, together with 2.1, 2.2, and 2.4.
+2. The rest of section 2.
 3. 5.3 before any further balance pass, then 3.2 and 3.4 with real readings.
 4. 6.1 and 6.2 together; both touch the worker protocol.
 5. The rest as interest allows.
