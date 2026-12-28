@@ -295,6 +295,7 @@ describe("SnapshotStore run mirror", () => {
     store.apply(buildSnapshot(engine, 1));
     const firstField = getLatestSnapshot()!.navField;
     buildTestTower(engine);
+    engine.update(1 / 60);
     store.apply(buildSnapshot(engine, 2));
     expect(getLatestSnapshot()!.navField).not.toBe(firstField);
     expect(getLatestSnapshot()!.navField!.pathVersion).toBe(engine.grid!.pathVersion);
