@@ -2,7 +2,12 @@ import type { Router } from "vue-router";
 import type { MapStyle, MapsContent } from "@/content/schemas/maps.js";
 import { customProgressiveMapIndex, customRandomMapIndex } from "@/sim/GameRunState.js";
 import { type GeneratedMap, generateRandomMap } from "@/sim/grid/Map.js";
-import { generateProgressiveMap, resolveGeneratedMap } from "@/sim/grid/ProgressiveMap.js";
+import {
+  generateProgressiveMap,
+  isSameProgressiveConfig,
+  progressiveConfigFromMap,
+  resolveGeneratedMap,
+} from "@/sim/grid/ProgressiveMap.js";
 import type { RunCheckpoint } from "@/sim/runCheckpoint.js";
 import { useGameStore } from "@/stores/game.js";
 import { useMapThemeStore } from "@/stores/mapTheme.js";
@@ -35,7 +40,14 @@ function checkpointMap(checkpoint: RunCheckpoint, maps: MapsContent | undefined)
     );
   }
   if (checkpoint.mapIndex === customProgressiveMapIndex) return generateProgressiveMap(checkpoint.progressive!.config);
-  return resolveGeneratedMap(checkpoint.mapIndex, maps);
+  const mapData = resolveGeneratedMap(checkpoint.mapIndex, maps);
+  const boardConfig = progressiveConfigFromMap(mapData);
+  const savedConfig = checkpoint.progressive?.config ?? null;
+  const sameBoard =
+    boardConfig && savedConfig ? isSameProgressiveConfig(boardConfig, savedConfig) : boardConfig === savedConfig;
+  // The worker would refuse the stamps and start a new run in place of the saved one.
+  if (!sameBoard) throw new Error("The saved run was played on another board than this map has now");
+  return mapData;
 }
 
 // Starts the game screen on a checkpoint's map in its world. The checkpoint itself

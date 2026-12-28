@@ -10,7 +10,7 @@ import { usePersistStore } from "@/stores/persist.js";
 import { loadRunCheckpoint, storeRunCheckpoint } from "@/stores/runCheckpointStorage.js";
 import { useUiStore } from "@/stores/ui.js";
 import { mockDefaultTheme } from "../../helpers/mock-stores";
-import { campaignCheckpoint } from "../../helpers/run-checkpoints";
+import { campaignCheckpoint, progressiveCheckpoint } from "../../helpers/run-checkpoints";
 
 describe("resumeCheckpointRun", () => {
   const checkpoint = { ...campaignCheckpoint(), difficultyTick: 3 };
@@ -57,6 +57,27 @@ describe("resumeCheckpointRun", () => {
     expect(await resumeCheckpointRun(missingMap, router)).toBe("unusable");
     expect(push).not.toHaveBeenCalled();
     expect(loadRunCheckpoint()).toBeNull();
+  });
+
+  it("starts a progressive run whose board is still the map's, and drops one whose board changed", async () => {
+    const progressiveRun = progressiveCheckpoint();
+    const board = progressiveRun.progressive!;
+    expect(await resumeCheckpointRun(progressiveRun, router)).toBe("started");
+
+    push.mockClear();
+    const { progressive: _progressive, ...laneRun } = progressiveRun;
+    for (const changed of [
+      { ...progressiveRun, progressive: { ...board, config: { ...board.config, seed: board.config.seed + 1 } } },
+      { ...checkpoint, progressive: board },
+      laneRun,
+    ]) {
+      storeRunCheckpoint(changed);
+      useUiStore().hideNotification();
+      expect(await resumeCheckpointRun(changed, router)).toBe("unusable");
+      expect(push).not.toHaveBeenCalled();
+      expect(loadRunCheckpoint()).toBeNull();
+      expect(useUiStore().notification?.message).toContain("was removed");
+    }
   });
 
   it("does not hand a checkpoint left by a refused navigation to the next run", async () => {

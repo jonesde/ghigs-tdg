@@ -14,6 +14,8 @@ const count = z.number().int().min(0);
 const amount = z.number().min(0);
 const tile = z.number().int();
 const seed = z.number();
+// The custom map dialogs have accepted fractions, and such a map plays.
+const mapLevel = z.number().min(1);
 const targeting = z.string().refine((mode) => towerTargetingModes.has(mode));
 const perTowerType = z.partialRecord(z.enum(TowerIds), z.number());
 
@@ -66,7 +68,7 @@ const BreakdownEntrySchema = z.object({ base: amount, afterDiff: amount, afterRe
 const ProgressiveCheckpointSchema = z.object({
   config: z.object({
     regionId: z.number().int().min(0).max(2),
-    level: z.number().int().min(1),
+    level: mapLevel,
     entryCount: z.number().int().min(1).max(4),
     seed,
   }),
@@ -80,7 +82,7 @@ const ProgressiveCheckpointSchema = z.object({
 const RandomMapParamsSchema = z.looseObject({
   width: z.number().int().min(15).max(50),
   height: z.number().int().min(15).max(50),
-  level: z.number().int().min(1),
+  level: mapLevel,
   style: MapStyleSchema,
   regionId: z.number().int().min(0).max(2),
   seed,

@@ -163,6 +163,15 @@ export function progressiveConfigFromMap(map: GeneratedMap | null): ProgressiveC
   return { regionId: map.regionId, level: map.level, entryCount: map.entryCount, seed: map.seed };
 }
 
+export function isSameProgressiveConfig(first: ProgressiveConfig, second: ProgressiveConfig): boolean {
+  return (
+    first.regionId === second.regionId &&
+    first.level === second.level &&
+    first.entryCount === second.entryCount &&
+    first.seed === second.seed
+  );
+}
+
 export function progressiveUnlockMapIndex(config: ProgressiveConfig): number {
   return config.regionId * defaultMaps.mapsPerRegion + (config.level - 1);
 }

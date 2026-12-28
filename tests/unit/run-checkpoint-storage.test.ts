@@ -24,7 +24,15 @@ describe("saved run storage", () => {
       randomMapParams: { width: 20, height: 25, level: 2, style: "open", regionId: 1, seed: 7 },
     };
     const customProgressive: RunCheckpoint = { ...progressive, mapIndex: -2 };
-    for (const checkpoint of [campaign, progressive, generated, customProgressive]) {
+    // The dialogs once let a fractional level through, and those runs are saved like any other.
+    const fractionalLevels: RunCheckpoint[] = [
+      { ...generated, randomMapParams: { ...generated.randomMapParams, level: 1.5 } },
+      {
+        ...customProgressive,
+        progressive: { ...progressive.progressive!, config: { ...progressive.progressive!.config, level: 1.5 } },
+      },
+    ];
+    for (const checkpoint of [campaign, progressive, generated, customProgressive, ...fractionalLevels]) {
       storeRunCheckpoint(checkpoint);
       expect(loadRunCheckpoint()).toEqual(checkpoint);
     }

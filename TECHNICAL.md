@@ -343,8 +343,8 @@ costs, base level costs, gold, health, run cards, sites, milestone and boss coun
 config, stamp log, and offer stream state.
 
 `loadRunCheckpoint` validates the whole shape with `RunCheckpointSchema` (`content/schemas/runCheckpoint.ts`), so a new
-checkpoint field goes in both. A checkpoint that does not validate, or whose map no longer exists, is dropped with a
-notice; one whose world fails to load is kept.
+checkpoint field goes in both. A checkpoint that does not validate, whose map no longer exists, or whose progressive
+board is not the one the map has now, is dropped with a notice; one whose world fails to load is kept.
 
 Continue on the main menu (`composables/resumeRun.ts`) restores the world and difficulty, starts the map as a fresh
 run would, and passes the checkpoint in the worker `init` message. `restoreCheckpoint` replays the progressive

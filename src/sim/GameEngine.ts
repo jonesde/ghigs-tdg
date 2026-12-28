@@ -51,6 +51,7 @@ import {
   drawBlockOffer,
   gemMultiplierForRegionLevel,
   generateProgressiveMap,
+  isSameProgressiveConfig,
   offerHasAlternative,
   type ProgressiveBoard,
   type ProgressiveConfig,
@@ -2267,13 +2268,7 @@ export class GameEngine {
     if (!config || !grid || !previousMap || !this.waveManager || !this.enemyManager || !this.progressiveRng) {
       return false;
     }
-    const savedConfig = saved.config;
-    const sameBoard =
-      savedConfig.regionId === config.regionId &&
-      savedConfig.level === config.level &&
-      savedConfig.entryCount === config.entryCount &&
-      savedConfig.seed === config.seed;
-    if (!sameBoard) return false;
+    if (!isSameProgressiveConfig(saved.config, config)) return false;
     const replayed = replayProgressiveBoard(config, saved.stamps);
     const nextMap = boardToGeneratedMap(config, replayed.board, replayed.catalog);
     const capturedLayout = grid.captureLayout();
