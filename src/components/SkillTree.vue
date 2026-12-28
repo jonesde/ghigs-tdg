@@ -19,6 +19,7 @@ import {
   isGeneralUnlocked,
   isSellOptionPurchased,
   isUnlocked,
+  missingAddonRequirement,
   refundAllGems,
   sellOptionMode,
   skillTree,
@@ -460,6 +461,9 @@ function showRefundAllConfirm() {
             </span>
           </div>
           <div class="node-desc">{{ node.desc }}</div>
+          <div v-if="missingAddonRequirement(persistStore.$state, id, i)" class="node-requirement">
+            Needs {{ missingAddonRequirement(persistStore.$state, id, i) }}
+          </div>
         </div>
       </div>
     </div>
@@ -768,6 +772,12 @@ function showRefundAllConfirm() {
 .node-desc {
   font-size: var(--font-xs);
   color: var(--color-text-dim);
+  margin-top: 2px;
+}
+
+.node-requirement {
+  font-size: var(--font-xs);
+  color: var(--color-danger);
   margin-top: 2px;
 }
 

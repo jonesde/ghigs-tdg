@@ -51,7 +51,7 @@ export function populateSkillTreeTheme(defaultTowerVisuals: Record<string, Tower
   }
 }
 
-const addonInfo: Record<string, { name: string; desc: string }[]> = skillTreeContent.addonInfo;
+const addonInfo = skillTreeContent.addonInfo;
 
 for (const id of Object.values(TowerIds)) {
   const variantA = skillTreeContent.variantInfo[id]!.A;
@@ -124,6 +124,14 @@ export function isUnlocked(save: PersistState, towerId: string, tier: string, in
   return false;
 }
 
+// Name of the add-on this one does nothing without, while that one is locked. An older save
+// can own the dependent add-on alone; it keeps it, and may refund it.
+export function missingAddonRequirement(save: PersistState, towerId: string, index: number): string | null {
+  const requiredIndex = addonInfo[towerId]?.[index]?.requiresAddon;
+  if (requiredIndex === undefined || isUnlocked(save, towerId, "addons", requiredIndex)) return null;
+  return addonInfo[towerId]?.[requiredIndex]?.name ?? null;
+}
+
 // Shared tower-unlock precondition chain for isAvailable/tryUnlock, so the two
 // cannot drift. Returns the first failing reason; caller handles gems and the
 // already-unlocked case. Assumes the tower entry may be missing.
@@ -148,6 +156,8 @@ function checkTowerUnlockPreconditions(
   if ((tier === "variantA" || tier === "variantB") && index === 0 && !unlocked.levels[3]) {
     return { ok: false, reason: "Unlock level 4 first" };
   }
+  const missingAddon = tier === "addons" ? missingAddonRequirement(save, towerId, index) : null;
+  if (missingAddon) return { ok: false, reason: `Unlock ${missingAddon} first` };
   return { ok: true };
 }
 

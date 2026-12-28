@@ -74,6 +74,20 @@ describe("SkillTree", () => {
     expect(labels.filter((label) => label === "Air & Ground")).toHaveLength(5);
   });
 
+  it("says which add-on to unlock first and keeps the dependent one locked", async () => {
+    const { pinia, persistStore, router } = mountSkillTree();
+    persistStore.gems = 10_000;
+    const wrapper = mount(SkillTree, { global: { plugins: [router, pinia] } });
+    const nodeNamed = (label) => wrapper.findAll(".skill-node").find((node) => node.text().includes(label));
+    expect(nodeNamed("Gold Rush").text()).toContain("Needs Critical Hit");
+    await nodeNamed("Gold Rush").trigger("click");
+    expect(persistStore.unlocked.basic.addons).toEqual([false, false, false]);
+    await nodeNamed("Critical Hit").trigger("click");
+    expect(wrapper.findAll(".node-requirement")).toHaveLength(0);
+    await nodeNamed("Gold Rush").trigger("click");
+    expect(persistStore.unlocked.basic.addons).toEqual([true, true, false]);
+  });
+
   it("shows tower level unlocks", () => {
     // biome-ignore lint/correctness/noUnusedVariables: unused stores from mount helper
     const { pinia, gameStore, persistStore, uiStore, router } = mountSkillTree();

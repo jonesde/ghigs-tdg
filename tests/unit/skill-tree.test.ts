@@ -2,6 +2,7 @@
 /** @vitest-environment node */
 import { describe, expect, it } from "vitest";
 import { getGameContent } from "@/content/gameContent.js";
+import { SkillTreeContentSchema } from "@/content/schemas/skillTree.js";
 import {
   canRefund,
   canRefundBase,
@@ -18,6 +19,7 @@ import {
   isUnlocked,
   maxLevelFor,
   maxLevelForBase,
+  missingAddonRequirement,
   refundAllGems,
   tryRefund,
   tryRefundBase,
@@ -294,6 +296,48 @@ describe("SkillTree — Tower Unlocks", () => {
       tryUnlock(save, "basic", "addons", 0);
       tryUnlock(save, "basic", "addons", 1);
       expect(canRefund(save, "basic", "addons", 0)).toBe(0);
+    });
+  });
+
+  describe("an add-on that requires another", () => {
+    const goldRush = 1;
+    const criticalHit = 0;
+
+    it("cannot be bought before the one it requires", () => {
+      const save = freshSave();
+      const gemsBefore = save.gems;
+      expect(isAvailable(save, "basic", "addons", goldRush, addonCosts[goldRush]!)).toBe(false);
+      expect(tryUnlock(save, "basic", "addons", goldRush)).toEqual({ ok: false, reason: "Unlock Critical Hit first" });
+      expect(save.gems).toBe(gemsBefore);
+      tryUnlock(save, "basic", "addons", criticalHit);
+      expect(isAvailable(save, "basic", "addons", goldRush, addonCosts[goldRush]!)).toBe(true);
+      expect(tryUnlock(save, "basic", "addons", goldRush).ok).toBe(true);
+    });
+
+    it("holds the one it requires until it is refunded itself", () => {
+      const save = freshSave();
+      tryUnlock(save, "basic", "addons", criticalHit);
+      tryUnlock(save, "basic", "addons", goldRush);
+      expect(tryRefund(save, "basic", "addons", criticalHit).ok).toBe(false);
+      expect(tryRefund(save, "basic", "addons", goldRush).ok).toBe(true);
+      expect(tryRefund(save, "basic", "addons", criticalHit).ok).toBe(true);
+    });
+
+    it("stays owned and refundable in a save that bought it alone", () => {
+      const save = freshSave();
+      save.unlocked.basic!.addons = [false, true, false];
+      expect(isUnlocked(save, "basic", "addons", goldRush)).toBe(true);
+      expect(missingAddonRequirement(save, "basic", goldRush)).toBe("Critical Hit");
+      const gemsBefore = save.gems;
+      expect(tryRefund(save, "basic", "addons", goldRush)).toEqual({ ok: true, gems: addonCosts[goldRush] });
+      expect(save.gems).toBe(gemsBefore + addonCosts[goldRush]!);
+    });
+
+    it("must come after the one it requires in the pack", () => {
+      const pack = structuredClone(getGameContent().skillTree);
+      expect(SkillTreeContentSchema.safeParse(pack).success).toBe(true);
+      pack.addonInfo.basic![criticalHit]!.requiresAddon = goldRush;
+      expect(SkillTreeContentSchema.safeParse(pack).success).toBe(false);
     });
   });
 

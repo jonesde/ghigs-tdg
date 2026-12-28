@@ -38,7 +38,7 @@
   "addonInfo": {
     "basic": [
       { "name": "Critical Hit", "desc": "15% chance for a ×2 damage critical hit." },
-      { "name": "Gold Rush", "desc": "A critical hit that kills pays half the enemy's bounty again." },
+      { "name": "Gold Rush", "desc": "A critical hit that kills pays half the enemy's bounty again. Requires Critical Hit.", "requiresAddon": 0 },
       { "name": "Bounce Shot", "desc": "Bullets bounce to 1 nearby enemy on hit for half damage." }
     ],
     "ice": [
