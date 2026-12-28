@@ -1,90 +1,65 @@
-// @ts-nocheck
 import { createPinia, setActivePinia } from "pinia";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { createRouter, createWebHistory } from "vue-router";
+import router from "@/router/index.js";
 import { GameState } from "@/sim/GameRunState.js";
 import type { GeneratedMap } from "@/sim/grid/Map.js";
 import { useGameStore } from "@/stores/game.js";
+import { useMapThemeStore } from "@/stores/mapTheme.js";
 import { usePersistStore } from "@/stores/persist.js";
+import { storeRunCheckpoint } from "@/stores/runCheckpointStorage.js";
+import { mockDefaultTheme } from "../helpers/mock-stores.js";
+import { campaignCheckpoint } from "../helpers/run-checkpoints.js";
 
-function createTestGameStore() {
-  const pinia = createPinia();
-  setActivePinia(pinia);
-  return useGameStore();
-}
+vi.mock("@/components/MainMenu.vue", () => ({ default: {} }));
+vi.mock("@/components/MapSelect.vue", () => ({ default: {} }));
+vi.mock("@/components/SkillTree.vue", () => ({ default: {} }));
+vi.mock("@/components/GameScreen.vue", () => ({ default: {} }));
+vi.mock("@/components/EndScreen.vue", () => ({ default: {} }));
 
-function createTestPersistStore() {
-  const pinia = createPinia();
-  setActivePinia(pinia);
-  const store = usePersistStore();
-  store.$reset();
-  return store;
-}
-
-function createRouterWithGuards(
-  gameStore: ReturnType<typeof createTestGameStore>,
-  persistStore: ReturnType<typeof createTestPersistStore>,
-) {
-  const router = createRouter({
-    history: createWebHistory(),
-    routes: [
-      { path: "/", name: "main-menu", component: {} },
-      { path: "/map-select", name: "map-select", component: {} },
-      { path: "/skill-tree", name: "skill-tree", component: {} },
-      { path: "/game", name: "game", component: {} },
-      { path: "/game-over", name: "game-over", component: {} },
-      { path: "/victory", name: "victory", component: {} },
-    ],
-  });
-
-  router.beforeEach((to, from) => {
-    // Block direct access to /game without a loaded map
-    // Check `gameStore.map` instead of `mapIndex` — random maps use mapIndex=-1 but still have a valid map
-    if (to.name === "game" && !gameStore.map) {
-      return "/map-select";
-    }
-
-    // Auto-redirect from game state to end screen
-    // Capture terminal state BEFORE dispose() overwrites it with MENU
-    const prevState = gameStore.state;
-
-    // Leaving /game — dispose the worker, terminate it, and save progress
-    if (from.name === "game" && to.name !== "game") {
-      const worker = gameStore.worker;
-      if (worker) {
-        worker.postMessage({ type: "dispose" });
-        worker.terminate();
-        gameStore.clearWorker();
-      }
-      persistStore.save();
-    }
-
-    if (prevState === GameState.GAME_OVER && to.name !== "game-over" && to.name !== "victory") {
-      return "/game-over";
-    }
-    if (prevState === GameState.VICTORY && to.name !== "game-over" && to.name !== "victory") {
-      return "/victory";
-    }
-  });
-
-  return router;
+// Answers dispose as the sim worker does, so leaving /game does not wait for the timeout.
+function makeMockWorker() {
+  const target = new EventTarget();
+  return {
+    addEventListener: target.addEventListener.bind(target),
+    removeEventListener: target.removeEventListener.bind(target),
+    postMessage: vi.fn(() => {
+      target.dispatchEvent(new MessageEvent("message", { data: { type: "disposed" } }));
+    }),
+    terminate: vi.fn(),
+  } as unknown as Worker;
 }
 
 describe("Router — navigation guards", () => {
-  let router: ReturnType<typeof createRouterWithGuards>;
-  let gameStore: ReturnType<typeof createTestGameStore>;
-  let persistStore: ReturnType<typeof createTestPersistStore>;
+  let gameStore: ReturnType<typeof useGameStore>;
+  let persistStore: ReturnType<typeof usePersistStore>;
 
-  beforeEach(() => {
-    gameStore = createTestGameStore();
-    persistStore = createTestPersistStore();
-    router = createRouterWithGuards(gameStore, persistStore);
+  beforeEach(async () => {
+    localStorage.clear();
+    setActivePinia(createPinia());
+    gameStore = useGameStore();
+    persistStore = usePersistStore();
+    useMapThemeStore().activeTheme = mockDefaultTheme;
+    await router.push("/");
   });
 
   describe("blocking direct /game access", () => {
     it("redirects to /map-select when no map is loaded", async () => {
       gameStore.map = null;
       gameStore.mapIndex = -1;
+      await router.push("/game");
+      expect(router.currentRoute.value.path).toBe("/map-select");
+    });
+
+    it("goes to the menu that offers Continue when a run is saved", async () => {
+      storeRunCheckpoint(campaignCheckpoint());
+      await router.push("/map-select");
+      await router.push("/game");
+      expect(router.currentRoute.value.path).toBe("/");
+    });
+
+    it("redirects to /map-select while no theme is loaded", async () => {
+      gameStore.map = { name: "Test Map", regionId: 0 } as unknown as GeneratedMap;
+      useMapThemeStore().activeTheme = null;
       await router.push("/game");
       expect(router.currentRoute.value.path).toBe("/map-select");
     });
@@ -105,10 +80,6 @@ describe("Router — navigation guards", () => {
   });
 
   describe("leaving /game", () => {
-    function makeMockWorker() {
-      return { postMessage: vi.fn(), terminate: vi.fn() } as unknown as Worker;
-    }
-
     it("posts dispose and terminates worker when leaving game route", async () => {
       const worker = makeMockWorker();
       gameStore.worker = worker;
@@ -158,7 +129,7 @@ describe("Router — navigation guards", () => {
       gameStore.state = GameState.PLAYING;
       gameStore.map = { name: "Test Map", regionId: 0 } as unknown as GeneratedMap;
       gameStore.mapIndex = 0;
-      const worker = { postMessage: vi.fn(), terminate: vi.fn() } as unknown as Worker;
+      const worker = makeMockWorker();
       gameStore.worker = worker;
       await router.push("/game");
       // Now set terminal state and navigate away
@@ -193,7 +164,7 @@ describe("Router — navigation guards", () => {
       gameStore.state = GameState.PLAYING;
       gameStore.map = { name: "Test Map", regionId: 0 } as unknown as GeneratedMap;
       gameStore.mapIndex = 0;
-      const worker = { postMessage: vi.fn(), terminate: vi.fn() } as unknown as Worker;
+      const worker = makeMockWorker();
       gameStore.worker = worker;
       await router.push("/game");
       // Now set terminal state and navigate away

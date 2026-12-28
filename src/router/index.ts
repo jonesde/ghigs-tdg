@@ -10,6 +10,7 @@ import type { WorkerToMainMessage } from "@/sim/WorkerProtocol.js";
 import { useGameStore } from "@/stores/game.js";
 import { useMapThemeStore } from "@/stores/mapTheme.js";
 import { usePersistStore } from "@/stores/persist.js";
+import { loadRunCheckpoint } from "@/stores/runCheckpointStorage.js";
 
 const routes: RouteRecordRaw[] = [
   { path: "/", name: "main-menu", component: () => import("@/components/MainMenu.vue") },
@@ -35,7 +36,8 @@ router.beforeEach(async (to: RouteLocationNormalized, from: RouteLocationNormali
   // Block direct access to /game without a loaded map
   // Check `gameStore.map` instead of `mapIndex` — random maps use mapIndex=-1 but still have a valid map
   if (to.name === "game" && !gameStore.map) {
-    next("/map-select");
+    // A tab reloaded during a run lands here, and only the main menu offers Continue.
+    next(loadRunCheckpoint() ? "/" : "/map-select");
     return;
   }
 

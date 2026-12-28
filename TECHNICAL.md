@@ -407,9 +407,8 @@ and acks. A frame that throws is logged once and still acks, so the run goes on.
 `persistStore.load` checks the save twice: as written against `SavedDocumentSchema`, where a missing key is fine and a
 key with the wrong type is damage, and after migration against `PersistStateSchema`. If either fails, it first copies
 the original text to a backup key, then replaces only the damaged entries with their defaults (`repairSavedState`),
-because the next save overwrites the original. There are three backup keys (`ghigs_save_1_backup_1` to `_3`). When all
-are in use a new copy replaces the shortest, and only if it is longer, so a later small defect cannot push out a copy
-that holds more. API keys are blanked in the copies, and Reset Profile deletes them. Nothing reads the backups; they are
+because the next save overwrites the original. There are three backup keys (`ghigs_save_1_backup_1` to `_3`): the first
+keeps the first damaged copy until Reset Profile, and the other two keep the latest ones. API keys are blanked in the copies, and Reset Profile deletes them. Nothing reads the backups; they are
 there for a manual rescue. A save under a former key (`legacyStorageKeys`) is moved to the current key only while no
 current save exists.
 
@@ -481,7 +480,8 @@ key-repeat throttle resets on keyup. Menus have no keyboard navigation framework
 
 `/` main menu (theme choice, Continue, custom map dialogs), `/map-select`, `/game`, `/game-over` and `/victory`
 (`EndScreen`, with Play Next for campaign maps), `/skill-tree`, `/commanders`, `/history`. `/game` requires a map and
-an active theme.
+an active theme; without a map (a tab reloaded during a run) it goes to the main menu if a run is saved, else to
+`/map-select`.
 
 ## Content Packs and Themes
 
