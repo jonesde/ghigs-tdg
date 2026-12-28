@@ -479,17 +479,17 @@ describe("Aftermath theme", () => {
 
   const enemyContract: Record<string, { name: string; color: string; shape: string; walk: number }> = {
     minion: { name: "Bad Bug", color: "#a9bf45", shape: "●", walk: 0.8 },
-    runner: { name: "Manic Mantis", color: "#44aa44", shape: "◆", walk: 0.6 },
-    tank: { name: "Yow Guy", color: "#886644", shape: "■", walk: 1.0 },
+    runner: { name: "Manic Mantis", color: "#45b56a", shape: "◆", walk: 0.6 },
+    tank: { name: "Yow Guy", color: "#a9794c", shape: "■", walk: 1.0 },
     shielded: { name: "Shell Shocked", color: "#99aabb", shape: "◇", walk: 0.7 },
-    healer: { name: "Mole Mender", color: "#bb77aa", shape: "▲", walk: 0.9 },
+    healer: { name: "Mole Mender", color: "#c98ab8", shape: "▲", walk: 0.9 },
     boss: { name: "Death Draw", color: "#cc6600", shape: "★", walk: 1.2 },
     flyer: { name: "Ash Moth", color: "#c4b45a", shape: "◆", walk: 0.7 },
-    jet: { name: "Bottle Rocket", color: "#e07040", shape: "▸", walk: 0.45 },
-    aegis: { name: "Tin Canopy", color: "#8ec8d8", shape: "◈", walk: 0.9 },
-    mender: { name: "Cairn Mender", color: "#e08a5a", shape: "⬢", walk: 1.0 },
-    skyhold: { name: "Sky Hold", color: "#9ec8d8", shape: "▾", walk: 0.8 },
-    broodwing: { name: "Cinder Brood", color: "#d8b45a", shape: "⬣", walk: 0.9 },
+    jet: { name: "Bottle Rocket", color: "#e8604a", shape: "▸", walk: 0.45 },
+    aegis: { name: "Tin Canopy", color: "#6fd0e6", shape: "◈", walk: 0.9 },
+    mender: { name: "Cairn Mender", color: "#cdbba4", shape: "⬢", walk: 1.0 },
+    skyhold: { name: "Sky Hold", color: "#6fc2a6", shape: "▾", walk: 0.8 },
+    broodwing: { name: "Cinder Brood", color: "#ee9a3a", shape: "⬣", walk: 0.9 },
   };
 
   it("keeps the Aftermath identity and the frame contract", () => {
@@ -552,7 +552,7 @@ describe("Aftermath theme", () => {
     expect(polymath.enemies.jet).toMatchObject({ name: "Jet", color: "#ff7a3c", shape: "chevron" });
     expect(polymath.enemies.aegis).toMatchObject({ name: "Aegis", color: "#8ea2ff", shape: "kite" });
     expect(polymath.enemies.mender).toMatchObject({ name: "Mender", color: "#66d9a5", shape: "hexagon" });
-    expect(polymath.enemies.skyhold).toMatchObject({ name: "Skyhold", color: "#7fb2ff", shape: "diamond" });
+    expect(polymath.enemies.skyhold).toMatchObject({ name: "Skyhold", color: "#4d9be8", shape: "diamond" });
     expect(polymath.enemies.broodwing).toMatchObject({ name: "Broodwing", color: "#e8a13c", shape: "triangle" });
     const walkDurations = { flyer: 0.7, jet: 0.45, aegis: 0.9, mender: 1.1, skyhold: 0.8, broodwing: 0.9 } as const;
     for (const enemyId of ["flyer", "jet", "aegis", "mender", "skyhold", "broodwing"] as const) {
@@ -583,18 +583,18 @@ describe("Chrithmath theme", () => {
   };
 
   const enemyContract: Record<string, { name: string; color: string; shape: string; walk: number }> = {
-    minion: { name: "Tin Soldier", color: "#9fb4c4", shape: "■", walk: 0.8 },
-    runner: { name: "All Aboard", color: "#e8b04a", shape: "▸", walk: 0.6 },
+    minion: { name: "Tin Soldier", color: "#a9bccb", shape: "■", walk: 0.8 },
+    runner: { name: "All Aboard", color: "#f0bc48", shape: "▸", walk: 0.6 },
     tank: { name: "Grizzly Ted", color: "#b8875a", shape: "⬢", walk: 1.0 },
     shielded: { name: "Marble's the Man", color: "#8fd0e8", shape: "●", walk: 0.7 },
-    healer: { name: "Music Box Mender", color: "#e8a0c0", shape: "♪", walk: 0.9 },
-    boss: { name: "Jack in the Box", color: "#d05050", shape: "★", walk: 1.2 },
+    healer: { name: "Music Box Mender", color: "#f0a0c4", shape: "♪", walk: 0.9 },
+    boss: { name: "Jack in the Box", color: "#e05a4e", shape: "★", walk: 1.2 },
     flyer: { name: "Paper Kite", color: "#efe6c8", shape: "◈", walk: 0.7 },
-    jet: { name: "Yo-Yo", color: "#70c0a0", shape: "◆", walk: 0.45 },
-    aegis: { name: "Roly-Poly", color: "#c0c8d0", shape: "✚", walk: 0.9 },
+    jet: { name: "Yo-Yo", color: "#c08ae0", shape: "◆", walk: 0.45 },
+    aegis: { name: "Roly-Poly", color: "#b6cf62", shape: "✚", walk: 0.9 },
     mender: { name: "Mince Pie Medic", color: "#7ec8a8", shape: "✛", walk: 1.0 },
-    skyhold: { name: "Frost Star", color: "#90b4e0", shape: "▾", walk: 0.8 },
-    broodwing: { name: "Ginger Brood", color: "#d8a050", shape: "❖", walk: 0.9 },
+    skyhold: { name: "Frost Star", color: "#88a6ee", shape: "▾", walk: 0.8 },
+    broodwing: { name: "Ginger Brood", color: "#d8924a", shape: "❖", walk: 0.9 },
   };
 
   it("keeps the Chrithmath identity and the frame contract", () => {

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import math
-import random
 from collections.abc import Sequence
 from typing import Any
 
@@ -14,43 +13,15 @@ from ..outline import polar, seeded_random, symmetric_outline
 from ..shading import UnitDefs, edged_outline, ink_line, mirrored_pair
 from ..svg import Point
 from . import palette
+from .enemies_boss import death_draw
+from .enemies_flying import bottle_rocket, tin_canopy
+from .enemies_heavy_flyers import HEAVY_FLYERS
+from .enemies_lane import manic_mantis, shell_shocked, yow_guy
+from .enemies_menders import MENDERS
+from .enemies_parts import BOTH_SIDES, EMBER, INK, WORLD, hide_ramp, limb, tufted_fur, turned_pair
 
-WORLD = "aftermath"
-INK = palette.INK
 ASH = palette.CONCRETE
-# Smoldering paper and hot metal.
-EMBER = mix(palette.ENEMY_COLORS["boss"], palette.ENEMY_COLORS["broodwing"], 0.5)
 CHAR = mix(INK, palette.SCRAP_WOOD.shadow, 0.5)
-# The upper side of a body and its mirror image, as factors for y.
-BOTH_SIDES = (1, -1)
-
-
-def hide_ramp(color: str, shade: str, glow: str) -> Ramp:
-    """The declared color with a shadow that leans to `shade` and a light that leans to `glow`."""
-    return Ramp(mix(color, shade, 0.62), color, mix(color, glow, 0.6))
-
-
-def limb(start: Point, end: Point, start_width: float, belly_width: float, end_width: float) -> str:
-    """One segment of a leg, thicker or thinner between its joints than at them."""
-    delta_x, delta_y = end[0] - start[0], end[1] - start[1]
-    length = math.hypot(delta_x, delta_y)
-    normal_x, normal_y = -delta_y / length / 2, delta_x / length / 2
-    middle = ((start[0] + end[0]) / 2, (start[1] + end[1]) / 2)
-
-    def beside(point: Point, width: float) -> Point:
-        return point[0] + normal_x * width, point[1] + normal_y * width
-
-    return (f"M{svg.numbers(beside(start, start_width))}Q"
-            f"{svg.numbers((*beside(middle, belly_width), *beside(end, end_width)))}"
-            f"L{svg.numbers(beside(end, -end_width))}Q"
-            f"{svg.numbers((*beside(middle, -belly_width), *beside(start, -start_width)))}Z")
-
-
-def turned_pair(shape: str, degrees: float, pivot: Point, spread: float = 1) -> str:
-    """A shape of the upper side and its mirror image, both turned around the same joint. A
-    `spread` below 1 shortens them across the body, as a wing that is raised."""
-    return "".join(svg.use(shape, svg.scale(1, side * spread) + svg.rotate(degrees, *pivot))
-                   for side in BOTH_SIDES)
 
 
 def bad_bug() -> dict[str, Any]:
@@ -134,32 +105,13 @@ def bad_bug() -> dict[str, Any]:
             svg.use(antennae, svg.translate(0.3 * pose.stride(100)), stroke=paint, stroke_width=width,
                     fill=paint) for paint, width in ((INK, 1.4), (acid.mid, 0.65)))
         head = turned_pair(jaw, jaw_degrees, (7, -2)) + feelers + svg.use(neck)
-        lunge = svg.translate(0.7 * pose.reach) if pose.reach else None
-        return (legs(pose) + svg.use(hind_wings) + turned_pair(case, case_degrees, (2.6, 0))
-                + svg.group(head, lunge))
+        # The feet stay where they are while the body draws back and then darts forward.
+        crouch, lunge = ((-1, -1.7), (0, 0.7), (0, 0.2))[pose.index] if pose.action == "attack" else (0, 0)
+        back = svg.use(hind_wings) + turned_pair(case, case_degrees, (2.6, 0))
+        return (legs(pose) + (svg.group(back, svg.translate(crouch)) if crouch else back)
+                + (svg.group(head, svg.translate(lunge)) if lunge else head))
 
     return enemy_record("minion", defs, palette.ENEMY_COLORS["minion"], draw)
-
-
-def tufted_fur(source: random.Random, center_x: float, reach_x: float, reach_y: float, tuft_count: int,
-               depth: float) -> str:
-    """The rim of a furry body from above: curved locks that lean back, on both sides alike."""
-    def placed(reach: float, degrees: float, side: int) -> Point:
-        unit_x, unit_y = polar(reach, degrees)
-        return center_x + reach_x * unit_x, side * reach_y * unit_y
-
-    base = 1 - depth
-    front_side = f"M{svg.numbers((center_x + reach_x * base, 0))}"
-    returning_side = ""
-    for index in range(tuft_count):
-        start, belly, tip, end = (180 * (index + share) / tuft_count for share in (0, 0.63, 1.15, 1))
-        length = source.uniform(0.92, 1.04)
-        front_side += (f"Q{svg.numbers((*placed(1.02, belly, -1), *placed(length, tip, -1)))}"
-                       f"L{svg.numbers(placed(base, end, -1))}")
-        lock_back = (f"L{svg.numbers(placed(length, tip, 1))}"
-                     f"Q{svg.numbers((*placed(1.02, belly, 1), *placed(base, start, 1)))}")
-        returning_side = lock_back + returning_side
-    return front_side + returning_side + "Z"
 
 
 def burnt_wing(defs: UnitDefs, name: str, margin: Sequence[Point], field: str, veins: str,
@@ -231,17 +183,6 @@ def ash_moth() -> dict[str, Any]:
         + svg.path(tufted_fur(source, 1.1, 3, 2.5, 6, 0.24), mix(fur.mid, fur.light, 0.55))
         + svg.path(tufted_fur(source, 1.3, 1.9, 1.5, 5, 0.26), fur.light)))
 
-    def cloud(growth: float, shift: float) -> str:
-        """Ash blown forward from the head, wider the further it gets."""
-        lobes = ((8.8, 0, 1), (10.3, 1, 1.4), (11.7, 0, 1.2), (11.4, 2.7, 1.5), (12, 4.6, 0.8))
-        return "".join(svg.circle(center_x + shift, side * center_y, radius + growth, None)
-                       for center_x, center_y, radius in lobes
-                       for side in (BOTH_SIDES if center_y else (1,)))
-
-    ash_puff = "".join(svg.group(cloud(growth, shift), None, fill=paint) for growth, shift, paint in (
-        (0.45, 0, mix(INK, ASH.shadow, 0.2)), (0, 0, ASH.shadow), (-0.25, 0.2, ASH.mid),
-        (-0.8, 0.45, ASH.light)))
-
     def spread_at(degrees: float) -> float:
         """How wide a beating wing looks from above. It rises further than it falls."""
         return math.cos(math.radians(14 - 40 * math.cos(math.radians(degrees))))
@@ -251,14 +192,17 @@ def ash_moth() -> dict[str, Any]:
             return (turned_pair(hind, 5 * pose.stride(50), (-1, -1), spread_at(pose.cycle(50)))
                     + turned_pair(fore, 5 * pose.stride(), (2, -1), spread_at(pose.cycle()))
                     + svg.use(body) + turned_pair(antenna, 3 * pose.stride(120), (7, 0)))
-        thrust = max(pose.reach, 0)
-        return ((ash_puff if thrust == 1 else "")
-                + turned_pair(hind, -12 * pose.reach, (-1, -1), 1 - 0.15 * thrust)
-                + turned_pair(fore, -30 * pose.reach, (2, -1), 1 - 0.22 * thrust)
-                + svg.use(body) + turned_pair(antenna, -32 * thrust, (7, 0)))
+        thrust, shift = max(pose.reach, 0), (-0.9, 0.5, 0.2)[pose.index]
+        return svg.group(
+            turned_pair(hind, -12 * pose.reach, (-1, -1), 1 - 0.15 * thrust)
+            + turned_pair(fore, -30 * pose.reach, (2, -1), 1 - 0.22 * thrust)
+            + svg.use(body) + turned_pair(antenna, -10 * thrust, (7, 0)), svg.translate(shift))
 
     return enemy_record("flyer", defs, palette.ENEMY_COLORS["flyer"], draw)
 
 
 def build() -> dict[str, Any] | None:
-    return {"enemies": {"minion": bad_bug(), "flyer": ash_moth()}}
+    return {"enemies": {"minion": bad_bug(), "runner": manic_mantis(), "tank": yow_guy(),
+                        "shielded": shell_shocked(), "boss": death_draw(), "flyer": ash_moth(),
+                        "jet": bottle_rocket(), "aegis": tin_canopy(),
+                        **{enemy_id: draw() for enemy_id, draw in (MENDERS | HEAVY_FLYERS).items()}}}
