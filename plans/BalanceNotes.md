@@ -33,17 +33,22 @@ around buildings, and the greedy bot underrates snipers against armored bosses.
 
 | Profile | Map 1 | Map 12 |
 |---|---|---|
-| fresh (greedy / basic / sniper / lightning) | 25 / 20 / 33 / 31 | 11 / 11 / 31 / 11 |
-| late (greedy / basic Heavy / basic Rapid / sniper / lightning) | 68 / 70 / 73 / 67 / 61 | 63 / 72 / – / 70 / 32 |
+| fresh (greedy / basic / sniper / lightning) | 20 / 20 / 33 / 31 | 11 / 11 / 31 / 11 |
+| late (greedy / basic Heavy / basic Rapid / sniper / lightning) | 68 / 70 / 72 / 67 / 61 | 62 / 71 / 97 / 70 / 31 |
 | full (greedy) | 100 | 100 |
 
 Campaign, wave reached per map:
 
 | Player | Maps 1–6 | Maps 7–12 | First 50 |
 |---|---|---|---|
-| sniper-led | 35, 50, 51, 28, 40, 44 | 48, 61, 31, 61, 22, 52 | map 2 |
-| lightning + sniper | 31, 30, 42, 26, 41, 44 | 47, 53, 31, 31, 21, 56 | map 8 |
-| greedy (leans on basic) | 25, 26, 31, 20, 21, 21 | 20, 26, 21, 27, 19, 22 | never |
+| sniper-led | 36, 50, 44, 20, 31, 44 | 51, 61, 31, 58, 22, 50 | map 2 |
+| lightning + sniper | 33, 49, 43, 20, 31, 44 | 51, 59, 31, 31, 22, 50 | map 7 |
+| greedy (leans on basic) | 20, 26, 20, 20, 21, 21 | 20, 26, 21, 21, 19, 21 | never |
+
+Read again in December 2026, after the walk mesh, base door, and wave 100 fixes. Exact mesh outlines give enemies 1–9%
+shorter paths. On 30 wave seeds, the fresh greedy bot on map 1 went from a mean of wave 24.1 to 22.3 (median 25 to
+21), ending mostly on the wave-20 boss. Of 24 mid, late, and full cells, 23 moved by a wave or less. One run per cell
+overstates a small change: the table's own cell went from 25 to 20.
 
 Players who read the board (snipers for armored bosses, a tower on the base approach for flyers) land where the
 targets ask. The greedy bot is the floor: it keeps buying level-3 basics, which bosses and armored waves outlast.
@@ -100,3 +105,5 @@ Map 11 (bastion, level 11) and map 9's serpentine are the hardest boards of the 
   long, wide corridors and the level-12 armor eats its smaller hits.
 - Ground-only single-type bots (cannon, railgun) die when flyers arrive at wave 12. That is a correct constraint.
 - A boss leak is still the main variance in a run.
+- Late basic Rapid outruns its target on Map 12: wave 97 now, a win before the December 2026 fixes, against 60–80 for
+  the profile and 71 for Heavy. On Map 1 the two stay within three waves of each other.
