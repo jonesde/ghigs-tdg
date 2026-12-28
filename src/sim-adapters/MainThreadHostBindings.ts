@@ -11,9 +11,14 @@ import { useUiStore } from "@/stores/ui.js";
 
 export class MainThreadHostBindings implements HostBindings {
   private sound: SoundManager;
+  // Whether the one stored checkpoint is this run's: it was resumed, or a wave clear stored it.
+  private ownsStoredCheckpoint: boolean;
+  private lastSaveRefused = false;
 
+  // One instance serves one run, and is made before the run takes the checkpoint to resume.
   constructor(sound: SoundManager) {
     this.sound = sound;
+    this.ownsStoredCheckpoint = useGameStore().pendingCheckpoint !== null;
   }
 
   playSound(name: SoundName): void {
@@ -38,7 +43,15 @@ export class MainThreadHostBindings implements HostBindings {
   syncGridTower(_x: number, _y: number, _placed: boolean): void {}
 
   saveCheckpoint(checkpoint: RunCheckpoint | null): void {
-    storeRunCheckpoint(checkpoint);
+    if (checkpoint) {
+      // It counts the run's rewards as paid. After a refused save the stored one stays, and
+      // resuming from there pays what the save never got.
+      if (this.lastSaveRefused) return;
+      if (storeRunCheckpoint(checkpoint)) this.ownsStoredCheckpoint = true;
+      return;
+    }
+    if (this.ownsStoredCheckpoint) storeRunCheckpoint(null);
+    this.ownsStoredCheckpoint = false;
   }
 
   schedulePersistSave(state: PersistStateSlice): void {
@@ -59,8 +72,8 @@ export class MainThreadHostBindings implements HostBindings {
     // overwritten here — the worker never mutates them and would otherwise
     // clobber mid-run unlocks/addon changes with its stale init-time copy.
     persistStore.runHistory = [...state.runHistory];
-    persistStore.save();
-    if (state.bankedRewards) recordBankedRewards(state.bankedRewards);
+    this.lastSaveRefused = !persistStore.save();
+    if (!this.lastSaveRefused && this.ownsStoredCheckpoint) recordBankedRewards(state.bankedRewards);
   }
 
   requestConfirm(payload: ConfirmPayload): Promise<boolean> {

@@ -3,11 +3,9 @@ import { customProgressiveMapIndex, customRandomMapIndex, GameState } from "@/si
 import type { ProgressiveConfig } from "@/sim/grid/ProgressiveMap.js";
 import { initNavMesh } from "@/sim/navmesh/recastContext.js";
 import { WorkerParticleSpawner } from "@/sim/ParticleSystem.js";
-import { cloneThemeProgress } from "@/sim/PersistState.js";
 import { initPhysics } from "@/sim/physics/rapierContext.js";
 import type { Command } from "./Command.js";
 import { drainCommandQueue } from "./commandDrain.js";
-import type { PersistStateSlice } from "./HostBindings.js";
 import {
   createWorkerPerfSink,
   measureDuration,
@@ -362,10 +360,7 @@ function tick(): void {
       hasPostedSnapshot = true;
       // Persist any pending dirty state now (the loop is stopping, and the
       // dispose flush may be delayed if the route is not unmounted promptly).
-      if (engine.persistDirty) {
-        host.schedulePersistSave(buildPersistSlice(engine));
-        engine.persistDirty = false;
-      }
+      engine.flushPersist();
       stopLoop();
       return;
     }
@@ -410,8 +405,7 @@ function tick(): void {
       const bossesKilledChanged = engine.runState.bossesKilledThisRun !== lastFlushBossesKilled;
       const fallbackElapsed = now - lastFlushTime >= persistFlushFallbackMs;
       if (engine.persistDirty && (waveChanged || milestoneGained || bossesKilledChanged || fallbackElapsed)) {
-        host.schedulePersistSave(buildPersistSlice(engine));
-        engine.persistDirty = false;
+        engine.flushPersist();
         lastFlushTime = now;
       }
       lastFlushWave = engine.runState.currentWave;
@@ -469,30 +463,6 @@ function stopLoop(): void {
     clearTimeout(tickTimeoutId);
     tickTimeoutId = null;
   }
-}
-
-// Build the persist slice the host needs to persist. PersistStateSlice picks its
-// fields from PersistState (see HostBindings), so this literal must cover exactly
-// those fields — adding a picked field without copying it here is a compile
-// error instead of silent drift. Copied collections are shallow-cloned so the
-// postMessage structured clone is independent of live engine mutation. After
-// posting, callers clear engine.persistDirty so the next flush only happens on
-// a fresh mutation.
-function buildPersistSlice(engineRef: GameEngine): PersistStateSlice {
-  const persistState = engineRef.persistState;
-  return {
-    gems: persistState.gems,
-    // Deep-cloned per-world buckets: the structured clone must be independent of
-    // live engine mutation, and the host replaces its whole record with this.
-    themeProgress: cloneThemeProgress(persistState),
-    activeWaves: { ...persistState.activeWaves },
-    // NOTE: unlocked + generalAddons are intentionally omitted — they are
-    // main-thread-owned (skill tree) and would otherwise clobber mid-run
-    // unlocks/addon changes with the worker's stale init-time copy. They reach
-    // the worker via action:syncPersist.
-    runHistory: [...persistState.runHistory],
-    bankedRewards: engineRef.storedCheckpointRewards(),
-  };
 }
 
 // Message handler — runs synchronously between ticks. Commands queue;
@@ -640,10 +610,7 @@ self.onmessage = async (event: MessageEvent<MainToWorkerMessage>) => {
           host.notifyUi({ type: "endGame", payload: engine.runState.endScreenData });
         }
         // Flush any dirty persist state before termination.
-        if (engine.persistDirty) {
-          host.schedulePersistSave(buildPersistSlice(engine));
-          engine.persistDirty = false;
-        }
+        engine.flushPersist();
         engine.dispose();
         engine = null;
       }

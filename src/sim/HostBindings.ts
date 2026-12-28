@@ -49,8 +49,7 @@ export interface ConfirmPayload {
 // can replace the whole record without aliasing live engine state.
 export type PersistStateSlice = Pick<PersistState, "gems" | "themeProgress" | "activeWaves" | "runHistory"> & {
   // What this flush banks of the run, for the host to note on the run's stored checkpoint.
-  // Null when no checkpoint of this run is stored.
-  bankedRewards: BankedRunRewards | null;
+  bankedRewards: BankedRunRewards;
 };
 
 // Narrow interface for TowerManager/Tower — they only need playSound, not the full HostBindings.
@@ -65,8 +64,8 @@ export interface HostBindings extends SoundPlayer {
   schedulePersistSave(state: PersistStateSlice): void;
   syncGridTower(x: number, y: number, placed: boolean): void;
   requestConfirm(payload: ConfirmPayload): Promise<boolean>;
-  // A wave-boundary checkpoint to keep for resume, or null to drop the kept one
-  // (the run ended). Optional so tests and tools without persistence can omit it.
+  // A wave-boundary checkpoint to keep for resume, or null when the run ended and the
+  // host must drop the kept one if it is this run's. Optional so tests and tools without persistence can omit it.
   saveCheckpoint?(checkpoint: RunCheckpoint | null): void;
 }
 

@@ -33,12 +33,14 @@ export function dropUnusableCheckpoint(): void {
   useUiStore().showNotification("The saved run could not be read and was removed.", 8000);
 }
 
-export function storeRunCheckpoint(checkpoint: RunCheckpoint | null): void {
+// False when storage is blocked or full: whatever was stored before is still there.
+export function storeRunCheckpoint(checkpoint: RunCheckpoint | null): boolean {
   try {
     if (checkpoint) localStorage.setItem(checkpointStorageKey, JSON.stringify(checkpoint));
     else localStorage.removeItem(checkpointStorageKey);
+    return true;
   } catch {
-    // Storage blocked or full: the run simply cannot be resumed later.
+    return false;
   }
 }
 

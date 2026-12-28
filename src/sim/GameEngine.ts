@@ -84,6 +84,7 @@ import type { ParticleSpawner } from "@/sim/ParticleSystem.js";
 import { NoopParticleSpawner } from "@/sim/ParticleSystem.js";
 import type { PersistState } from "@/sim/PersistState.js";
 import {
+  cloneThemeProgress,
   difficultyMultiplier as getDifficultyMultiplier,
   getDifficultyTick,
   addRunToHistory as persistAddRunToHistory,
@@ -172,8 +173,6 @@ export class GameEngine {
   particleSpawner: ParticleSpawner;
   waveGraphTracker: WaveGraphTracker | null = null;
   totalGoldEarned: number;
-  // True once the host's one stored checkpoint is this run's: it was saved or resumed here.
-  private ownsStoredCheckpoint = false;
   // Gems the persist save already holds from waves a resumed run is about to replay.
   private replayedGems = 0;
   private firstTimeMilestonesPaid = new Set<number>();
@@ -380,7 +379,6 @@ export class GameEngine {
     this.progressiveRng = null;
     this.gameEnded = false;
     this.shouldEndGame = false;
-    this.ownsStoredCheckpoint = false;
     this.replayedGems = 0;
     this.firstTimeMilestonesPaid = new Set();
 
@@ -626,9 +624,19 @@ export class GameEngine {
     };
   }
 
-  // For the host to note on the stored checkpoint, or null when that checkpoint is another run's.
-  storedCheckpointRewards(): BankedRunRewards | null {
-    return this.ownsStoredCheckpoint ? this.bankedRewards() : null;
+  // Hands the host everything the worker may have changed in the save. `unlocked` and
+  // `generalAddons` are not in it: the main thread owns them, and this copy may be stale.
+  flushPersist(): void {
+    if (!this.persistDirty) return;
+    this.host.schedulePersistSave({
+      gems: this.persistState.gems,
+      // Copied, because the host keeps these records while the run goes on changing its own.
+      themeProgress: cloneThemeProgress(this.persistState),
+      activeWaves: { ...this.persistState.activeWaves },
+      runHistory: [...this.persistState.runHistory],
+      bankedRewards: this.bankedRewards(),
+    });
+    this.persistDirty = false;
   }
 
   onBossKilled(): void {
@@ -916,9 +924,11 @@ export class GameEngine {
     this.host.playSound("wave_clear");
     this.applyWaveProgressRewards(wave);
     if (wave < victoryWave) {
+      // Cross-module: the checkpoint counts this run's rewards as paid, so the save must hold them
+      // first. The worker's own flush waits for the page to draw, which a hidden tab never does.
+      this.flushPersist();
       // Cross-module: hands the cleared board to the host to keep for resume, replacing any older run's.
       this.host.saveCheckpoint?.(this.captureCheckpoint());
-      this.ownsStoredCheckpoint = true;
     }
     // Stamped at the end of the wave, not onWaveStart, so the medals are already
     // up when the between-waves countdown overlay appears. The victoryWave clear
@@ -1061,9 +1071,7 @@ export class GameEngine {
     if (this.gameEnded) return;
     this.gameEnded = true;
     // Cross-module: a finished run has nothing to resume, so the host drops its checkpoint.
-    // A run quit before its first clear stored none, and the kept one is an older run's.
-    if (this.ownsStoredCheckpoint) this.host.saveCheckpoint?.(null);
-    this.ownsStoredCheckpoint = false;
+    this.host.saveCheckpoint?.(null);
     this.runState.selectedTowerId = null;
     this.runState.selectedTowerType = null;
     this.runState.hoverTile = null;
@@ -2194,8 +2202,6 @@ export class GameEngine {
   // replayed at the price paid; a level the current unlocks no longer allow (a
   // refund between runs) comes back as gold instead.
   restoreCheckpoint(checkpoint: RunCheckpoint): boolean {
-    // Set before anything can fail: a checkpoint that will not restore is dropped when this run ends.
-    this.ownsStoredCheckpoint = true;
     const grid = this.grid;
     const defense = this.baseDefense;
     const towerManager = this.towerManager;

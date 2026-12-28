@@ -1,13 +1,14 @@
 import { createPinia, setActivePinia } from "pinia";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getGameContent } from "@/content/gameContent.js";
 import { GameEngine } from "@/sim/GameEngine.js";
 import { GameState } from "@/sim/GameRunState.js";
 import type { RunCheckpoint } from "@/sim/runCheckpoint.js";
 import { MainThreadHostBindings } from "@/sim-adapters/MainThreadHostBindings.js";
 import type { SoundManager } from "@/sound/SoundManager.js";
-import { usePersistStore } from "@/stores/persist.js";
-import { loadRunCheckpoint } from "@/stores/runCheckpointStorage.js";
+import { useGameStore } from "@/stores/game.js";
+import { storageKey, usePersistStore } from "@/stores/persist.js";
+import { checkpointStorageKey, loadRunCheckpoint } from "@/stores/runCheckpointStorage.js";
 import { createTestThemeBundle } from "../helpers/mock-stores";
 
 const firstMilestoneWave = getGameContent().economy.milestoneWaves[0]!;
@@ -15,7 +16,8 @@ const lastClearedWave = firstMilestoneWave - 1;
 
 // The engine writes straight through the main-thread host, so gems and checkpoint land
 // in the same storage a page reload would read.
-function startEngine(mapIndex = 0): GameEngine {
+function startEngine(mapIndex = 0, resumed: RunCheckpoint | null = null): GameEngine {
+  useGameStore().pendingCheckpoint = resumed;
   const savedState = JSON.parse(JSON.stringify(usePersistStore().$state));
   const host = new MainThreadHostBindings({ play: () => {} } as unknown as SoundManager);
   const engine = new GameEngine(savedState, createTestThemeBundle(), host, mapIndex);
@@ -27,21 +29,10 @@ function startEngine(mapIndex = 0): GameEngine {
 function resumeAfterReload(checkpoint = loadRunCheckpoint()!): GameEngine {
   setActivePinia(createPinia());
   usePersistStore().load();
-  const engine = startEngine();
+  const engine = startEngine(checkpoint.mapIndex, checkpoint);
   expect(engine.restoreCheckpoint(checkpoint)).toBe(true);
   engine.runState.state = GameState.PLAYING;
   return engine;
-}
-
-function flushPersist(engine: GameEngine): void {
-  const { gems, themeProgress, activeWaves, runHistory } = structuredClone(engine.persistState);
-  engine.host.schedulePersistSave({
-    gems,
-    themeProgress,
-    activeWaves,
-    runHistory,
-    bankedRewards: engine.storedCheckpointRewards(),
-  });
 }
 
 function clearWave(engine: GameEngine, wave: number): void {
@@ -49,7 +40,20 @@ function clearWave(engine: GameEngine, wave: number): void {
   engine.waveManager!.queue.length = 0;
   engine.enemyManager!.clear();
   engine.update(1 / 60);
-  flushPersist(engine);
+}
+
+// Until the returned function runs, storage refuses writes to the key, as a full one would.
+function refuseWrites(refusedKey: string): () => void {
+  const storage = localStorage;
+  vi.stubGlobal("localStorage", {
+    getItem: (key: string) => storage.getItem(key),
+    removeItem: (key: string) => storage.removeItem(key),
+    setItem: (key: string, text: string) => {
+      if (key === refusedKey) throw new DOMException("full", "QuotaExceededError");
+      storage.setItem(key, text);
+    },
+  });
+  return () => vi.unstubAllGlobals();
 }
 
 // A boss kill and a milestone reached by timer expiry: both pay at once, neither saves a checkpoint.
@@ -57,7 +61,7 @@ function earnMilestoneWaveRewards(engine: GameEngine): void {
   engine.waveManager!.startNextWave();
   engine.onBossKilled();
   engine.onWaveExpired(firstMilestoneWave);
-  flushPersist(engine);
+  engine.flushPersist();
 }
 
 describe("gem rewards of a run resumed after a reload", () => {
@@ -86,7 +90,7 @@ describe("gem rewards of a run resumed after a reload", () => {
     expect(engine.runState.runGemsEarned).toBe(runGems);
 
     engine.onBossKilled();
-    flushPersist(engine);
+    engine.flushPersist();
     expect(engine.runState.runGemsEarned).toBeGreaterThan(runGems);
     expect(usePersistStore().gems - bankedGems).toBe(engine.runState.runGemsEarned - runGems);
   });
@@ -95,7 +99,7 @@ describe("gem rewards of a run resumed after a reload", () => {
     let engine = startEngine();
     clearWave(engine, 2);
     for (let kills = 0; kills < 3; kills++) engine.onBossKilled();
-    flushPersist(engine);
+    engine.flushPersist();
     const bankedGems = usePersistStore().gems;
 
     engine = resumeAfterReload();
@@ -104,7 +108,7 @@ describe("gem rewards of a run resumed after a reload", () => {
     engine = resumeAfterReload();
     engine.onBossKilled();
     engine.onBossKilled();
-    flushPersist(engine);
+    engine.flushPersist();
     expect(engine.runState.runGemsEarned).toBe(bankedGems);
     expect(usePersistStore().gems).toBe(bankedGems);
   });
@@ -122,6 +126,53 @@ describe("gem rewards of a run resumed after a reload", () => {
   });
 });
 
+describe("rewards when storage is full or the tab is hidden", () => {
+  beforeEach(() => {
+    localStorage.clear();
+    setActivePinia(createPinia());
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("saves the gems a checkpoint counts as paid before the checkpoint", () => {
+    const engine = startEngine();
+    engine.onBossKilled();
+    clearWave(engine, firstMilestoneWave);
+    // No flush by the worker: that one waits for the page to draw, which a hidden tab does not.
+    const checkpoint = loadRunCheckpoint()!;
+    expect(checkpoint.milestoneRewardsClaimed[firstMilestoneWave]).toBe(true);
+    setActivePinia(createPinia());
+    usePersistStore().load();
+    expect(usePersistStore().gems).toBe(checkpoint.runGemsEarned);
+  });
+
+  it("pays bosses again on resume when storage refused the save that held them", () => {
+    let engine = startEngine();
+    clearWave(engine, 2);
+    const acceptWrites = refuseWrites(storageKey);
+    for (let kills = 0; kills < 3; kills++) engine.onBossKilled();
+    engine.flushPersist();
+    clearWave(engine, 3);
+    acceptWrites();
+
+    engine = resumeAfterReload();
+    expect(engine.runState.currentWave).toBe(2);
+    expect(usePersistStore().gems).toBe(0);
+    for (let kills = 0; kills < 3; kills++) engine.onBossKilled();
+    engine.flushPersist();
+    expect(usePersistStore().gems).toBe(engine.runState.runGemsEarned);
+  });
+
+  it("stores the next checkpoint once a save goes through again", () => {
+    const engine = startEngine();
+    const acceptWrites = refuseWrites(storageKey);
+    clearWave(engine, 1);
+    expect(loadRunCheckpoint()).toBeNull();
+    acceptWrites();
+    clearWave(engine, 2);
+    expect(loadRunCheckpoint()?.wave).toBe(2);
+  });
+});
+
 describe("the stored checkpoint of an older run", () => {
   beforeEach(() => {
     localStorage.clear();
@@ -134,11 +185,24 @@ describe("the stored checkpoint of an older run", () => {
     const olderCheckpoint = loadRunCheckpoint();
     const newRun = startEngine(1);
     newRun.onBossKilled();
-    flushPersist(newRun);
+    newRun.flushPersist();
     newRun.endGame(false);
-    flushPersist(newRun);
+    newRun.flushPersist();
     expect(loadRunCheckpoint()).toEqual(olderCheckpoint);
     expect(olderCheckpoint?.mapIndex).toBe(0);
+  });
+
+  it("is neither changed nor dropped by a new run whose own checkpoint storage refused", () => {
+    const olderCheckpoint = loadRunCheckpoint();
+    const newRun = startEngine(1);
+    const acceptWrites = refuseWrites(checkpointStorageKey);
+    clearWave(newRun, 1);
+    acceptWrites();
+    newRun.onBossKilled();
+    newRun.flushPersist();
+    expect(loadRunCheckpoint()).toEqual(olderCheckpoint);
+    newRun.endGame(false);
+    expect(loadRunCheckpoint()).toEqual(olderCheckpoint);
   });
 
   it("is dropped when a new run that cleared a wave ends", () => {
@@ -152,13 +216,13 @@ describe("the stored checkpoint of an older run", () => {
   it("is dropped when the resumed run ends", () => {
     const resumed = resumeAfterReload();
     resumed.endGame(false);
-    flushPersist(resumed);
+    resumed.flushPersist();
     expect(loadRunCheckpoint()).toBeNull();
   });
 
   it("is dropped when it could not be restored and that run ends", () => {
     const checkpoint = loadRunCheckpoint()!;
-    const engine = startEngine();
+    const engine = startEngine(0, checkpoint);
     engine.grid = null;
     expect(engine.restoreCheckpoint(checkpoint)).toBe(false);
     engine.endGame(false);

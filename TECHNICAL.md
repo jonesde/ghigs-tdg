@@ -89,7 +89,8 @@ The sim reaches the outside world only through `HostBindings` (`src/sim/HostBind
 `schedulePersistSave`, `syncGridTower`, `requestConfirm`, `saveCheckpoint`. `WorkerHostBindings` posts messages;
 `src/sim-adapters/MainThreadHostBindings.ts` applies them to `SoundManager`, `uiStore`, `persistStore`, and
 `runCheckpointStorage`. Tests use `MockHostBindings` (`tests/helpers/mock-stores.ts`). Persist writes are batched:
-the worker flags `persistDirty`, and the host saves on wave change, run end, a new milestone, or a 5 s fallback.
+the engine flags `persistDirty`, and `flushPersist` sends the changes on a wave clear, wave change, boss kill, run end,
+a new milestone, or a 5 s fallback.
 
 ### Sim boundary
 
@@ -337,7 +338,10 @@ run-time code never needs the index.
 ### Run checkpoints
 
 `onWaveCleared` sends `captureCheckpoint()` through `host.saveCheckpoint`; the main thread keeps one in localStorage
-(`ghigs_checkpoint_1`), and `endGame` clears it if this run saved or resumed it. A `RunCheckpoint`
+(`ghigs_checkpoint_1`). The engine flushes the persist save first, because the checkpoint counts the run's rewards as
+paid. `endGame` sends null. `MainThreadHostBindings` knows whether the stored checkpoint is this run's (it was resumed,
+or a write succeeded), and leaves another run's alone. After a save that storage refused it stores no checkpoint
+until a save succeeds. A `RunCheckpoint`
 (`src/sim/runCheckpoint.ts`) holds only what the player built and earned at a wave boundary: towers with paid level
 costs, base level costs, gold, health, run cards, sites, milestone and boss counters, and for a progressive board its
 config, stamp log, and offer stream state.
@@ -353,7 +357,7 @@ Because the save is taken before a hold wave's offer is drawn, a restored hold w
 offer.
 
 Boss and milestone gems reach the persist save as they are earned, so after a reload the save is ahead of the
-checkpoint. Each persist flush therefore notes on the stored checkpoint what the save already holds from the run
+checkpoint. Each persist flush that storage accepts therefore notes on the stored checkpoint what the save already holds from the run
 (`RunCheckpoint.banked`), and `awardRunGems`, the one place a run credits gems, does not pay the replayed part again.
 The run's own total and gem breakdown count every reward in full.
 
