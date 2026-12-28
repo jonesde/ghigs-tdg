@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AttackTarget } from "@/sim/enemies/Enemy.js";
 import { EnemyManager } from "@/sim/enemies/EnemyManager.js";
 import { Grid } from "@/sim/grid/Grid.js";
@@ -176,6 +176,21 @@ describe("CrowdManager motion", () => {
     expect(reached).toBe(true);
     expect(maxBacktrack).toBeLessThan(enemy.radius);
   }
+
+  it("writes a slow to the agent without allocating a parameter block", () => {
+    setupScenario(makeBastionMap);
+    const enemy = enemyManager.spawn("tank", 1, 0, 1)!;
+    crowdManager.addAgent(enemy);
+    const agent = enemy.agent!;
+    const updateParameters = vi.spyOn(agent, "updateParameters");
+    const fullSpeed = agent.maxSpeed;
+    const fullAcceleration = agent.maxAcceleration;
+    enemy.slowFactor = 0.5;
+    crowdManager.update(fixedDeltaSeconds, [enemy]);
+    expect(agent.maxSpeed).toBeCloseTo(fullSpeed / 2);
+    expect(agent.maxAcceleration).toBeCloseTo(fullAcceleration / 2);
+    expect(updateParameters).not.toHaveBeenCalled();
+  });
 
   it("reaches the base through a 1-wide inside corner (tank)", () => {
     expectReachesBaseThroughCorner("tank");

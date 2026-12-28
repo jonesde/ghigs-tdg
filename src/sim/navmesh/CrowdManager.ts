@@ -103,10 +103,6 @@ export class CrowdManager {
     enemy.agent?.requestMoveTarget(toRecast(world));
   }
 
-  setMaxSpeed(enemy: Enemy, speedWorldPerSec: number): void {
-    enemy.agent?.updateParameters({ maxSpeed: speedWorldPerSec });
-  }
-
   teleportAgent(enemy: Enemy, world: { x: number; y: number }): void {
     enemy.agent?.teleport(toRecast(world));
   }
@@ -156,7 +152,10 @@ export class CrowdManager {
       const profile = getCrowdAgentProfile(enemy.type);
       const maxSpeed = enemy.speed * enemy.slowFactor * enemy.hasteFactor * this.tileSize;
       if (Math.abs(enemy.agent.maxSpeed - maxSpeed) > 1e-6) {
-        enemy.agent.updateParameters({ maxSpeed, maxAcceleration: maxSpeed * profile.maxAccelFactor });
+        // Not agent.updateParameters: it allocates a parameter block it never frees, once per
+        // enemy for every change of slow or haste.
+        enemy.agent.maxSpeed = maxSpeed;
+        enemy.agent.maxAcceleration = maxSpeed * profile.maxAccelFactor;
       }
 
       // Tick ballistic window. While > 0 the body keeps its impulse/force residual;
