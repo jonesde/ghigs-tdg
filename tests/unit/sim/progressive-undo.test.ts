@@ -3,7 +3,12 @@ import { describe, expect, it } from "vitest";
 import { applyCommand } from "@/sim/applyCommand.js";
 import { GameEngine } from "@/sim/GameEngine.js";
 import { GameState } from "@/sim/GameRunState.js";
-import { legalSites, progressiveConfigFromMap, replayProgressiveBoard } from "@/sim/grid/ProgressiveMap.js";
+import {
+  commitPlacement,
+  legalSites,
+  progressiveConfigFromMap,
+  replayProgressiveBoard,
+} from "@/sim/grid/ProgressiveMap.js";
 import type { MapCacheSite } from "@/sim/mapSites.js";
 import type { Tower } from "@/sim/towers/Tower.js";
 import { createTestPersistState, createTestThemeBundle, MockHostBindings } from "../../helpers/mock-stores.js";
@@ -22,10 +27,14 @@ function progressiveEngine(mapIndex: number): GameEngine {
   return engine;
 }
 
+function currentBoard(engine: GameEngine) {
+  return replayProgressiveBoard(progressiveConfigFromMap(engine.runState.map)!, engine.progressivePlacements);
+}
+
 function offeredPlacements(engine: GameEngine): BlockPlacement[] {
-  const replayed = replayProgressiveBoard(progressiveConfigFromMap(engine.runState.map)!, engine.progressivePlacements);
+  const { board, catalog } = currentBoard(engine);
   return engine.progressiveOffer.flatMap((templateIndex) =>
-    legalSites(replayed.board, replayed.catalog, templateIndex).map((site) => ({
+    legalSites(board, catalog, templateIndex).map((site) => ({
       templateIndex,
       rotation: site.rotation,
       blockX: site.blockX,
@@ -120,6 +129,45 @@ describe("undoing a progressive placement with a cache on the block", () => {
       place(engine, block);
       expect(engine.mapCaches.find((site) => site.id === cache.id)).toEqual(cache);
     }
+  });
+});
+
+describe("undoing a progressive placement that filled a pocket", () => {
+  function offerRngState(engine: GameEngine): number {
+    return engine.captureCheckpoint()!.progressive!.offerRngState;
+  }
+
+  function placeBlockWithFill(): { engine: GameEngine; block: BlockPlacement; stateBefore: number } {
+    for (let mapIndex = 36; mapIndex < 48; mapIndex++) {
+      const engine = progressiveEngine(mapIndex);
+      for (let wave = 3; wave <= 30; wave += 3) {
+        engine.debug("setWave", wave);
+        const stateBefore = offerRngState(engine);
+        const blocks = offeredPlacements(engine);
+        const { board, catalog } = currentBoard(engine);
+        const filling = blocks.find(({ templateIndex, rotation, blockX, blockY }) =>
+          commitPlacement(board, catalog, templateIndex, rotation, blockX, blockY, () => 0)?.added.some(
+            (placed) => placed.fill,
+          ),
+        );
+        place(engine, filling ?? blocks[0]!);
+        if (filling) return { engine, block: filling, stateBefore };
+        engine.togglePause();
+      }
+    }
+    throw new Error("no placement filled a pocket");
+  }
+
+  it("rewinds the offer stream, so the same block brings the same fill and the same later offers", () => {
+    const { engine, block, stateBefore } = placeBlockWithFill();
+    const placements = structuredClone(engine.progressivePlacements);
+    const stateAfter = offerRngState(engine);
+    expect(stateAfter).not.toBe(stateBefore);
+    expect(undo(engine)).toBe(true);
+    expect(offerRngState(engine)).toBe(stateBefore);
+    place(engine, block);
+    expect(engine.progressivePlacements).toEqual(placements);
+    expect(offerRngState(engine)).toBe(stateAfter);
   });
 });
 

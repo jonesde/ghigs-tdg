@@ -209,12 +209,14 @@ export class GameEngine {
   progressiveOffer: number[] = [];
   progressivePlacements: ProgressiveStamp[] = [];
   // Undo stash for the paused window between a placement and the first unpause:
-  // the stamp-log length and next site id before the placement plus the offer that
-  // was open, so undo can truncate the log, hand the same site ids (and their card
-  // offers) to the next placement, and re-open that same hold. Cleared on unpause,
+  // the stamp-log length, next site id, and offer stream state before the placement
+  // plus the offer that was open, so undo can truncate the log, hand the same site ids
+  // (and their card offers), pocket fills, and later offers to the next placement, and
+  // re-open that same hold. Cleared on unpause,
   // when a hold opens, when a cache is unlocked or a package claimed (the undo would
   // bring the package back), and on (re)load.
-  progressivePlacementUndo: { stampCount: number; nextSiteId: number; offer: number[] } | null = null;
+  progressivePlacementUndo: { stampCount: number; nextSiteId: number; offerRngState: number; offer: number[] } | null =
+    null;
   layoutGeneration = 0;
   lastPostedLayoutGeneration = -1;
   readonly sites = new MapSiteManager();
@@ -1688,14 +1690,14 @@ export class GameEngine {
     if (!this.progressiveOffer.includes(templateIndex)) return false;
     const board = this.progressiveBoard;
     const catalog = this.progressiveCatalog;
-    const rng = this.progressiveRng?.next;
+    const offerStream = this.progressiveRng;
     const config = progressiveConfigFromMap(this.runState.map);
     const grid = this.grid;
     const previousMap = this.runState.map;
     if (
       !board ||
       !catalog ||
-      !rng ||
+      !offerStream ||
       !config ||
       !grid ||
       !previousMap ||
@@ -1712,7 +1714,8 @@ export class GameEngine {
     const probe = probeWalkMesh(new Grid(probeMap));
     if (!probe.ok) return this.refuseWalkMesh(probe.error);
 
-    const committed = commitPlacement(board, catalog, templateIndex, rotation, blockX, blockY, rng);
+    const offerRngState = offerStream.state;
+    const committed = commitPlacement(board, catalog, templateIndex, rotation, blockX, blockY, offerStream.next);
     if (!committed) return false;
     const nextMap = boardToGeneratedMap(config, committed.board, catalog);
     const stampCount = this.progressivePlacements.length;
@@ -1765,7 +1768,8 @@ export class GameEngine {
     // The commander feed turns off after the first layout. A stamp has to ship
     // the new rectangle, so the feed is armed again until the worker caches it.
     this.gridLayoutEnabled = true;
-    this.completeProgressivePlacement(stampCount, nextSiteId);
+    this.progressivePlacementUndo = { stampCount, nextSiteId, offerRngState, offer: [...this.progressiveOffer] };
+    this.completeProgressivePlacement();
     return true;
   }
 
@@ -1856,12 +1860,11 @@ export class GameEngine {
     if (this.waveManager) this.waveManager.advanceHeld = false;
   }
 
-  // Placement succeeded: close the offer UI and stash the undo record. The run
+  // Placement succeeded and its undo record is stashed: close the offer UI. The run
   // stays paused and progressiveResumeMode stays pending, so the countdown or the
   // expiry wave launch only runs when togglePause resumes the clock — which also
   // closes the undo window.
-  private completeProgressivePlacement(stampCount: number, nextSiteId: number): void {
-    this.progressivePlacementUndo = { stampCount, nextSiteId, offer: [...this.progressiveOffer] };
+  private completeProgressivePlacement(): void {
     this.progressivePlacementHold = false;
     this.progressiveOffer = [];
   }
@@ -1902,6 +1905,7 @@ export class GameEngine {
     const previousMap = this.runState.map;
     if (
       !undo ||
+      !this.progressiveRng ||
       this.progressivePlacementHold ||
       this.runState.bonusPicker ||
       this.runState.state !== GameState.PAUSED ||
@@ -1944,6 +1948,7 @@ export class GameEngine {
     this.refundTowersOffLayout(grid, this.towerManager);
     this.adoptLayoutSites(previousWorldKeys);
     this.sites.nextSiteId = undo.nextSiteId;
+    this.progressiveRng.state = undo.offerRngState;
     this.enemyManager.reindexSpawns(previousSpawns, nextMap.spawns);
     this.waveManager.map = nextMap;
     this.waveManager.resizeSpawnStatesById(previousSpawns, nextMap.spawns);

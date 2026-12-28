@@ -105,13 +105,14 @@ describe("progressive placement hold", () => {
     const offer = engine.progressiveOffer.slice();
     const stampsBefore = engine.progressivePlacements.length;
     const nextSiteId = engine.sites.nextSiteId;
+    const { offerRngState } = engine.captureCheckpoint()!.progressive!;
     const placed = engine.placeProgressiveBlock(templateIndex, site!.rotation, site!.blockX, site!.blockY);
     expect(placed).toBe(true);
     expect(engine.progressivePlacementHold).toBe(false);
     expect(engine.runState.state).toBe(GameState.PAUSED);
     expect(engine.runState.waveCountdown).toBeNull();
     expect(engine.progressiveResumeMode).toBe("countdown");
-    expect(engine.progressivePlacementUndo).toEqual({ stampCount: stampsBefore, nextSiteId, offer });
+    expect(engine.progressivePlacementUndo).toEqual({ stampCount: stampsBefore, nextSiteId, offerRngState, offer });
 
     engine.togglePause();
     expect(engine.runState.state).toBe(GameState.PLAYING);
