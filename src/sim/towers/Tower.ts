@@ -1022,11 +1022,21 @@ export class Tower {
       phaseCount(activePerfSink(), "towerTargetScans");
     }
     if (target) {
-      fireWhileReady(this, { kind: "enemy", ...target }, enemyManager, projectileManager, sound);
+      this.aimAt(target);
+      const shotTarget: FireTarget = { kind: "enemy", x: target.x, y: target.y, id: target.id };
+      fireWhileReady(this, shotTarget, enemyManager, projectileManager, sound);
       return;
     }
     const cache = nearestCache(this.x, this.y, rangeSquared, caches);
-    if (cache) fireWhileReady(this, cacheShotTarget(cache, onCacheHit), enemyManager, projectileManager, sound);
+    if (cache) {
+      this.aimAt(cache);
+      fireWhileReady(this, cacheShotTarget(cache, onCacheHit), enemyManager, projectileManager, sound);
+    }
+  }
+
+  // Runs every tick with a target, so the barrel follows it between shots.
+  aimAt(point: { x: number; y: number }): void {
+    this.angle = Math.atan2(point.y - this.y, point.x - this.x);
   }
 
   fire(
@@ -1035,8 +1045,6 @@ export class Tower {
     projectileManager: ProjectileManagerRef,
     sound: SoundPlayer,
   ) {
-    this.angle = Math.atan2(target.y - this.y, target.x - this.x);
-    if (this.cooldown > 0) return;
     const stats = this.stats;
     if (!(stats.fireRate > 0)) return;
     let fireDamage = stats.damage;

@@ -205,6 +205,48 @@ describe("Tower", () => {
       expect(idle.cooldown).toBeCloseTo(-0.3, 6);
     });
 
+    describe("barrel angle", () => {
+      function barrelRange(tower: Tower) {
+        const enemy = { id: 1, x: tower.x, y: tower.y, hp: 10, maxHp: 10, removed: false, flyingHeight: 0 };
+        const enemyManager = {
+          enemies: [enemy],
+          forEachEnemyInRange: (_x, _y, _range, callback) => callback(enemy),
+          getEnemyById: () => enemy,
+        };
+        const spawn = vi.fn();
+        const step = (offsetX: number, offsetY: number) => {
+          enemy.x = tower.x + offsetX;
+          enemy.y = tower.y + offsetY;
+          tower.update(1 / 60, enemyManager, { spawn }, null);
+        };
+        return { spawn, step };
+      }
+
+      it("follows the target between shots", () => {
+        const tower = new Tower("sniper", 2, 3, makeSave(), makeMockGrid());
+        const { spawn, step } = barrelRange(tower);
+        step(20, 0);
+        expect(tower.angle).toBeCloseTo(0);
+        step(0, 20);
+        expect(spawn).toHaveBeenCalledTimes(1);
+        expect(tower.angle).toBeCloseTo(Math.PI / 2);
+      });
+
+      it("stays on the fixed aim of a railgun, for an enemy or a cache off its axis", () => {
+        const tower = new Tower("railgun", 2, 3, makeSave(), makeMockGrid());
+        tower.fixedAimDir = "E";
+        const { spawn, step } = barrelRange(tower);
+        step(20, 10);
+        expect(tower.angle).toBeCloseTo(0);
+        tower.cooldown = 0;
+        const cache = { id: 7, x: tower.x + 20, y: tower.y + 10 };
+        const noEnemies = { enemies: [], forEachEnemyInRange: () => {}, getEnemyById: () => null };
+        tower.update(1 / 60, noEnemies, { spawn }, null, [cache]);
+        expect(spawn).toHaveBeenCalledTimes(2);
+        expect(tower.angle).toBeCloseTo(0);
+      });
+    });
+
     it("scales fire rate at level N using levelRateMult", () => {
       const tower = new Tower("basic", 0, 0, makeSave(), makeMockGrid());
       tower.level = 3;
