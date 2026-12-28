@@ -1464,7 +1464,7 @@ export class GameEngine {
   sellSelected(): void {
     if (this.runState.selectedTowerId === baseSelectionId) return;
     const tower = this.getSelectedTower();
-    if (!tower) return;
+    if (!tower || tower.isGhost) return;
 
     if (this.persistState.generalAddons.sellActive === "discount") {
       return;
@@ -1494,7 +1494,6 @@ export class GameEngine {
 
   // Confirm dialog, worker recompute, and credited gold all come from here.
   private sellCreditFor(tower: Tower): number {
-    if (tower.isGhost) return 0;
     return cashOutAmount(tower.totalInvested, this.persistState.generalAddons?.sellActive);
   }
 
@@ -1562,7 +1561,7 @@ export class GameEngine {
   cancelSelected(): void {
     if (this.runState.selectedTowerId === baseSelectionId) return;
     const tower = this.getSelectedTower();
-    if (!tower) return;
+    if (!tower || tower.isGhost) return;
     if (this.persistState.generalAddons.sellActive === "discount") return;
 
     if (!tower.canCancel()) return;

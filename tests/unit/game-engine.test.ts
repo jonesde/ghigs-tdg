@@ -394,6 +394,24 @@ describe("GameEngine", () => {
       expect(engine.towerManager?.towers).toHaveLength(0);
     });
 
+    it("refuses to sell or cancel a destroyed tower, inside the cancel window or after it", () => {
+      const attacker = engine.enemyManager!.spawn("minion", 1, 0, 1)!;
+      const tower = engine.towerManager!.build("basic", 0, 0, engine.persistState, engine.grid!)!;
+      tower.takeAbilityDamage(tower.maxHealth, attacker);
+      expect(tower.isGhost).toBe(true);
+      engine.runState.selectedTowerId = tower.id;
+      const goldBefore = engine.runState.gold;
+      const requestConfirmSpy = vi.spyOn(engine.host, "requestConfirm");
+      expect(tower.canCancel()).toBe(true);
+      engine.sellSelected();
+      engine.cancelSelected();
+      tower._gameSeconds = getGameContent().towers.tuning.cancelBuildWindowMs / 1000 + 1;
+      engine.sellSelected();
+      expect(requestConfirmSpy).not.toHaveBeenCalled();
+      expect(engine.towerManager!.towers).toEqual([tower]);
+      expect(engine.runState.gold).toBe(goldBefore);
+    });
+
     it("downgradeSelected reduces level without confirmation", () => {
       const tower = engine.towerManager!.build("basic", 0, 0, engine.persistState, engine.grid!);
       const cost = engine.getUpgradeCost(tower!);
