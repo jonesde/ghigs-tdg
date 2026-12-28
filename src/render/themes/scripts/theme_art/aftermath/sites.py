@@ -6,16 +6,15 @@ from __future__ import annotations
 from typing import Any
 
 from .. import svg
-from ..color import darken, mix
+from ..color import mix
 from ..images import tile_image
-from ..shading import UnitDefs, ink_line, lit_edges, painted_shadow
+from ..shading import UnitDefs, ink_line, painted_shadow
 from ..svg import Point
 from . import palette
-
-WORLD = "aftermath"
-INK = palette.INK
-STEEL = palette.STEEL
-CONCRETE = palette.CONCRETE
+from .sites_buildings import aviary, beacon, clocktower, foundry, magazine
+from .sites_caches import broken, sealed, supply_drop, unlocked
+from .sites_parts import INK, STEEL, WORLD, slab
+from .sites_spawns import spawn_hatch
 
 
 def broken_slab(defs: UnitDefs) -> str:
@@ -24,16 +23,8 @@ def broken_slab(defs: UnitDefs) -> str:
     corners = [(3, 1.7), (12, 1.7), (13, 2.3), (31.8, 1.7), (33.1, 3), (33.1, 21.4), (32.5, 22.6),
                (33.1, 24.6), (30.6, 26), (31, 28), (28.4, 28.3), (28.2, 30.8), (25.8, 31), (25.2, 33.1),
                (3, 33.1), (1.7, 31.8), (1.7, 3)]
-    outline = svg.polygon_path(corners)
-    surface = defs.linear("slab", (2, 2), (33, 33), (
-        (0, CONCRETE.light), (0.55, CONCRETE.mid), (1, mix(CONCRETE.mid, CONCRETE.shadow, 0.5))))
-    bars = "M28 27.4 32.8 28.4 33.4 30M27 29.4 30 33.4"
-    cracks = "M1.8 12.4 4.4 13.2 5 16M22.6 1.8 22 4M20.8 29 21.2 33"
-    return (painted_shadow(outline, 1.9) + svg.path(bars, "none", stroke=INK, stroke_width=1.7)
-            + svg.path(bars, "none", stroke=palette.RUST.light, stroke_width=0.7)
-            + svg.path(outline, surface, **ink_line(INK, 0.8))
-            + lit_edges(corners, palette.BONE.light, CONCRETE.shadow, 0.65)
-            + svg.path(cracks, "none", stroke=darken(CONCRETE.shadow, 0.35), stroke_width=0.45))
+    return slab(defs, corners, "M1.8 12.4 4.4 13.2 5 16M22.6 1.8 22 4M20.8 29 21.2 33",
+                "M28 27.4 32.8 28.4 33.4 30M27 29.4 30 33.4")
 
 
 def iron_roof(defs: UnitDefs) -> str:
@@ -104,4 +95,14 @@ def armory() -> str:
 
 
 def build() -> dict[str, Any] | None:
-    return {"sites": {"buildings": {"armory": armory()}}}
+    return {
+        "sites": {
+            "buildings": {
+                "armory": armory(), "magazine": magazine(), "beacon": beacon(), "foundry": foundry(),
+                "clocktower": clocktower(), "aviary": aviary(),
+            },
+            "caches": {"sealed": sealed(), "unlocked": unlocked(), "broken": broken()},
+            "supplyDrop": supply_drop(),
+        },
+        "spawns": {state: spawn_hatch(state) for state in ("closed", "open", "transition")},
+    }
