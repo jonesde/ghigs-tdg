@@ -19,5 +19,6 @@ export default defineConfig((configEnv) => ({
   plugins: [vue()],
   resolve: { alias: { "@": resolve(__dirname, "src") } },
   worker: { format: "es" },
-  server: { port: 3000 },
+  // tmp/ holds balance output, browser profiles, and clones; Vite reloads the page when an HTML file there changes.
+  server: { port: 3000, watch: { ignored: [resolve(__dirname, "tmp/**")] } },
 }));
