@@ -53,6 +53,7 @@ interface MockEnemyManager {
     maxHits: number,
     cb: (enemy: MockEnemy) => boolean,
     groundOnly?: boolean,
+    excludeIds?: ReadonlySet<number>,
   ) => void;
 }
 
@@ -108,13 +109,24 @@ function createMockEnemyManager(enemies: MockEnemy[]): MockEnemyManager {
     getEnemyById(id) {
       return enemies.find((e) => e.id === id) ?? null;
     },
-    castShapePierce(originX, originY, dirX, dirY, ballRadius, maxDistance, maxHits, cb, groundOnly = false) {
+    castShapePierce(
+      originX,
+      originY,
+      dirX,
+      dirY,
+      ballRadius,
+      maxDistance,
+      maxHits,
+      cb,
+      groundOnly = false,
+      excludeIds,
+    ) {
       const length = Math.hypot(dirX, dirY) || 1;
       const unitX = dirX / length;
       const unitY = dirY / length;
       const candidates: { enemy: MockEnemy; projection: number }[] = [];
       for (const enemy of enemies) {
-        if (enemy.removed) continue;
+        if (enemy.removed || excludeIds?.has(enemy.id)) continue;
         if (groundOnly && (enemy.flyingHeight ?? 0) > 0) continue;
         const apx = enemy.x - originX;
         const apy = enemy.y - originY;

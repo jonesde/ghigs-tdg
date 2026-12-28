@@ -651,7 +651,8 @@ export class EnemyManager {
   // Segment against enemy centers. Shots are not Rapier bodies, and one castShape
   // per projectile per step was the cost under projectileCastMs. One hit keeps the
   // nearest enemy and allocates nothing. Pierce fills the scratch arrays, nearest
-  // projection first. An equal projection keeps the earlier enemies-list entry.
+  // projection first. An equal projection keeps the earlier enemies-list entry. An
+  // enemy in excludeIds takes none of the maxHits, so a shot can pass its earlier hits.
   castShapePierce(
     originX: number,
     originY: number,
@@ -662,6 +663,7 @@ export class EnemyManager {
     maxHits: number,
     cb: (enemy: Enemy) => boolean,
     groundOnly = false,
+    excludeIds: ReadonlySet<number> | null = null,
   ): void {
     if (!(maxHits > 0)) return;
     const directionLength = Math.hypot(dirX, dirY) || 1;
@@ -671,6 +673,7 @@ export class EnemyManager {
       let bestEnemy: Enemy | null = null;
       let bestProjection = Infinity;
       for (const enemy of this.enemies) {
+        if (excludeIds?.has(enemy.id)) continue;
         const projection = this.segmentHitProjection(
           enemy,
           originX,
@@ -694,6 +697,7 @@ export class EnemyManager {
     hitEnemies.length = 0;
     hitProjections.length = 0;
     for (const enemy of this.enemies) {
+      if (excludeIds?.has(enemy.id)) continue;
       const projection = this.segmentHitProjection(
         enemy,
         originX,

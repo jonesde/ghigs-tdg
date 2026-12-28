@@ -82,9 +82,8 @@ export interface ProjectileGame {
   pierceFalloff: number;
   // An aviary beside the firing tower multiplies damage against flying targets.
   flyingDamageMult: number;
-  // Fixed-aim tracking
-  hitEnemyIds?: Set<number>;
-  fixedAimHits?: number;
+  // Enemies this shot already struck. No later cast, pierce, or bounce picks them again.
+  hitEnemyIds: Set<number>;
   fixedAim: boolean;
   cacheId?: number;
   // Last homing flight direction (unit); used to retarget along path when target dies.
@@ -224,6 +223,7 @@ export interface EnemyManager {
     maxHits: number,
     cb: (enemy: CastEnemy) => boolean,
     groundOnly?: boolean,
+    excludeIds?: ReadonlySet<number>,
   ): void;
   enemies: {
     id: number;
@@ -472,6 +472,7 @@ export class ProjectileManager {
       active: true,
       age: 0,
       hitCount: 0,
+      hitEnemyIds: new Set(),
       towerId: opts.towerId ?? "",
       critChance: opts.critChance ?? 0,
       goldOnCrit: opts.goldOnCrit ?? 0,
@@ -680,7 +681,8 @@ export class ProjectileManager {
     maxDistance: number,
     maxHits: number,
     visit: (enemy: CastEnemy) => boolean,
-    groundOnly?: boolean,
+    groundOnly: boolean,
+    excludeIds: ReadonlySet<number>,
   ): void {
     const sink = activePerfSink();
     const castStartedAt = phaseStart(sink);
@@ -694,6 +696,7 @@ export class ProjectileManager {
       maxHits,
       visit,
       groundOnly,
+      excludeIds,
     );
     phaseEnd(sink, "projectileCastMs", castStartedAt);
     phaseCount(sink, "shapeCasts");
@@ -706,14 +709,6 @@ export class ProjectileManager {
         return;
       }
       const ballRadius = this.glyphHitRadius(projectile);
-      if (projectile.hitEnemyIds === undefined) {
-        projectile.hitEnemyIds = new Set<number>();
-      }
-      const hitSet = projectile.hitEnemyIds as Set<number>;
-      if (projectile.fixedAimHits === undefined) {
-        projectile.fixedAimHits = 0;
-      }
-
       const segment = this.stepCast(projectile, dt, projectile.targetX, projectile.targetY, true);
       const maxHits = projectile.maxHitCount > 0 ? projectile.maxHitCount : 1;
 
@@ -726,13 +721,11 @@ export class ProjectileManager {
         segment.castLength,
         maxHits,
         (enemy) => {
-          if (hitSet.has(enemy.id)) return true;
           this.hitCircleProjectile(projectile, enemy);
-          hitSet.add(enemy.id);
-          projectile.fixedAimHits = (projectile.fixedAimHits ?? 0) + 1;
           return projectile.active;
         },
         projectile.groundOnly,
+        projectile.hitEnemyIds,
       );
       if (!projectile.active) return;
 
@@ -778,10 +771,6 @@ export class ProjectileManager {
     projectile.lastDirX = distance > 0 ? deltaX / distance : 1;
     projectile.lastDirY = distance > 0 ? deltaY / distance : 0;
     const segment = this.stepCast(projectile, dt, enemy.x, enemy.y, false);
-    if (projectile.hitEnemyIds === undefined) {
-      projectile.hitEnemyIds = new Set<number>();
-    }
-    const homingHitSet = projectile.hitEnemyIds as Set<number>;
     // One sweep covers the whole step. Pierce spends every remaining slot on that
     // segment, so a coarse 8× step hits the same enemies eight fine steps would.
     // Hits are applied after the cast: hitCircleProjectile may cast again to
@@ -797,16 +786,15 @@ export class ProjectileManager {
       segment.castLength,
       remainingHits,
       (candidate) => {
-        if (homingHitSet.has(candidate.id)) return true;
         homingHits.push(candidate);
         return true;
       },
       projectile.groundOnly,
+      projectile.hitEnemyIds,
     );
     for (const hitEnemy of homingHits) {
-      if (!projectile.active || homingHitSet.has(hitEnemy.id)) break;
+      if (!projectile.active) break;
       this.hitCircleProjectile(projectile, hitEnemy);
-      homingHitSet.add(hitEnemy.id);
     }
     if (!projectile.active) return;
 
@@ -834,7 +822,6 @@ export class ProjectileManager {
     const tileSize = this.grid?.tileSize ?? GRID_TILE_SIZE;
     const corridorRadius = projectileRetargetCorridorTileFraction * tileSize;
     const maxDistance = projectile.range * tileSize;
-    const hitSet = projectile.hitEnemyIds;
     const foundTargets: CastEnemy[] = [];
 
     this.timeShapeCast(
@@ -846,11 +833,11 @@ export class ProjectileManager {
       maxDistance,
       1,
       (candidate) => {
-        if (hitSet?.has(candidate.id)) return true;
         foundTargets.push(candidate);
         return false;
       },
       projectile.groundOnly,
+      projectile.hitEnemyIds,
     );
 
     const nextTarget = foundTargets[0];
@@ -880,6 +867,7 @@ export class ProjectileManager {
   }
 
   private hitCircleProjectile(projectile: ProjectileGame, enemy: CastEnemy): void {
+    projectile.hitEnemyIds.add(enemy.id);
     this.snapProjectileToEnemyImpact(projectile, enemy);
 
     const finalDamage = projectile.isCrit ? projectile.damage * projectile.critMultiplier : projectile.damage;
@@ -949,8 +937,8 @@ export class ProjectileManager {
           projectile.x,
           projectile.y,
           projectile.range * (this.grid?.tileSize ?? 36),
-          enemy.id,
           undefined,
+          projectile.hitEnemyIds,
           projectile.groundOnly,
         );
         if (nextTarget) {
@@ -1008,8 +996,8 @@ export class ProjectileManager {
         projectile.x,
         projectile.y,
         projectile.range * (this.grid?.tileSize ?? 36),
-        enemy.id,
         undefined,
+        projectile.hitEnemyIds,
         projectile.groundOnly,
       );
       if (bounceTarget) {
