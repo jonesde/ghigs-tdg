@@ -22,6 +22,9 @@ export interface WorldPoint {
 const obstacleRequestsPerFlush = 8;
 // Each update call rebuilds one mesh tile, so a full flush needs 64.
 const maxUpdateIterations = 256;
+// The longest lanes of a 50x50 board cross more than the library default of 256 polygons,
+// and a path cut short there reads as unreachable.
+const maxPathPolygons = 2048;
 
 export class NavMeshBuilder {
   private grid: Grid;
@@ -163,7 +166,10 @@ export class NavMeshBuilder {
   ): WorldPoint[] {
     if (!this.navMeshQuery) return [];
     const halfExtents: Vector3 = { x: this.grid.tileSize, y: this.grid.tileSize, z: this.grid.tileSize };
-    const result = this.navMeshQuery.computePath(toRecast(startWorld), toRecast(goalWorld), { halfExtents });
+    const result = this.navMeshQuery.computePath(toRecast(startWorld), toRecast(goalWorld), {
+      halfExtents,
+      maxPathPolys: maxPathPolygons,
+    });
     if (!result.success || result.path.length === 0) return [];
     const path = result.path.map(fromRecast);
     // computePath clamps the goal to the start poly when start and goal lie in

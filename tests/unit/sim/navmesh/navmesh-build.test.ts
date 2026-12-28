@@ -1,7 +1,7 @@
 import type { Vector3 } from "recast-navigation";
 import { describe, expect, it } from "vitest";
 import { Grid } from "@/sim/grid/Grid.js";
-import { getMap } from "@/sim/grid/Map.js";
+import { generateRandomMap, getMap } from "@/sim/grid/Map.js";
 import { NavMeshBuilder } from "@/sim/navmesh/NavMeshBuilder.js";
 import { makeBastionMap, makeMapData } from "../../../helpers/mock-grid.js";
 
@@ -121,6 +121,16 @@ describe("NavMeshBuilder", () => {
     const last = path[path.length - 1]!;
     expect(Math.hypot(first.x - start.x, first.y - start.y)).toBeLessThan(grid.tileSize);
     expect(Math.hypot(last.x - base.x, last.y - base.y)).toBeLessThan(grid.tileSize);
+  });
+
+  it("finds the path down the longest lane of a 50x50 board", () => {
+    const grid = new Grid(generateRandomMap(50, 50, "serpentine", 0, 1, 1));
+    const builder = new NavMeshBuilder(grid);
+    const start = grid.spawns[0]!;
+    const base = grid.getBase();
+    const path = builder.findPath(grid.tileToWorld(start.x, start.y), grid.tileToWorld(base.x, base.y));
+    expect(path.length).toBeGreaterThan(2);
+    builder.destroy();
   });
 
   it("returns an empty path when spawn and base regions are disconnected", () => {
