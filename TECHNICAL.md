@@ -94,8 +94,9 @@ a new milestone, or a 5 s fallback.
 
 ### Sim boundary
 
-`scripts/check-sim-boundary.sh` (part of `npm run check`) rejects value imports into `src/sim` from `@/stores`,
-`@/components`, `@/router`, `@/sound`, and `@/render`. Type-only imports are allowed because they are erased.
+`scripts/check-sim-boundary.mjs` (part of `npm run check`) rejects value imports into `src/sim` from `@/stores`,
+`@/components`, `@/router`, `@/sound`, and `@/render`, whether static, dynamic, re-exported, or by relative path.
+`import type` is allowed because it is erased.
 Constants the worker needs live in `src/content` (`gridConstants.ts`, `themeIds.ts`, `towerIds.ts`) so the theme
 JSON stays out of the worker bundle.
 
