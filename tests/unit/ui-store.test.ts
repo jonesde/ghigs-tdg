@@ -111,6 +111,22 @@ describe("UiStore", () => {
       expect(store.confirmDialog).toBeNull();
     });
 
+    it("cancels the open dialog when another one replaces it", () => {
+      const firstCancel = vi.fn();
+      const secondCancel = vi.fn();
+      store.showConfirm({ title: "First", onCancel: firstCancel });
+      store.showConfirm({ title: "Second", onCancel: secondCancel });
+      expect(firstCancel).toHaveBeenCalledOnce();
+      expect(secondCancel).not.toHaveBeenCalled();
+      expect(store.confirmDialog?.title).toBe("Second");
+    });
+
+    it("keeps a dialog that the confirmed one opens", () => {
+      store.showConfirm({ title: "First", onConfirm: () => store.showConfirm({ title: "Second" }) });
+      store.executeConfirm();
+      expect(store.confirmDialog?.title).toBe("Second");
+    });
+
     it("executeConfirm does NOT call onCancel", () => {
       const onConfirm = vi.fn();
       const onCancel = vi.fn();

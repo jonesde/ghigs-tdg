@@ -1,8 +1,10 @@
-import { mount } from "@vue/test-utils";
+import { enableAutoUnmount, mount } from "@vue/test-utils";
 import { createPinia, type Pinia, setActivePinia } from "pinia";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createRouter, type Router, type RouterHistory } from "vue-router";
 import GameScreen from "@/components/GameScreen.vue";
+import type { Command } from "@/sim/Command.js";
+import { setCommandDispatcher } from "@/sim/commandBus.js";
 import { GameState } from "@/sim/GameRunState.js";
 import { baseSelectionId } from "@/sim/towers/BaseDefense.js";
 import { useGameStore } from "@/stores/game.js";
@@ -105,6 +107,9 @@ function openEveryOverlay(harness: Harness): void {
   harness.gameStore.bonusPicker = { id: "drop-1", source: "supply", offer: [] } as never;
   harness.gameStore.progressivePlacementHold = true;
 }
+
+// Each mounted screen listens for popstate on window.
+enableAutoUnmount(afterEach);
 
 describe("GameScreen", () => {
   beforeEach(() => {
@@ -217,6 +222,53 @@ describe("GameScreen", () => {
 
       expect(harness.uiStore.confirmDialog?.title).toBe("End Game");
       wrapper.unmount();
+    });
+
+    it("restores the history entry and keeps one dialog on every Back press", () => {
+      const harness = createHarness();
+      const wrapper = mountScreen(harness);
+      const pushState = vi.spyOn(window.history, "pushState");
+      window.dispatchEvent(new PopStateEvent("popstate"));
+      const dialog = harness.uiStore.confirmDialog;
+      window.dispatchEvent(new PopStateEvent("popstate"));
+      window.dispatchEvent(new PopStateEvent("popstate"));
+
+      expect(pushState).toHaveBeenCalledTimes(3);
+      expect(dialog).not.toBeNull();
+      expect(harness.uiStore.confirmDialog).toBe(dialog);
+      wrapper.unmount();
+    });
+
+    it("asks again after the player chose to stay", () => {
+      const harness = createHarness();
+      const wrapper = mountScreen(harness);
+      window.dispatchEvent(new PopStateEvent("popstate"));
+      harness.uiStore.hideConfirm();
+      window.dispatchEvent(new PopStateEvent("popstate"));
+      expect(harness.uiStore.confirmDialog?.title).toBe("End Game");
+      wrapper.unmount();
+    });
+
+    it("ends the run when the player confirms", () => {
+      const commands: Command[] = [];
+      setCommandDispatcher({ dispatch: (command) => commands.push(command) });
+      const harness = createHarness();
+      const push = vi.spyOn(harness.router, "push").mockResolvedValue(undefined);
+      const wrapper = mountScreen(harness);
+      window.dispatchEvent(new PopStateEvent("popstate"));
+      harness.uiStore.executeConfirm();
+      expect(commands.map((command) => command.type)).toEqual(["action:endRun"]);
+      expect(push).toHaveBeenCalledWith("/game-over");
+      wrapper.unmount();
+      setCommandDispatcher(null);
+    });
+
+    it("takes its dialog down when the run ends under it", () => {
+      const harness = createHarness();
+      const wrapper = mountScreen(harness);
+      window.dispatchEvent(new PopStateEvent("popstate"));
+      wrapper.unmount();
+      expect(harness.uiStore.confirmDialog).toBeNull();
     });
 
     it("removes its popstate listener on unmount", () => {

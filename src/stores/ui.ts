@@ -104,6 +104,9 @@ export const useUiStore = defineStore("ui", {
 
   actions: {
     showConfirm(config: ConfirmDialogConfig) {
+      // The replaced dialog counts as cancelled: its owner may be waiting on the answer,
+      // as the worker is for a tower sale.
+      this.hideConfirm();
       this.confirmDialog = {
         title: config.title || "Confirm",
         ...(config.message !== undefined && { message: config.message }),
@@ -122,18 +125,17 @@ export const useUiStore = defineStore("ui", {
       this.notification = null;
     },
 
+    // Both clear the dialog first, so a callback can open the next one.
     hideConfirm() {
-      if (this.confirmDialog?.onCancel) {
-        this.confirmDialog.onCancel();
-      }
+      const dialog = this.confirmDialog;
       this.confirmDialog = null;
+      dialog?.onCancel?.();
     },
 
     executeConfirm() {
-      if (this.confirmDialog?.onConfirm) {
-        this.confirmDialog.onConfirm();
-      }
+      const dialog = this.confirmDialog;
       this.confirmDialog = null;
+      dialog?.onConfirm?.();
     },
 
     // Single owner for the pause an overlay takes: the first overlay that opens

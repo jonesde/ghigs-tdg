@@ -27,7 +27,7 @@ const gameStore = useGameStore();
 const uiStore = useUiStore();
 
 let popstateHandler: ((event: PopStateEvent) => void) | null = null;
-let awaitingConfirm = false;
+let leaveDialogOpen = false;
 
 watch(
   () => gameStore.state,
@@ -39,26 +39,25 @@ watch(
 );
 
 function onPopState() {
-  if (awaitingConfirm) {
-    awaitingConfirm = false;
-    return;
-  }
-  awaitingConfirm = true;
+  // Every Back press consumes the extra history entry, so every press restores it.
+  // Without it the next one would leave the run with the dialog still open.
+  history.pushState(history.state, "", location.href);
+  if (leaveDialogOpen) return;
   uiStore.showConfirm({
     title: "End Game",
     message: "Are you sure you want to leave? Your progress in this run will be lost.",
     confirmLabel: "End Game",
     cancelLabel: "Stay",
     onConfirm() {
+      leaveDialogOpen = false;
       dispatchCommand({ commandId: 0, type: "action:endRun" });
       router.push("/game-over");
     },
     onCancel() {
-      awaitingConfirm = false;
+      leaveDialogOpen = false;
     },
   });
-  // Restore history entry so the next back press can be caught again.
-  history.pushState(history.state, "", location.href);
+  leaveDialogOpen = true;
 }
 
 onMounted(() => {
@@ -72,6 +71,8 @@ onUnmounted(() => {
     window.removeEventListener("popstate", popstateHandler);
     popstateHandler = null;
   }
+  // The dialog renders in App.vue and would outlive the run it asks about.
+  uiStore.hideConfirm();
   // Worker disposal is not this component's job. On a route change the router
   // guard disposes the worker before this tree unmounts; in every other
   // unmount SvgGameRoot.onUnmounted owns disposal (Vue runs the child's
