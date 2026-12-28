@@ -13,6 +13,7 @@ import type { Tower } from "@/sim/towers/Tower.js";
 import { type DamageModifiers, damageAfterArmor, plainHit, trueDamage } from "./damage.js";
 import { computeEnemyWaveStats } from "./enemyWaveStats.js";
 import {
+  breadthFirstTilePath,
   canTraverseTile,
   type LiveTowerAt,
   nearestTraversableNeighbor,
@@ -1339,7 +1340,29 @@ export class Enemy {
     }
   }
 
+  // First tower to destroy on the shortest flight to the base, for a flyer that towers have
+  // shut in, and the tile to attack it from. Towers it cannot damage count as terrain.
+  private findFlightBreach(start: TilePoint): { tower: Tower; approachTile: TilePoint } | null {
+    const immuneTowerAt: LiveTowerAt = (tileX, tileY) =>
+      this.liveTowerAt(tileX, tileY) && !!this.towerAt(tileX, tileY)?.enemyAttackImmune;
+    const path = breadthFirstTilePath(this.grid, start, this.grid.getBase(), this.flyingHeight, immuneTowerAt) ?? [];
+    const blockedIndex = path.findIndex(
+      (tile) => !canTraverseTile(this.grid, tile.x, tile.y, this.flyingHeight, this.liveTowerAt),
+    );
+    if (blockedIndex < 1) return null;
+    const blockedTile = path[blockedIndex]!;
+    const tower = this.towerAt(blockedTile.x, blockedTile.y);
+    return tower ? { tower, approachTile: path[blockedIndex - 1]! } : null;
+  }
+
   private rebuildFlightPolyline(): void {
+    // The board changed, so a siege this flyer chose for lack of a route is decided afresh.
+    if (this.breachSiege) {
+      this.routingMode = "default";
+      this.siegeTower = null;
+      this.breachSiege = false;
+      this.motionLock = "none";
+    }
     const height = this.flyingHeight;
     const liveTowerAt = this.liveTowerAt;
     const start = this.currentTile();
@@ -1385,13 +1408,20 @@ export class Enemy {
       recoveryPoints.push(this.grid.tileToWorld(recover.x, recover.y));
       planStart = recover;
     }
-    const route = planFlightRoute(this.grid, planStart, goals, height, liveTowerAt);
+    let route = planFlightRoute(this.grid, planStart, goals, height, liveTowerAt);
     // planFlightRoute drops goals it cannot reach, leaving [start]: the flyer would hover
     // with no signal. A 1-point plan is only legitimate when every goal is the tile the
     // flyer already occupies (hold/park in place). Any tower build/sell/ghost/restore
     // bumps pathVersion and replans, so a real hover resolves once the wall changes.
     const distantGoal = goals.some((goal) => goal.x !== planStart.x || goal.y !== planStart.y);
-    if (route.length <= 1 && distantGoal) {
+    const hovering = route.length <= 1 && distantGoal;
+    const breach = hovering && this.routingMode === "default" ? this.findFlightBreach(planStart) : null;
+    if (breach) {
+      this.routingMode = "siege";
+      this.siegeTower = breach.tower;
+      this.breachSiege = true;
+      route = planFlightRoute(this.grid, planStart, [breach.approachTile], height, liveTowerAt);
+    } else if (hovering) {
       warnUnreachableFlightOnce(this, `mode ${this.routingMode}, goals ${goals.length}`);
     } else {
       warnedUnreachableFlightIds.delete(this.id);

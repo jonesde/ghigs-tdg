@@ -234,3 +234,36 @@ describe("many tower changes in one tick", () => {
     engine.dispose();
   });
 });
+
+describe("a flyer that towers have shut in", () => {
+  it.each([
+    [0, 5, 4],
+    [23, 26, 10],
+  ])("breaks through the wall on map %i at %i,%i and flies on to the base", (mapIndex, tileX, tileY) => {
+    const engine = quietEngine(mapIndex);
+    const wall = buildWall(engine, tileX, tileY);
+    engine.update(stepSeconds);
+    const flyer = spawnSturdy(engine, "broodwing");
+    expect(runUntil(engine, 300, () => flyer.siegeTower === wall)).toBe(true);
+    expect(runUntil(engine, 300, () => wall.isGhost)).toBe(true);
+    expect(runUntil(engine, 300, () => flyer.attackingBase)).toBe(true);
+    engine.dispose();
+  });
+
+  it("turns to a wall built between it and the one it was flying to", () => {
+    const engine = quietEngine(0);
+    const farTile = laneTile(engine, 6);
+    const nearTile = laneTile(engine, 14);
+    const farWall = buildWall(engine, farTile.x, farTile.y);
+    engine.update(stepSeconds);
+    const flyer = spawnSturdy(engine, "broodwing");
+    engine.update(stepSeconds);
+    expect(flyer.siegeTower).toBe(farWall);
+    const nearWall = buildWall(engine, nearTile.x, nearTile.y);
+    engine.update(stepSeconds);
+    expect(flyer.siegeTower).toBe(nearWall);
+    expect(runUntil(engine, 300, () => flyer.attackingBase)).toBe(true);
+    expect(nearWall.isGhost && farWall.isGhost).toBe(true);
+    engine.dispose();
+  });
+});
