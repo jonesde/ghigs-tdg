@@ -70,7 +70,6 @@ describe("PersistStore save migration v2 -> v3", () => {
     expect(result.gems).toBe(1234);
     expect(result.themeProgress.default.highestUnlockedMap).toBe(5);
     expect(result.themeProgress.default.bestWaves).toEqual({ best_3: 45 });
-    expect(result.activeWaves).toEqual({ "default:0": 12 });
     expect(result.runHistory).toEqual([]);
     expect(result.lastSelectedThemeId).toBe("default");
   });
@@ -267,14 +266,10 @@ describe("PersistStore save migration v4 -> v5", () => {
   it("keeps shared fields untouched", () => {
     const result = migrateToCurrent(v4ShapedSave());
     expect(result.gems).toBe(77);
-    expect(result.activeWaves).toEqual({ "default:0": 7 });
   });
 
-  it("rehomes bare active-wave keys into the default world bucket", () => {
-    const saved = v4ShapedSave();
-    saved.activeWaves = { 0: 7, "the-aftermath:3": 21 };
-    const result = migrateToCurrent(saved);
-    expect(result.activeWaves).toEqual({ "default:0": 7, "the-aftermath:3": 21 });
+  it("drops the wave counts of the resume state that checkpoints replaced", () => {
+    expect(migrateToCurrent(v4ShapedSave())).not.toHaveProperty("activeWaves");
   });
 });
 

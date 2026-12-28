@@ -80,7 +80,6 @@ interface PersistStateShape {
   saveVersion: number;
   gems: number;
   themeProgress: Record<string, ThemeProgress>;
-  activeWaves: Record<string, number>;
   difficulty: { multiplierTick: number };
   generalAddons: GeneralAddons;
   unlocked: Record<string, TowerUnlocks>;
@@ -190,7 +189,6 @@ function defaultState(): PersistStateShape {
     saveVersion: currentSaveVersion,
     gems: 0,
     themeProgress: {},
-    activeWaves: {},
     difficulty: { multiplierTick: 0 },
     generalAddons: defaultGeneralAddons(),
     unlocked: defaultUnlocked(),
@@ -307,24 +305,14 @@ function mergedThemeProgress(parsed: Record<string, unknown>): Record<string, Th
   return result;
 }
 
-// Bare numeric keys ("0", "-1") predate per-world resume state; they resolve to
-// the default world's bucket. Explicit "themeId:index" keys pass through.
-function migrateActiveWaves(saved: unknown): Record<string, number> {
-  const result: Record<string, number> = {};
-  if (typeof saved !== "object" || saved === null || Array.isArray(saved)) return result;
-  for (const [key, wave] of Object.entries(saved as Record<string, unknown>)) {
-    if (typeof wave !== "number") continue;
-    result[key.includes(":") ? key : `${DEFAULT_THEME_ID}:${key}`] = wave;
-  }
-  return result;
-}
-
-function stripLegacyProgressFields(shape: PersistStateShape): void {
+function stripFormerFields(shape: PersistStateShape): void {
   const record = shape as unknown as Record<string, unknown>;
   delete record.highestUnlockedMap;
   delete record.bestWaves;
   delete record.firstTimeMilestones;
   delete record.firstClears;
+  // Resume state that was only ever cleared; run checkpoints replaced it.
+  delete record.activeWaves;
 }
 
 // Fills whatever the saved document lacks from the defaults, whichever version wrote it.
@@ -339,8 +327,7 @@ function mergeSavedDocument(parsed: Record<string, unknown>): PersistStateShape 
   }
   result.generalAddons = mergeWithDefaults(defaults.generalAddons, parsed.generalAddons);
   result.themeProgress = mergedThemeProgress(parsed);
-  result.activeWaves = migrateActiveWaves(parsed.activeWaves);
-  stripLegacyProgressFields(result);
+  stripFormerFields(result);
   result.runHistory = Array.isArray(parsed.runHistory) ? parsed.runHistory : defaults.runHistory;
   result.unlocked = { ...asRecord(parsed.unlocked) } as Record<string, TowerUnlocks>;
   for (const towerId of Object.keys(defaults.unlocked)) {
@@ -427,7 +414,6 @@ function repairSavedState(migrated: PersistStateShape): PersistStateShape {
     ...migrated,
     themeProgress,
     unlocked,
-    activeWaves: keepValidEntries(migrated.activeWaves, isFiniteNumber),
     generalAddons: keepValidFields(GeneralAddonsSchema.shape, defaultGeneralAddons(), generalAddons),
     llmCommanders: migrated.llmCommanders.map((commander) =>
       keepValidFields(LlmCommanderConfigSchema.shape, blankCommander(), commander),
@@ -570,13 +556,6 @@ export const usePersistStore = defineStore("persist", {
 
     getThemeProgress(themeId: string): ThemeProgress {
       return this.themeProgress[themeId] ?? blankThemeProgress();
-    },
-
-    clearActiveWave(themeId: string, mapIndex: number) {
-      if (this.activeWaves && mapIndex !== undefined) {
-        delete this.activeWaves[`${themeId}:${mapIndex}`];
-        this.save();
-      }
     },
 
     addLlmCommander(config: LlmCommanderConfig): void {

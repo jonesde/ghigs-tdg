@@ -86,7 +86,7 @@ Each request resends the transcript. The first user message (and the first messa
 
 The command rules in this section override any shorter command list in the preface above.
 
-You may emit ONLY the following commands as a JSON array (or { "commands": [...], "chat": "..." }, where either field may be left out). Coordinates are TILE coordinates. Commands in one array apply in order. You MUST NOT emit llm:gridLayoutToggle or any other command type.
+You may emit ONLY the following commands as a JSON array (or { "commands": [...], "chat": "..." }, where either field may be left out). Coordinates are TILE coordinates. Commands in one array apply in order. You MUST NOT emit any other command type.
 
 1. routeGroup — route a group of enemies:
    { "type": "llm:routeGroup", "enemyIds": [number], "hold": boolean, "holdTile": { "x": number, "y": number }, "waypoints": [ { "x": number, "y": number } ] }

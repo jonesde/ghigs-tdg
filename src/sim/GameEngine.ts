@@ -90,7 +90,6 @@ import {
   difficultyMultiplier as getDifficultyMultiplier,
   getDifficultyTick,
   addRunToHistory as persistAddRunToHistory,
-  clearActiveWave as persistClearActiveWave,
   hasClaimedMilestone as persistHasClaimedMilestone,
   hasCleared as persistHasCleared,
   markFirstClear as persistMarkFirstClear,
@@ -633,7 +632,6 @@ export class GameEngine {
       gems: this.persistState.gems,
       // Copied, because the host keeps these records while the run goes on changing its own.
       themeProgress: cloneThemeProgress(this.persistState),
-      activeWaves: { ...this.persistState.activeWaves },
       runHistory: [...this.persistState.runHistory],
       bankedRewards: this.bankedRewards(),
     });
@@ -1077,8 +1075,6 @@ export class GameEngine {
     this.runState.selectedTowerType = null;
     this.runState.hoverTile = null;
     this.enemyManager!.clear();
-
-    persistClearActiveWave(this.persistState, this.themeId, this.runState.mapIndex);
 
     const finalWave = this.waveManager!.currentWave;
     const lastLevel = Math.floor(finalWave / 10);

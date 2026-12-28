@@ -159,26 +159,6 @@ describe("PersistStore", () => {
     });
   });
 
-  describe("active waves", () => {
-    it("clears active wave on game end", () => {
-      store.activeWaves["default:0"] = 15;
-      store.clearActiveWave("default", 0);
-      expect(store.activeWaves["default:0"]).toBeUndefined();
-    });
-
-    it("handles clearing non-existent wave gracefully", () => {
-      expect(() => store.clearActiveWave("default", 99)).not.toThrow();
-    });
-
-    it("keeps different worlds independent", () => {
-      store.activeWaves["default:0"] = 15;
-      store.activeWaves["the-aftermath:0"] = 20;
-      store.clearActiveWave("default", 0);
-      expect(store.activeWaves["default:0"]).toBeUndefined();
-      expect(store.activeWaves["the-aftermath:0"]).toBe(20);
-    });
-  });
-
   describe("save / load", () => {
     it("save writes to localStorage", () => {
       store.gems = 100;

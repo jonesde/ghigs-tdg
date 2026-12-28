@@ -51,7 +51,10 @@ describe("validateLlmResponse", () => {
 
   it("rejects disallowed command types", () => {
     const result = validateLlmResponse(
-      [{ type: "llm:gridLayoutToggle" }, { type: "llm:routeGroup", enemyIds: [1], waypoints: [] }],
+      [
+        { type: "llm:setGridLayoutFeed", enabled: false },
+        { type: "llm:routeGroup", enemyIds: [1], waypoints: [] },
+      ],
       config,
     );
     expect(result.commands).toHaveLength(1);

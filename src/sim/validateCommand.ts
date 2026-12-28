@@ -222,8 +222,6 @@ export function validateCommand(command: Command, grid?: CommandGridInfo | null)
       }
       return null;
     }
-    case "llm:gridLayoutToggle":
-      return null;
     case "llm:setGridLayoutFeed":
       if (typeof command.enabled !== "boolean") return "llm:setGridLayoutFeed enabled must be a boolean";
       return null;

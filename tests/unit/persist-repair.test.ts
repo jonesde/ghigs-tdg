@@ -99,8 +99,6 @@ describe("loading a damaged save", () => {
       ],
     ),
     ["a null run history", { runHistory: null }],
-    ["null active waves", { activeWaves: null }],
-    ["an active wave that is a text", { activeWaves: { "default:0": "7" } }],
     ["a null theme bucket", { themeProgress: { default: defaultProgress, "the-aftermath": null } }],
     ["a tower whose unlocks are null", { unlocked: { basic: null } }],
     ["tower levels that are null", { unlocked: { basic: { levels: null } } }],
@@ -123,6 +121,19 @@ describe("loading a damaged save", () => {
     const store = loadSave(JSON.stringify({ ...intact, difficulty: { multiplierTick: saved } }));
     expect(store.difficulty.multiplierTick).toBe(loaded);
     expect(useUiStore().notification).toBeNull();
+  });
+
+  it.each([
+    ["wave counts", { "default:0": 7 }],
+    ["wave counts of the first versions", { 0: 7, 3: "x" }],
+    ["null", null],
+  ])("loads an older save with %s in activeWaves without a notice, and drops them", (_label, activeWaves) => {
+    const store = loadSave(JSON.stringify({ ...intact, activeWaves }));
+    expect(store.gems).toBe(savedGems);
+    expect(backups()).toEqual([]);
+    expect(useUiStore().notification).toBeNull();
+    store.save();
+    expect(localStorage.getItem(storageKey)).not.toContain("activeWaves");
   });
 
   for (const [label, damage] of damages) {

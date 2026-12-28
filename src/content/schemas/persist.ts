@@ -65,7 +65,6 @@ export const PersistStateSchema = z.object({
   saveVersion: z.number(),
   gems: z.number().min(0),
   themeProgress: z.record(z.string(), ThemeProgressSchema),
-  activeWaves: z.record(z.string(), z.number()),
   difficulty: z.object({ multiplierTick: z.number() }),
   generalAddons: GeneralAddonsSchema,
   unlocked: z.record(z.enum(TowerIds), TowerUnlocksSchema),

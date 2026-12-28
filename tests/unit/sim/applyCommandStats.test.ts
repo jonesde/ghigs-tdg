@@ -140,11 +140,4 @@ describe("applyCommandWithStats (Block C parallel wrapper)", () => {
     expect(engine.gridLayoutEnabled).toBe(true);
     expect(onStats.mutated).toBe(false);
   });
-
-  it("keeps the deprecated toggle flip behavior for compat", () => {
-    const before = engine.gridLayoutEnabled;
-    const stats = applyCommandWithStats(engine, { commandId: 11, type: "llm:gridLayoutToggle" });
-    expect(stats.mutated).toBe(false);
-    expect(engine.gridLayoutEnabled).toBe(!before);
-  });
 });

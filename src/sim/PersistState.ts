@@ -10,7 +10,6 @@ export interface PersistState {
   saveVersion: number;
   gems: number;
   themeProgress: Record<string, ThemeProgress>;
-  activeWaves: Record<string, number>;
   difficulty: { multiplierTick: number };
   generalAddons: GeneralAddons;
   unlocked: Record<string, TowerUnlocks>;
@@ -79,7 +78,6 @@ export function createDefaultPersistState(): PersistState {
     saveVersion: currentSaveVersion,
     gems: 0,
     themeProgress: {},
-    activeWaves: {},
     difficulty: { multiplierTick: 0 },
     generalAddons: defaultGeneralAddons(),
     unlocked: defaultUnlocked(),
@@ -189,11 +187,6 @@ export function stampRunHistoryDate(entry: unknown, nowMillis: number): void {
   if (record.date === workerRunDateSentinel || record.date === undefined) {
     record.date = nowMillis;
   }
-}
-
-export function clearActiveWave(state: PersistState, themeId: string, mapIndex: number): boolean {
-  delete state.activeWaves[`${themeId}:${mapIndex}`];
-  return true;
 }
 
 // difficultyMultiplier getter (currently a Pinia getter at persist.ts):

@@ -186,13 +186,6 @@ describe("applyCommand llm:* commands (Phase 1 seam)", () => {
     expect(enemy.routingMode).toBe("default");
   });
 
-  it("llm:gridLayoutToggle flips engine.gridLayoutEnabled and returns false", () => {
-    const before = engine.gridLayoutEnabled;
-    const result = applyCommand(engine, { commandId: 0, type: "llm:gridLayoutToggle" });
-    expect(result).toBe(false);
-    expect(engine.gridLayoutEnabled).toBe(!before);
-  });
-
   it("getEnemiesByIds returns only matching enemies, dropping unknown ids", () => {
     const enemyId = firstEnemyId();
     const matched = engine.getEnemiesByIds([enemyId, 99999]);

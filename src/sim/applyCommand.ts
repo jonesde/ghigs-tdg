@@ -204,9 +204,6 @@ export function applyCommand(engine: GameEngine, command: Command, enemyLookup?:
       }
       return true;
     }
-    case "llm:gridLayoutToggle":
-      if (engine.grid) engine.gridLayoutEnabled = !engine.gridLayoutEnabled;
-      return false;
     case "llm:setGridLayoutFeed":
       if (engine.grid) engine.gridLayoutEnabled = command.enabled;
       return false;
