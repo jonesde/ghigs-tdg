@@ -134,7 +134,7 @@ function callNextWave(): void {
 .next-wave-chips {
   display: flex;
   gap: 4px;
-  min-width: 60px;
+  min-width: 0;
   overflow-x: auto;
   scrollbar-width: thin;
   scrollbar-color: var(--color-line-strong) transparent;

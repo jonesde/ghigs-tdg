@@ -1,4 +1,4 @@
-import { mount } from "@vue/test-utils";
+import { flushPromises, mount } from "@vue/test-utils";
 import { afterEach, describe, expect, it } from "vitest";
 import { defineComponent, h, ref } from "vue";
 import { type PanelDragOptions, type PanelPosition, usePanelDrag } from "@/composables/usePanelDrag.js";
@@ -210,6 +210,30 @@ describe("usePanelDrag", () => {
       if (widthDescriptor) Object.defineProperty(window, "innerWidth", widthDescriptor);
       if (heightDescriptor) Object.defineProperty(window, "innerHeight", heightDescriptor);
     }
+  });
+
+  it("brings a panel back into the viewport when it opens", async () => {
+    const restoreSize = stubPanelSize(100, 50);
+    const position = ref<PanelPosition>({ x: window.innerWidth + 300, y: 20 });
+    const open = ref(false);
+    const Host = defineComponent({
+      setup() {
+        const panelRef = ref<HTMLElement | null>(null);
+        const write = (next: PanelPosition) => {
+          position.value = next;
+        };
+        usePanelDrag({ read: () => position.value, write, panelRef, clampToViewport: true });
+        return () => (open.value ? h("div", { ref: panelRef }) : null);
+      },
+    });
+    const wrapper = mount(Host);
+    await flushPromises();
+    expect(position.value.x).toBe(window.innerWidth + 300);
+    open.value = true;
+    await flushPromises();
+    expect(position.value).toEqual({ x: window.innerWidth - 100, y: 20 });
+    wrapper.unmount();
+    restoreSize();
   });
 
   it("drags from a single touch", () => {

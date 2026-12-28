@@ -1,4 +1,4 @@
-import { onUnmounted, type Ref } from "vue";
+import { nextTick, onUnmounted, type Ref, watch } from "vue";
 
 export interface PanelPosition {
   x: number;
@@ -17,7 +17,7 @@ export interface PanelDragOptions {
   // Keep the panel inside the viewport. Without this a drag can push a panel
   // off screen, leaving no way to drag it back.
   clampToViewport?: boolean;
-  // Also re-clamp on window resize; defaults to clampToViewport's behavior.
+  // Also re-clamp on window resize and when the panel opens; defaults to clampToViewport's behavior.
   // GameShop turns it off: its own resize handler repins the bar to an edge and
   // must be the only resize writer for that position.
   clampOnResize?: boolean;
@@ -156,7 +156,16 @@ export function usePanelDrag(options: PanelDragOptions): {
     options.write(clampPositionToViewport(options.read()));
   };
   const listensForResize = options.clampToViewport && options.clampOnResize !== false;
-  if (listensForResize) window.addEventListener("resize", reClampOnResize);
+  if (listensForResize) {
+    window.addEventListener("resize", reClampOnResize);
+    // A closed panel has no size to clamp with, so a window that shrank meanwhile is
+    // caught up with here, once the content that decides the size has rendered.
+    watch(options.panelRef, async (element) => {
+      if (!element) return;
+      await nextTick();
+      if (options.panelRef.value) reClampOnResize();
+    });
+  }
 
   onUnmounted(() => {
     dragging = false;
