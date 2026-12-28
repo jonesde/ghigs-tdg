@@ -68,6 +68,7 @@ the owner before a pack value changes.
 | 2.14 | Leaving a run always ends it | Save and Quit in the pause menu and in the leave dialog, beside End Run (3.1) | Build |
 | 2.15 | Replays repeat the same combat rolls and block offers | Vary them per run. A resumed run keeps its own | Build |
 | 2.16 | Caps Lock disables letter keys; key `9` selects the first of 8 towers; difficulty is fixed during a run | Letters work with Caps Lock; `9` does nothing; difficulty applies during a run to enemies that spawn afterwards. Gems pay at the lowest difficulty used in the run | Build |
+| 2.17 | Skill refunds are locked during a run, but not on the menu while a saved run exists. Refunded tower or base levels come back as gold on Continue | Leave it: locking refunds until the saved run ends is less convenient. The Sell Flexibility mode (2.4) still stays fixed for the whole run | No change |
 
 ## 3. Gameplay
 
