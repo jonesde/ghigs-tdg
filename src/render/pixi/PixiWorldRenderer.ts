@@ -200,13 +200,6 @@ export class PixiWorldRenderer {
     this.shakeStartedAtMs = nowMs;
   }
 
-  // A new run (map load) starts every entity from its own position instead of
-  // easing in from wherever the previous run left it.
-  resetMotion(): void {
-    this.clock.reset();
-    this.lastBaseHealth = null;
-  }
-
   dispose(): void {
     this.disposed = true;
     this.enemies?.dispose();

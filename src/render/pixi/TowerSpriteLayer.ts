@@ -107,10 +107,6 @@ export class TowerSpriteLayer {
     private glow: GlowTextures,
   ) {}
 
-  setTextures(textures: ThemeTextureSet): void {
-    this.textures = textures;
-  }
-
   ingest(
     towers: TowerSnapshot[],
     sentries: BaseSentrySnapshot[],

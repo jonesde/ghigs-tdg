@@ -28,11 +28,6 @@ export class SnapshotClock {
   blend(nowMs: number): number {
     return Math.min(1, Math.max(0, (nowMs - this.latestArrivedAtMs) / this.intervalMs));
   }
-
-  reset(): void {
-    this.latestFrameId = -1;
-    this.latestArrivedAtMs = 0;
-  }
 }
 
 export class MotionTrack {

@@ -108,7 +108,7 @@ describe("UiOverlayManager tower health bars", () => {
   });
 
   it("shows a bar above a damaged tower with width proportional to health", () => {
-    manager.syncFromGameEngine([], null, [towerSnapshot({ health: 50, maxHealth: 100 })]);
+    manager.syncFromGameEngine([], [towerSnapshot({ health: 50, maxHealth: 100 })]);
     const fg = towerBarFg(layer, 0);
     expect(fg.style.visibility).toBe("visible");
     expect(fg.getAttribute("width")).toBe("14");
@@ -116,9 +116,9 @@ describe("UiOverlayManager tower health bars", () => {
   });
 
   it("colors the bar yellow below 50% and red below 25%", () => {
-    manager.syncFromGameEngine([], null, [towerSnapshot({ health: 30, maxHealth: 100 })]);
+    manager.syncFromGameEngine([], [towerSnapshot({ health: 30, maxHealth: 100 })]);
     expect(towerBarFg(layer, 0).getAttribute("fill")).toBe("#ffff00");
-    manager.syncFromGameEngine([], null, [towerSnapshot({ health: 10, maxHealth: 100 })]);
+    manager.syncFromGameEngine([], [towerSnapshot({ health: 10, maxHealth: 100 })]);
     expect(towerBarFg(layer, 0).getAttribute("fill")).toBe("#ff0000");
   });
 
@@ -127,7 +127,7 @@ describe("UiOverlayManager tower health bars", () => {
     const tower = buildTestTower(engine);
     tower.health = tower.maxHealth * 0.5;
     const snapshot = buildSnapshot(engine, 0);
-    manager.syncFromGameEngine(snapshot.enemies, null, snapshot.towers);
+    manager.syncFromGameEngine(snapshot.enemies, snapshot.towers);
     const fg = towerBarFg(layer, 0);
     expect(fg.style.visibility).toBe("visible");
     expect(Number(fg.getAttribute("width"))).toBeGreaterThan(0);
@@ -135,22 +135,22 @@ describe("UiOverlayManager tower health bars", () => {
   });
 
   it("hides the bar for a full-health tower", () => {
-    manager.syncFromGameEngine([], null, [towerSnapshot({ health: 100, maxHealth: 100 })]);
+    manager.syncFromGameEngine([], [towerSnapshot({ health: 100, maxHealth: 100 })]);
     expect(towerBarFg(layer, 0).style.visibility).toBe("hidden");
   });
 
   it("hides leftover bars when fewer towers are damaged", () => {
-    manager.syncFromGameEngine([], null, [
-      towerSnapshot({ id: "a", health: 50, maxHealth: 100 }),
-      towerSnapshot({ id: "b", health: 40, maxHealth: 100 }),
-    ]);
+    manager.syncFromGameEngine(
+      [],
+      [towerSnapshot({ id: "a", health: 50, maxHealth: 100 }), towerSnapshot({ id: "b", health: 40, maxHealth: 100 })],
+    );
     // Now only one damaged tower remains; second bar group must hide.
-    manager.syncFromGameEngine([], null, [towerSnapshot({ id: "a", health: 50, maxHealth: 100 })]);
+    manager.syncFromGameEngine([], [towerSnapshot({ id: "a", health: 50, maxHealth: 100 })]);
     expect(towerBarBg(layer, 1).style.visibility).toBe("hidden");
   });
 
   it("shows medals above wave-top towers during the display window", () => {
-    manager.syncFromGameEngine([], null, [towerSnapshot({ id: "a", x: 100, y: 100 })]);
+    manager.syncFromGameEngine([], [towerSnapshot({ id: "a", x: 100, y: 100 })]);
     manager.syncWaveTopTowers(
       [towerSnapshot({ id: "a", x: 100, y: 100 })],
       [{ towerId: "a", rank: 1, damage: 40, simSeconds: 10 }],
@@ -167,8 +167,17 @@ describe("UiOverlayManager tower health bars", () => {
     expect(visible[0]!.style.visibility).toBe("hidden");
   });
 
+  it("hides the medals when a snapshot carries none", () => {
+    const towers = [towerSnapshot({ id: "a" })];
+    manager.syncWaveTopTowers(towers, [{ towerId: "a", rank: 1, damage: 40, simSeconds: 10 }], 11);
+    const medal = Array.from(layer.querySelectorAll("text")).find((element) => element.textContent === "🥇")!;
+    expect(medal.style.visibility).toBe("visible");
+    manager.syncWaveTopTowers(towers, null, 11);
+    expect(medal.style.visibility).toBe("hidden");
+  });
+
   it("removes bar elements on dispose", () => {
-    manager.syncFromGameEngine([], null, [towerSnapshot({ health: 50, maxHealth: 100 })]);
+    manager.syncFromGameEngine([], [towerSnapshot({ health: 50, maxHealth: 100 })]);
     const fg = towerBarFg(layer, 0);
     expect(layer.contains(fg)).toBe(true);
     manager.dispose();
@@ -187,7 +196,7 @@ describe("UiOverlayManager enemy health bars", () => {
   });
 
   it("shows a bar above a damaged enemy with width proportional to hp", () => {
-    manager.syncFromGameEngine([enemySnapshot({ hp: 50, maxHp: 100 })], null);
+    manager.syncFromGameEngine([enemySnapshot({ hp: 50, maxHp: 100 })]);
     const fg = enemyBarFg(layer, 0);
     expect(fg.style.visibility).toBe("visible");
     expect(fg.getAttribute("width")).toBe("12");
@@ -195,27 +204,27 @@ describe("UiOverlayManager enemy health bars", () => {
   });
 
   it("colors the bar yellow below 50% and red below 25%", () => {
-    manager.syncFromGameEngine([enemySnapshot({ hp: 30, maxHp: 100 })], null);
+    manager.syncFromGameEngine([enemySnapshot({ hp: 30, maxHp: 100 })]);
     expect(enemyBarFg(layer, 0).getAttribute("fill")).toBe("#ffff00");
-    manager.syncFromGameEngine([enemySnapshot({ hp: 10, maxHp: 100 })], null);
+    manager.syncFromGameEngine([enemySnapshot({ hp: 10, maxHp: 100 })]);
     expect(enemyBarFg(layer, 0).getAttribute("fill")).toBe("#ff0000");
   });
 
   it("hides the bar for a full-hp enemy", () => {
-    manager.syncFromGameEngine([enemySnapshot({ hp: 100, maxHp: 100 })], null);
+    manager.syncFromGameEngine([enemySnapshot({ hp: 100, maxHp: 100 })]);
     expect(enemyBarFg(layer, 0).style.visibility).toBe("hidden");
     expect(enemyBarBg(layer, 0).style.visibility).toBe("hidden");
   });
 
   it("hides the bar once an enemy heals back to full hp", () => {
-    manager.syncFromGameEngine([enemySnapshot({ id: 1, hp: 50, maxHp: 100 })], null);
+    manager.syncFromGameEngine([enemySnapshot({ id: 1, hp: 50, maxHp: 100 })]);
     expect(enemyBarFg(layer, 0).style.visibility).toBe("visible");
-    manager.syncFromGameEngine([enemySnapshot({ id: 1, hp: 100, maxHp: 100 })], null);
+    manager.syncFromGameEngine([enemySnapshot({ id: 1, hp: 100, maxHp: 100 })]);
     expect(enemyBarFg(layer, 0).style.visibility).toBe("hidden");
   });
 
   it("draws the health fill behind the shield in the same bar row", () => {
-    manager.syncFromGameEngine([enemySnapshot({ hp: 100, maxHp: 100, shield: 25, maxShield: 50 })], null);
+    manager.syncFromGameEngine([enemySnapshot({ hp: 100, maxHp: 100, shield: 25, maxShield: 50 })]);
     const healthFg = enemyBarFg(layer, 0);
     const shieldFg = shieldBarFg(layer, 0);
     // Full health is normally barless, but the shield bar needs something to drain onto.
@@ -230,9 +239,9 @@ describe("UiOverlayManager enemy health bars", () => {
   });
 
   it("leaves the health fill standing when the shield breaks", () => {
-    manager.syncFromGameEngine([enemySnapshot({ hp: 40, maxHp: 100, shield: 25, maxShield: 50 })], null);
+    manager.syncFromGameEngine([enemySnapshot({ hp: 40, maxHp: 100, shield: 25, maxShield: 50 })]);
     expect(shieldBarFg(layer, 0).getAttribute("width")).toBe("12");
-    manager.syncFromGameEngine([enemySnapshot({ hp: 40, maxHp: 100, shield: 0, maxShield: 50 })], null);
+    manager.syncFromGameEngine([enemySnapshot({ hp: 40, maxHp: 100, shield: 0, maxShield: 50 })]);
     expect(shieldBarFg(layer, 0).style.visibility).toBe("hidden");
     const healthFg = enemyBarFg(layer, 0);
     expect(healthFg.style.visibility).toBe("visible");
@@ -242,33 +251,33 @@ describe("UiOverlayManager enemy health bars", () => {
   });
 
   it("hides the health fill again at full hp once the shield is gone", () => {
-    manager.syncFromGameEngine([enemySnapshot({ hp: 100, maxHp: 100, shield: 25, maxShield: 50 })], null);
+    manager.syncFromGameEngine([enemySnapshot({ hp: 100, maxHp: 100, shield: 25, maxShield: 50 })]);
     expect(enemyBarFg(layer, 0).style.visibility).toBe("visible");
-    manager.syncFromGameEngine([enemySnapshot({ hp: 100, maxHp: 100, shield: 0, maxShield: 50 })], null);
+    manager.syncFromGameEngine([enemySnapshot({ hp: 100, maxHp: 100, shield: 0, maxShield: 50 })]);
     expect(enemyBarFg(layer, 0).style.visibility).toBe("hidden");
     expect(enemyBarBg(layer, 0).style.visibility).toBe("hidden");
     expect(shieldBarFg(layer, 0).style.visibility).toBe("hidden");
   });
 
   it("shows a boss hp bar only while the boss is damaged", () => {
-    manager.syncFromGameEngine([enemySnapshot({ id: 1, type: "boss", hp: 100, maxHp: 100 })], null);
+    manager.syncFromGameEngine([enemySnapshot({ id: 1, type: "boss", hp: 100, maxHp: 100 })]);
     expect(enemyBarFg(layer, 0).style.visibility).toBe("hidden");
-    manager.syncFromGameEngine([enemySnapshot({ id: 1, type: "boss", hp: 60, maxHp: 100 })], null);
+    manager.syncFromGameEngine([enemySnapshot({ id: 1, type: "boss", hp: 60, maxHp: 100 })]);
     expect(enemyBarFg(layer, 0).style.visibility).toBe("visible");
     expect(Number(enemyBarFg(layer, 0).getAttribute("width"))).toBeCloseTo(14.4);
   });
 
   it("hides leftover bars when the damaged enemy count drops", () => {
-    manager.syncFromGameEngine(
-      [enemySnapshot({ id: 1, hp: 50, maxHp: 100 }), enemySnapshot({ id: 2, hp: 40, maxHp: 100 })],
-      null,
-    );
+    manager.syncFromGameEngine([
+      enemySnapshot({ id: 1, hp: 50, maxHp: 100 }),
+      enemySnapshot({ id: 2, hp: 40, maxHp: 100 }),
+    ]);
     expect(enemyBarFg(layer, 1).style.visibility).toBe("visible");
     // Second enemy now at full hp: only the first bar stays up.
-    manager.syncFromGameEngine(
-      [enemySnapshot({ id: 1, hp: 50, maxHp: 100 }), enemySnapshot({ id: 2, hp: 100, maxHp: 100 })],
-      null,
-    );
+    manager.syncFromGameEngine([
+      enemySnapshot({ id: 1, hp: 50, maxHp: 100 }),
+      enemySnapshot({ id: 2, hp: 100, maxHp: 100 }),
+    ]);
     expect(enemyBarFg(layer, 1).style.visibility).toBe("hidden");
   });
 });

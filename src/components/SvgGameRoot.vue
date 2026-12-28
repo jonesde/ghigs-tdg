@@ -1240,7 +1240,7 @@ function drawSnapshot(snapshot: SimulationSnapshot, frameStartedAt: number, fram
   );
   const effectsMs = spanEnd(perfEnabled, "render.effects", effectsStartedAt);
   const overlayStartedAt = spanStart(perfEnabled);
-  if (!webglWorld) uiOverlayManager.syncFromGameEngine(snapshot.enemies, selectedTower, snapshot.towers);
+  if (!webglWorld) uiOverlayManager.syncFromGameEngine(snapshot.enemies, snapshot.towers);
   uiOverlayManager.syncWaveTopTowers(
     snapshot.towers,
     snapshot.meta.waveTopTowers,

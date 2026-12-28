@@ -185,11 +185,7 @@ export class UiOverlayManager {
     }
   }
 
-  syncFromGameEngine(
-    enemies: EnemySnapshot[],
-    _selectedTower: TowerSnapshot | null,
-    towers: TowerSnapshot[] = [],
-  ): void {
+  syncFromGameEngine(enemies: EnemySnapshot[], towers: TowerSnapshot[] = []): void {
     let barIndex = 0;
     let bossIndex = 0;
     let hpBarGroup = 0;
@@ -343,11 +339,10 @@ export class UiOverlayManager {
     simSeconds: number,
     baseCenter: { x: number; y: number } | null = null,
   ): void {
-    const towerById = new Map<string, TowerSnapshot>();
-    for (const tower of towers) towerById.set(tower.id, tower);
-
     let medalIndex = 0;
-    if (waveTopTowers) {
+    if (waveTopTowers?.length) {
+      const towerById = new Map<string, TowerSnapshot>();
+      for (const tower of towers) towerById.set(tower.id, tower);
       for (const entry of waveTopTowers) {
         if (medalIndex >= this.waveTopMedalPool.length) break;
         if (simSeconds - entry.simSeconds > getGameContent().economy.betweenWavesTimer) continue;

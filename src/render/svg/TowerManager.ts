@@ -226,10 +226,6 @@ class TowerRenderProxy {
     this.el = el;
   }
 
-  getEl(): SVGUseElement {
-    return this.el;
-  }
-
   sync(tower: TowerSnapshot, animation: MapThemeAnimation | null, dt: number): void {
     this.el.style.visibility = "visible";
     this.el.style.opacity = tower.isGhost ? String(getGameContent().towers.tuning.ghostOpacity) : "1";

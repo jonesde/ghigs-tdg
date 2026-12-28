@@ -88,10 +88,6 @@ class EnemyRenderProxy {
     this.el = el;
   }
 
-  getEl(): SVGUseElement {
-    return this.el;
-  }
-
   sync(enemy: EnemySnapshot, visual: EnemyVisualMeta | null, healerVisual: EnemyVisualMeta | null): void {
     if (!this.active) {
       this.lastSpriteId = "";

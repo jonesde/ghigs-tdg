@@ -87,10 +87,6 @@ export class EnemySpriteLayer {
     this.pops.blendMode = "add";
   }
 
-  setTextures(textures: ThemeTextureSet): void {
-    this.textures = textures;
-  }
-
   // Called once per new snapshot: advances every track and retires the enemies
   // the snapshot no longer carries.
   ingest(enemies: EnemySnapshot[]): void {
