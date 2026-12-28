@@ -284,8 +284,11 @@ export const useUiStore = defineStore("ui", {
       dispatchCommand({ commandId: 0, type: "action:debug", kind: "setDebugPhysics", amount: 0 });
     },
 
+    // The commander can be started before the run, on its own screen, and its worker is
+    // already running: losing the selection here would leave it on with nothing to stop it.
     initForRun(savedState: Partial<UiStateShape> | null) {
-      this.$state = { ...defaultUiState(), ...(savedState || {}) };
+      const { enemyCommander, chatLog, llmTraceLog } = this;
+      this.$state = { ...defaultUiState(), enemyCommander, chatLog, llmTraceLog, ...(savedState || {}) };
     },
   },
 });

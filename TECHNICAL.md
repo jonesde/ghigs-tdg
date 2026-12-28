@@ -126,7 +126,8 @@ Do not call `Math.random()` or `Date.now()` in `src/sim`.
 `SvgGameRoot.vue` creates the sim worker and posts `init` (persist state, theme bundle, map index or custom map
 params, and an optional run checkpoint). Each run has a new worker, so `runId` and `workerGeneration` start over and
 cannot tell two runs apart; `resetSnapshotMirror()` clears the main-thread copies when the worker is created and on
-unmount. Disposal has one owner per leave: the router guard in `router/index.ts` posts `lifecycle:dispose`, waits for
+unmount, and `forgetRelayRun()` does the same for the commander relay. `uiStore.initForRun` runs there too, before the
+worker loads; it keeps the commander selection, which can be made before the run. Disposal has one owner per leave: the router guard in `router/index.ts` posts `lifecycle:dispose`, waits for
 `disposed` (with a timeout), terminates, and clears `gameStore.worker`. `SvgGameRoot.onUnmounted` repeats that only
 while `gameStore.worker` still names its worker. `GameScreen` never disposes.
 
@@ -479,7 +480,7 @@ the map catalog (`maps`), merged by `resolveThemeMaps` so each world has its own
 ## Enemy Commanders
 
 An optional brain steers enemies through `llm:*` commands (hold, route, siege a tower, targeting, spawn order).
-`commanders/relay.ts` polls `getLatestSnapshot()` at about 4 Hz, posts a reduced `CommanderSnapshotSlice` to the
+`commanders/relay.ts` polls `getLatestSnapshot()` at about 4 Hz while the run is playing or paused, posts a reduced `CommanderSnapshotSlice` to the
 commander worker, and dispatches returned commands. Brains are pure functions of observation and memory:
 Sergeant Stubby (hold, then rush), Commander Stubbs (siege the strongest tower ahead), and the LLM brain.
 

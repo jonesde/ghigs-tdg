@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import type { RouteRecordRaw } from "vue-router";
 import { createMemoryHistory, createRouter } from "vue-router";
 import EndScreen from "@/components/EndScreen.vue";
-import { customProgressiveMapIndex, customRandomMapIndex, GameState } from "@/sim/GameRunState.js";
+import { customProgressiveMapIndex, customRandomMapIndex } from "@/sim/GameRunState.js";
 import { useGameStore } from "@/stores/game.js";
 import { usePersistStore } from "@/stores/persist.js";
 import { useUiStore } from "@/stores/ui.js";
@@ -193,7 +193,7 @@ describe("EndScreen", () => {
       expect(gameStore.mapIndex).toBe(1);
       expect(gameStore.map.regionId).toBe(0);
       expect(gameStore.map.level).toBe(2);
-      expect(gameStore.state).toBe(GameState.PLAYING);
+      expect(gameStore.isInGame).toBe(true);
     });
 
     it("hides the button while the next map is still locked", () => {

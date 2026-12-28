@@ -35,6 +35,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
+import { forgetRelayRun } from "@/commanders/relay.js";
 import { currentBuildTile } from "@/composables/buildTile.js";
 import { useInput } from "@/composables/Input.js";
 import { progressivePlacementCommand, rotateProgressiveBlockAt } from "@/composables/progressivePlacement.js";
@@ -1282,6 +1283,9 @@ onMounted(async () => {
   host = new MainThreadHostBindings(sound);
 
   resetSnapshotMirror();
+  forgetRelayRun();
+  // Before the worker loads, so an overlay the player opens meanwhile stays open.
+  uiStore.initForRun(null);
   worker = new GameWorker();
   gameStore.setWorker(worker);
   worker.addEventListener("message", handleWorkerMessage);

@@ -3,7 +3,7 @@ import { createPinia, setActivePinia } from "pinia";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { nextTick } from "vue";
 import SvgGameRoot from "@/components/SvgGameRoot.vue";
-import type { GameEngine } from "@/sim/GameEngine.js";
+import { GameEngine } from "@/sim/GameEngine.js";
 import { progressiveConfigFromMap } from "@/sim/grid/ProgressiveMap.js";
 import { ParticleSystem } from "@/sim/ParticleSystem.js";
 import type { SimulationSnapshot } from "@/sim/SimulationSnapshot.js";
@@ -11,8 +11,14 @@ import { buildSnapshot } from "@/sim/SnapshotSerializer.js";
 import { getLatestSnapshot } from "@/sim/SnapshotStore.js";
 import { useGameStore } from "@/stores/game.js";
 import { useMapThemeStore } from "@/stores/mapTheme.js";
+import { useUiStore } from "@/stores/ui.js";
 import { createTestEngine } from "../../helpers/engine-snapshot.js";
-import { mockDefaultTheme } from "../../helpers/mock-stores.js";
+import {
+  createTestPersistState,
+  createTestThemeBundle,
+  MockHostBindings,
+  mockDefaultTheme,
+} from "../../helpers/mock-stores.js";
 
 interface StubWorker {
   posted: { type: string; frameId?: number }[];
@@ -149,6 +155,26 @@ describe("SvgGameRoot", () => {
     };
     await settle();
     expect(readWidth).not.toHaveBeenCalled();
+  });
+
+  it("keeps a pause menu opened while the worker loads, and leaves the engine's pause alone", async () => {
+    const wrapper = await mountRun();
+    const uiStore = useUiStore();
+    uiStore.openPauseMenu();
+    // The engine load is the last thing that touched the UI state before this fix.
+    const loadEvents = new MockHostBindings();
+    const loading = new GameEngine(createTestPersistState(), createTestThemeBundle(), loadEvents, 0);
+    loading.loadMap(0);
+    for (const event of loadEvents.uiEvents) {
+      currentWorker().target.dispatchEvent(new MessageEvent("message", { data: { type: "notifyUi", event } }));
+    }
+    deliver(buildSnapshot(loading, 0));
+    globalThis.flushRaf();
+    expect(uiStore.showPauseMenu).toBe(true);
+    uiStore.closePauseMenu();
+    expect(currentWorker().posted.filter((message) => message.type === "command")).toEqual([]);
+    expect(gameStore.state).toBe(loading.runState.state);
+    wrapper.unmount();
   });
 
   it("leaves the grid a layout change installed in place", async () => {

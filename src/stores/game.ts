@@ -463,7 +463,9 @@ export const useGameStore = defineStore("game", {
       this.mapIndex = mapIndex;
       this.map = mapData;
       this.grid = grid;
-      this.state = GameState.PLAYING;
+      // The engine starts paused. An overlay opened while the worker loads must not take
+      // the pause for its own: its toggle would reach the engine as the first unpause.
+      this.state = GameState.PAUSED;
       this.baseHealth = getGameContent().economy.startingBaseHealth;
       this.maxBaseHealth = getGameContent().economy.startingBaseHealth;
       const startingGoldByRegion = getGameContent().economy.startingGoldByRegion;

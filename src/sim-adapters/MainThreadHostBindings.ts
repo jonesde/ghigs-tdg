@@ -23,9 +23,6 @@ export class MainThreadHostBindings implements HostBindings {
   notifyUi(event: UiEvent): void {
     const uiStore = useUiStore();
     switch (event.type) {
-      case "initForRun":
-        uiStore.initForRun(null);
-        break;
       case "showNotification":
         uiStore.showNotification(event.message);
         break;

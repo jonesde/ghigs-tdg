@@ -21,10 +21,7 @@ export type SoundName =
 
 // Anything the sim needs to ask the host to do that isn't a sound, a persistence flush,
 // or a confirm dialog.
-export type UiEvent =
-  | { type: "initForRun"; mapIndex: number }
-  | { type: "showNotification"; message: string }
-  | { type: "endGame"; payload: EndScreenPayload };
+export type UiEvent = { type: "showNotification"; message: string } | { type: "endGame"; payload: EndScreenPayload };
 
 // What the sim emits when it needs the user to confirm something.
 // The host enriches with display data (themed tower name) and shows the dialog.

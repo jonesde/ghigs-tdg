@@ -411,8 +411,6 @@ export class GameEngine {
       randomMapParams: this.randomMapParams,
     };
 
-    this.host.notifyUi({ type: "initForRun", mapIndex });
-
     resetEnemyId();
 
     this.grid = new Grid(mapData);

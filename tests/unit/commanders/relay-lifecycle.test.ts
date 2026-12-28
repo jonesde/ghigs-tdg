@@ -8,6 +8,7 @@ import {
 import type { CommanderSnapshotSlice } from "@/commanders/protocol.js";
 import { peekClockHeldForTests, resetRelayForTests, startRelay, stopRelay } from "@/commanders/relay.js";
 import { dispatchCommand } from "@/sim/commandBus.js";
+import { GameState } from "@/sim/GameRunState.js";
 import { getLatestSnapshot } from "@/sim/SnapshotStore.js";
 
 vi.mock("@/sim/commandBus.js", () => ({ dispatchCommand: vi.fn(), advanceCommandBusEpoch: vi.fn() }));
@@ -66,7 +67,7 @@ function makeSnapshot(runId: number, enemyIds: number[], towerLevel: number, wav
     towers: [{ tileX: 1, tileY: 1, level: towerLevel }],
     spawnStates: [],
     navField: undefined,
-    meta: { runId, currentWave: wave },
+    meta: { runId, currentWave: wave, state: GameState.PLAYING },
   };
 }
 

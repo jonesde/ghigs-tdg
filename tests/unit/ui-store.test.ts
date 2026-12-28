@@ -384,6 +384,16 @@ describe("UiStore", () => {
       expect(store.showPauseMenu).toBe(false);
     });
 
+    it("keeps the commander that was started before the run, and its logs", () => {
+      store.enemyCommander = "stubby";
+      store.appendChatLog({ from: "player", text: "hello" });
+      store.appendLlmTrace({ responseText: "[]", commandSummary: "no commands" });
+      store.initForRun(null);
+      expect(store.enemyCommander).toBe("stubby");
+      expect(store.chatLog).toEqual([{ from: "player", text: "hello" }]);
+      expect(store.llmTraceLog).toEqual([{ responseText: "[]", commandSummary: "no commands" }]);
+    });
+
     it("overrides defaults with savedState fields", () => {
       store.initForRun({ showMinimap: true, debugPanelVisible: true });
       expect(store.showMinimap).toBe(true);

@@ -1,4 +1,5 @@
 import { advanceCommandBusEpoch, dispatchCommand } from "@/sim/commandBus.js";
+import { GameState } from "@/sim/GameRunState.js";
 import type { NavFieldSnapshotData, TowerSnapshot } from "@/sim/SimulationSnapshot.js";
 import { getLatestSnapshot } from "@/sim/SnapshotStore.js";
 import { useUiStore } from "@/stores/ui.js";
@@ -102,9 +103,18 @@ function sameEnemyIds(sent: number[], live: number[]): boolean {
   return true;
 }
 
+// Every run has its own sim worker, whose runId starts at 1 again, so the owner of that
+// worker (SvgGameRoot) calls this and the next snapshot counts as a new run.
+export function forgetRelayRun(): void {
+  cachedRunId = null;
+}
+
 function postObservation(): void {
   const snapshot = getLatestSnapshot();
   if (!snapshot || !commanderWorker) return;
+  // A finished run has nothing left to command, and every LLM observation is a paid request.
+  const runState = snapshot.meta.state;
+  if (runState !== GameState.PLAYING && runState !== GameState.PAUSED) return;
   // A run restart (engine reloaded a map) bumps runId. The gridLayout feed is
   // disabled once the worker caches the map, but each new run re-enables it — with
   // a different map in general, but possibly the *same* map on a replay. So the
