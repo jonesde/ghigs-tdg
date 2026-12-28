@@ -227,7 +227,7 @@ function flashElement(element: HTMLElement) {
 function showResetConfirm() {
   uiStore.showConfirm({
     title: "Reset Profile",
-    message: "This will permanently wipe all gems, unlocks, and progress. Are you sure?",
+    message: "This will permanently wipe all gems, unlocks, progress, and the saved run. Are you sure?",
     confirmLabel: "Reset",
     cancelLabel: "Cancel",
     onConfirm: () => {
@@ -470,7 +470,7 @@ function showRefundAllConfirm() {
 
     <div class="skill-footer">
       <button v-if="!uiStore.showSkillTree" class="refund-all-btn" @click="showRefundAllConfirm()">Refund All Gems</button>
-      <button class="reset-btn" @click="showResetConfirm()">Reset Profile</button>
+      <button v-if="!uiStore.showSkillTree" class="reset-btn" @click="showResetConfirm()">Reset Profile</button>
     </div>
   </div>
 </template>

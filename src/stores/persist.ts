@@ -19,6 +19,7 @@ import {
   ThemeProgressSchema,
 } from "@/content/schemas/persist.js";
 import { DEFAULT_THEME_ID } from "@/render/themes/index.js";
+import { storeRunCheckpoint } from "@/stores/runCheckpointStorage.js";
 import { useUiStore } from "@/stores/ui.js";
 
 const legacyStorageKeys = ["gempath_save_v1", "lol_ya_tdg_save_1"];
@@ -499,6 +500,8 @@ export const usePersistStore = defineStore("persist", {
 
     reset() {
       this.$state = defaultState();
+      // Continuing a run of the old profile would pay its gems and map progress into the new one.
+      storeRunCheckpoint(null);
       this.save();
     },
 

@@ -46,6 +46,28 @@ describe("SkillTree", () => {
     setActivePinia(createPinia());
   });
 
+  it("offers Refund All and Reset Profile only outside a run", async () => {
+    const { pinia, uiStore, router } = mountSkillTree();
+    const wrapper = mount(SkillTree, { global: { plugins: [router, pinia] } });
+    expect(wrapper.find(".refund-all-btn").exists()).toBe(true);
+    expect(wrapper.find(".reset-btn").exists()).toBe(true);
+    uiStore.showSkillTree = true;
+    await wrapper.vm.$nextTick();
+    expect(wrapper.find(".refund-all-btn").exists()).toBe(false);
+    expect(wrapper.find(".reset-btn").exists()).toBe(false);
+  });
+
+  it("drops the saved run when the profile is reset", async () => {
+    localStorage.setItem("ghigs_checkpoint_1", "{}");
+    const { pinia, persistStore, uiStore, router } = mountSkillTree();
+    persistStore.gems = 40;
+    const wrapper = mount(SkillTree, { global: { plugins: [router, pinia] } });
+    await wrapper.find(".reset-btn").trigger("click");
+    uiStore.executeConfirm();
+    expect(persistStore.gems).toBe(0);
+    expect(localStorage.getItem("ghigs_checkpoint_1")).toBeNull();
+  });
+
   it("renders all 8 tower types", () => {
     // biome-ignore lint/correctness/noUnusedVariables: unused stores from mount helper
     const { pinia, gameStore, persistStore, uiStore, router } = mountSkillTree();
