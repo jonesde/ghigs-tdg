@@ -51,6 +51,33 @@ shorter paths. On 30 wave seeds, the fresh greedy bot on map 1 went from a mean 
 21), ending mostly on the wave-20 boss. Of 24 mid, late, and full cells, 23 moved by a wave or less. One run per cell
 overstates a small change: the table's own cell went from 25 to 20.
 
+Basic and sniper specializations, late profile, on the code after the December 2026 decisions. Mean wave reached over
+eight wave seeds, wins of eight in brackets:
+
+| Specialization | Map 1 | Map 6 | Map 12 | Map 13 | Map 21 |
+|---|---|---|---|---|---|
+| basic Rapid (damage ×0.6) | 72 | 99 (7) | 80 | 87 | 68 (3) |
+| basic Heavy | 70 | 86 | 72 | 84 | 48 |
+| sniper Marksman | 66 | 69 | 69 | 70 | 45 |
+| sniper Piercer | 67 | 95 (7) | 100 (8) | 97 (7) | 47 |
+
+Candidate values, tried in a copy of the pack:
+
+| Candidate | Map 1 | Map 6 | Map 12 | Map 13 |
+|---|---|---|---|---|
+| Rapid damage ×0.5 | 69 | 86 | 72 | 85 |
+| Rapid damage ×0.42 | 68 | 72 | 67 | 76 |
+| Marksman damage ×1.15 | 66 | 68 | 69 | 75 |
+| Marksman damage ×1.3 | 66 | 76 (1) | 73 | 79 |
+| Piercer pierces 2 instead of 3 | 66 | 80 (3) | 72 | 79 (2) |
+| Piercer `pierceFalloff` 0.5 | 66 | 69 | 70 | 71 |
+
+Map 21 (region 2, level 9) decides most runs early, whatever the specialization: they end on the bosses of wave 18 or 33.
+
+With every wave spawned within 60 s, the fully unlocked greedy bot clears each wave from 60 to 100 before its 90 s timer
+on Maps 1 and 13. Before, 123 of its 160 waves from 90 to 99 ran out of time. Wave 100 takes 61 s instead of about 120. The
+wave a late run ends on did not move.
+
 Players who read the board (snipers for armored bosses, a tower on the base approach for flyers) land where the
 targets ask. The greedy bot is the floor: it keeps buying level-3 basics, which bosses and armored waves outlast.
 Map 11 (bastion, level 11) and map 9's serpentine are the hardest boards of the region for every strategy.
@@ -106,5 +133,8 @@ Map 11 (bastion, level 11) and map 9's serpentine are the hardest boards of the 
   long, wide corridors and the level-12 armor eats its smaller hits.
 - Ground-only single-type bots (cannon, railgun) die when flyers arrive at wave 12. That is a correct constraint.
 - A boss leak is still the main variance in a run.
-- Late basic Rapid outruns its target on Map 12: wave 97 now, a win before the December 2026 fixes, against 60–80 for
-  the profile and 71 for Heavy. On Map 1 the two stay within three waves of each other.
+- Late Rapid, and Heavy to a lesser degree, outrun the 60–80 target on Maps 6 and 13; Rapid is at its edge on Map 12.
+- Late Piercer wins Maps 6, 12, and 13 outright, because each of its three hits deals full damage. Marksman is on target.
+- Lightning-only on Map 13 ends 11 waves earlier since the stun cap charges only added time (63 to 52). Its towers stun
+  about twice as long, which holds the crowd and the bosses back past the 90 s wave timer, so waves pile up. On the other
+  maps it moved by about two waves or less, Map 12 aside, whose runs vary from 31 to 66.
