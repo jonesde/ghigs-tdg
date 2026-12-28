@@ -32,7 +32,8 @@ export const EconomyContentSchema = z
     difficultyMultGemBase: z.number(),
     mapGemMultipliers: z.array(z.number()).length(36),
     firstTimeMilestoneMult: z.number(),
-    firstFullClearMult: z.number(),
+    // Times the gems of the run, paid on top of them: 2 makes the first full clear pay 3 times as much.
+    firstFullClearBonusMult: z.number(),
     generalAddonGemCosts: z.object({
       extraHealth: z.tuple([z.number(), z.number(), z.number()]),
       startingGold: z.tuple([z.number(), z.number(), z.number()]),

@@ -1132,7 +1132,7 @@ export class GameEngine {
           breakdown.bossKills.afterFirstTime +
           breakdown.milestones.afterFirstTime +
           breakdown.waveCompletion.afterFirstTime;
-        const bonus = subtotal * getGameContent().economy.firstFullClearMult;
+        const bonus = subtotal * getGameContent().economy.firstFullClearBonusMult;
         this.runState.gemBreakdown.firstClearBonus = bonus;
         this.awardRunGems(bonus);
         persistMarkFirstClear(this.persistState, this.themeId, this.runState.mapIndex);

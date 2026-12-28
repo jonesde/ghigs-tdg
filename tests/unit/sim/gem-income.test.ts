@@ -2,8 +2,8 @@
 /** @vitest-environment node */
 
 // Wave clears, pre-emptive expiry, and debug wave jumps do not pay gems.
-// Wave 15 still pays the first-time milestone only. A first full clear doubles
-// boss, milestone, and completion gems, with no per-wave term in that sum.
+// Wave 15 still pays the first-time milestone only. A first full clear adds twice
+// the boss, milestone, and completion gems, with no per-wave term in that sum.
 
 import { describe, expect, it } from "vitest";
 import { getGameContent } from "@/content/gameContent.js";
@@ -46,7 +46,7 @@ describe("wave clear gem income", () => {
     expect(engine.persistState.gems).toBeGreaterThanOrEqual(milestoneGems[15] * 2);
   });
 
-  it("doubles boss, milestone, and completion gems on a first full clear", () => {
+  it("adds twice the boss, milestone, and completion gems on a first full clear", () => {
     const engine = initEngine(0);
     engine.onWaveCleared(15);
     engine.waveManager.currentWave = getGameContent().economy.victoryWave;
@@ -57,7 +57,8 @@ describe("wave clear gem income", () => {
       breakdown.bossKills.afterFirstTime +
       breakdown.milestones.afterFirstTime +
       breakdown.waveCompletion.afterFirstTime;
-    expect(breakdown.firstClearBonus).toBe(subtotal * 2);
+    expect(breakdown.firstClearBonus).toBe(subtotal * getGameContent().economy.firstFullClearBonusMult);
+    expect(engine.runState.runGemsEarned).toBe(subtotal * 3);
     expect(breakdown.milestones.afterFirstTime).toBe(milestoneGems[15] * 2);
     expect(engine.persistState.runHistory[engine.persistState.runHistory.length - 1].gems).toBe(
       engine.runState.runGemsEarned,

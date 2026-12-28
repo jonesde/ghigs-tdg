@@ -285,7 +285,8 @@ Mechanisms here; numbers and reasons in `plans/BalanceNotes.md`.
 - Gems: milestones (waves 15/30/50, doubled the first time per map), boss kills, and the end-of-run bonus
   (`wave / 10 × bonusGemBase ^ (wave / 10)`, rounded down), all scaled by the map gem multiplier and difficulty. The
   difficulty that counts is the lowest one an enemy of the run spawned at (`lowestDifficultyTick`, saved in the
-  checkpoint), or the current one when that is lower. Wave clears pay no gems.
+  checkpoint), or the current one when that is lower. The first full clear of a map adds `firstFullClearBonusMult` × the
+  run's gems on top, so it pays 3× in total. Wave clears pay no gems.
 
 ### Map sites
 
