@@ -562,13 +562,12 @@ describe("Enemy", () => {
       expect(enemy.burnStack[0]!.timer).toBeCloseTo(3.0, 4);
     });
 
-    it("stacks independent burns instead of overwriting", () => {
+    it("adds up the burns of different towers, equal ones included", () => {
       const enemy = new Enemy("minion", 1, 0, grid, 1, 0);
-      enemy.applyBurn(10, 5.0);
-      enemy.applyBurn(5, 3.0);
-      expect(enemy.burnStack).toHaveLength(2);
-      const totalDps = enemy.burnStack.reduce((sum, burnEntry) => sum + burnEntry.dps, 0);
-      expect(totalDps).toBe(15);
+      enemy.applyBurn(10, 5.0, "tower-a");
+      enemy.applyBurn(10, 5.0, "tower-b");
+      enemy.applyBurn(5, 3.0, "tower-c");
+      expect(enemy.burnStack.map((entry) => entry.dps)).toEqual([10, 10, 5]);
     });
 
     it("tracks the inflicting tower id on the stack", () => {
@@ -577,20 +576,31 @@ describe("Enemy", () => {
       expect(enemy.burnStack[0]!.sourceTowerId).toBe("tower-3");
     });
 
-    it("updates the source tower when refreshing a similar stack", () => {
+    it("keeps one burn per tower: the later one, unless more of the running one is left", () => {
       const enemy = new Enemy("minion", 1, 0, grid, 1, 0);
       enemy.applyBurn(5, 1.0, "tower-a");
-      enemy.applyBurn(5, 3.0, "tower-b");
-      expect(enemy.burnStack).toHaveLength(1);
-      expect(enemy.burnStack[0]!.timer).toBeCloseTo(3.0, 4);
-      expect(enemy.burnStack[0]!.sourceTowerId).toBe("tower-b");
+      enemy.applyBurn(5, 3.0, "tower-a");
+      expect(enemy.burnStack).toEqual([{ dps: 5, timer: 3, sourceTowerId: "tower-a" }]);
+      enemy.applyBurn(4, 3.0, "tower-a");
+      expect(enemy.burnStack).toEqual([{ dps: 5, timer: 3, sourceTowerId: "tower-a" }]);
+      enemy.applyBurn(20, 3.0, "tower-a");
+      expect(enemy.burnStack).toEqual([{ dps: 20, timer: 3, sourceTowerId: "tower-a" }]);
+      enemy.burnStack[0]!.timer = 0.1;
+      enemy.applyBurn(4, 3.0, "tower-a");
+      expect(enemy.burnStack).toEqual([{ dps: 4, timer: 3, sourceTowerId: "tower-a" }]);
     });
 
-    it("keeps the previous source when refreshing without a source id", () => {
+    it("replaces the weakest burn at the cap, never a stronger one", () => {
+      const { maxBurnStacks } = getGameContent().enemies;
       const enemy = new Enemy("minion", 1, 0, grid, 1, 0);
-      enemy.applyBurn(5, 1.0, "tower-a");
-      enemy.applyBurn(5, 3.0);
-      expect(enemy.burnStack[0]!.sourceTowerId).toBe("tower-a");
+      for (let towerIndex = 0; towerIndex < maxBurnStacks; towerIndex++) {
+        enemy.applyBurn(10 + towerIndex, 3.0, `tower-${towerIndex}`);
+      }
+      enemy.applyBurn(9, 3.0, "weaker");
+      expect(enemy.burnStack.some((entry) => entry.sourceTowerId === "weaker")).toBe(false);
+      enemy.applyBurn(12, 3.0, "stronger");
+      expect(enemy.burnStack).toHaveLength(maxBurnStacks);
+      expect(enemy.burnStack[0]).toEqual({ dps: 12, timer: 3, sourceTowerId: "stronger" });
     });
   });
 

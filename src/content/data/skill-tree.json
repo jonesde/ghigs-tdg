@@ -16,7 +16,7 @@
     },
     "cannon": {
       "A": { "name": "Fragmentation", "desc": "Splash 25/50/80% wider; shrapnel ignores 60% of enemy armor." },
-      "B": { "name": "Napalm", "desc": "Shots set enemies burning; burn ignores shields and armor." }
+      "B": { "name": "Napalm", "desc": "Shots set enemies burning; burn ignores shields and armor, and burns from up to 5 towers add up." }
     },
     "lightning": {
       "A": { "name": "Overload", "desc": "Adds 2 chain targets per tier with +20% damage." },

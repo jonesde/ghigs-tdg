@@ -228,7 +228,7 @@ spawn weighting, and UI.
   per-spawn pending queue.
 - Stun and slow are budgeted per enemy: the stun time that hits add is capped per one-second window (bosses reduced
   first; a stun that ends no later than the running one costs nothing), and the slow stack product is floored at
-  `minSlowFactor`.
+  `minSlowFactor`. Burns do add up: one per tower, for at most `maxBurnStacks` towers.
 - A wave ends by full clear (`onWaveCleared`: clear gold, checkpoint, medals, maybe a placement hold) or by its timer
   (`onWaveExpired`: straight into the next wave). Both pay milestone and best-wave progress. The victory wave
   cannot expire until it has emitted every enemy, since no later wave would carry its queue.

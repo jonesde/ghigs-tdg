@@ -560,13 +560,14 @@ export class Enemy {
   }
 
   applyBurn(dps: number, duration: number, sourceTowerId?: string) {
-    // Same/similar DPS refreshes duration; otherwise stack up to enemies.maxBurnStacks,
-    // replacing the lowest-DPS entry when full so weak ticks cannot crowd out strong ones.
-    const similarEntry = this.burnStack.find((entry) => Math.abs(entry.dps - dps) < 1e-6);
-    if (similarEntry) {
-      similarEntry.timer = Math.max(similarEntry.timer, duration);
-      // The latest application owns the refreshed stack, so its tower is credited.
-      similarEntry.sourceTowerId = sourceTowerId ?? similarEntry.sourceTowerId;
+    // One burn per tower, and the burns of different towers add up to enemies.maxBurnStacks.
+    // A tower's weaker hit leaves its running burn alone while that has more damage left to
+    // deal. When full, the weakest burn makes room, so weak ones cannot crowd out strong ones.
+    const towerEntry = this.burnStack.find((entry) => entry.sourceTowerId === sourceTowerId);
+    if (towerEntry) {
+      if (dps * duration < towerEntry.dps * towerEntry.timer) return;
+      towerEntry.dps = dps;
+      towerEntry.timer = duration;
       return;
     }
     if (this.burnStack.length < getGameContent().enemies.maxBurnStacks) {

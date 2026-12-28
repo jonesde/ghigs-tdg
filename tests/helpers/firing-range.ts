@@ -20,12 +20,18 @@ export function firingRange(towerType: string, level: number, addons: number[]) 
   unlocked.levels = unlocked.levels.map(() => true);
   unlocked.variantB = [true, true, true];
   unlocked.addons = [0, 1, 2].map((index) => addons.includes(index));
-  const tower = new Tower(towerType, 5, 5, save, grid);
-  tower.id = "tower-1";
-  while (tower.level < level) {
-    if (tower.level === 4) tower.specialize("B", save, 1);
-    else tower.doUpgrade(save, 1);
-  }
+  const towers: Tower[] = [];
+  const buildTower = (): Tower => {
+    const built = new Tower(towerType, 5, 5, save, grid);
+    towers.push(built);
+    built.id = `tower-${towers.length}`;
+    while (built.level < level) {
+      if (built.level === 4) built.specialize("B", save, 1);
+      else built.doUpgrade(save, 1);
+    }
+    return built;
+  };
+  const tower = buildTower();
   const placeAt = (offsetX: number, offsetY: number): Enemy => {
     const enemy = enemyManager.spawn("minion", 1, 0, 1)!;
     enemy.x = tower.x + offsetX;
@@ -34,9 +40,9 @@ export function firingRange(towerType: string, level: number, addons: number[]) 
     enemy.maxHp = 1e6;
     return enemy;
   };
-  const fireAt = (enemy: Enemy, seconds: number): void => {
-    tower.fire({ kind: "enemy", x: enemy.x, y: enemy.y, id: enemy.id }, projectileManager, sound);
+  const fireAt = (enemy: Enemy, seconds: number, shooter = tower): void => {
+    shooter.fire({ kind: "enemy", x: enemy.x, y: enemy.y, id: enemy.id }, projectileManager, sound);
     for (let elapsed = 0; elapsed < seconds; elapsed += fixedDeltaSeconds) projectileManager.update(fixedDeltaSeconds);
   };
-  return { placeAt, fireAt, projectileManager };
+  return { placeAt, fireAt, buildTower, projectileManager };
 }
