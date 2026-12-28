@@ -140,6 +140,41 @@ describe("PauseMenu", () => {
     expect(wrapper.text()).toContain(gemsShownAt(4));
   });
 
+  it("puts the difficulty back when a touch on the slider turns into scrolling the menu", async () => {
+    const { pinia, persistStore, router } = mountPauseMenu();
+    const sentTicks: number[] = [];
+    setCommandDispatcher({
+      dispatch: (command) => {
+        if (command.type === "action:setDifficulty") sentTicks.push(command.tick);
+      },
+    });
+    persistStore.setDifficultyTick(3);
+    const wrapper = mount(PauseMenu, { global: { plugins: [router, pinia] } });
+    const slider = wrapper.find('input[type="range"]');
+    const sliderElement = slider.element as HTMLInputElement;
+
+    await slider.trigger("pointerdown");
+    await slider.setValue("11");
+    await slider.trigger("pointercancel");
+    expect(persistStore.difficulty.multiplierTick).toBe(3);
+    expect(sliderElement.value).toBe("3");
+    expect(sentTicks).toEqual([11, 3]);
+
+    // The cancel can come before the slider has drawn the touch.
+    slider.trigger("pointerdown");
+    slider.setValue("0");
+    await slider.trigger("pointercancel");
+    expect(sliderElement.value).toBe("3");
+    expect(sentTicks).toEqual([11, 3, 0, 3]);
+
+    await slider.trigger("pointerdown");
+    await slider.setValue("7");
+    await slider.trigger("pointerup");
+    expect(persistStore.difficulty.multiplierTick).toBe(7);
+    expect(sentTicks.at(-1)).toBe(7);
+    setCommandDispatcher(null);
+  });
+
   it("Resume button calls closePauseMenu", async () => {
     // biome-ignore lint/correctness/noUnusedVariables: unused stores from mount helper
     const { pinia, gameStore, persistStore, uiStore, router } = mountPauseMenu();

@@ -23,10 +23,23 @@ const gemMult = computed(() => {
   return 1 + difficultyMultGemBase * difficultyMultTick * paidTick;
 });
 
-function onDifficultyInput(event: Event) {
-  const target = event.target as HTMLInputElement;
-  persistStore.setDifficultyTick(parseInt(target.value, 10));
+function setRunDifficulty(tick: number) {
+  persistStore.setDifficultyTick(tick);
   dispatchCommand({ commandId: 0, type: "action:setDifficulty", tick: persistStore.getDifficultyTick() });
+}
+
+function onDifficultyInput(event: Event) {
+  setRunDifficulty(parseInt((event.target as HTMLInputElement).value, 10));
+}
+
+let tickAtPointerDown = 0;
+
+// A swipe that starts on the slider moves it at the first touch. When the browser then takes
+// the touch to scroll the menu, the player meant no change, and an enemy spawning at a lower
+// difficulty would cut the gems of the whole run.
+function onDifficultyPointerCancel(event: PointerEvent) {
+  setRunDifficulty(tickAtPointerDown);
+  (event.target as HTMLInputElement).value = String(tickAtPointerDown);
 }
 
 function closeMenu() {
@@ -83,6 +96,8 @@ function handleCommanderChange(event: Event) {
           :value="diffTick"
           class="diff-slider"
           aria-label="Difficulty"
+          @pointerdown="tickAtPointerDown = diffTick"
+          @pointercancel="onDifficultyPointerCancel"
           @input="onDifficultyInput"
           aria-describedby="run-difficulty-note"
         />
