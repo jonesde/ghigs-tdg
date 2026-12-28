@@ -1,5 +1,7 @@
 import { defineStore } from "pinia";
+import type { ZodType } from "zod";
 import {
+  DEFAULT_LLM_SYSTEM_PROMPT,
   DEFAULT_REQUEST_TIMEOUT_MS,
   DEFAULT_TEMPERATURE_REASONING_OFF,
   DEFAULT_TEMPERATURE_REASONING_ON,
@@ -10,13 +12,21 @@ import {
   normalizeTemperature,
 } from "@/commanders/llm/types.js";
 import { getGameContent } from "@/content/gameContent.js";
-import { PersistStateSchema } from "@/content/schemas/persist.js";
+import {
+  GeneralAddonsSchema,
+  LlmCommanderConfigSchema,
+  PersistStateSchema,
+  ThemeProgressSchema,
+} from "@/content/schemas/persist.js";
 import { DEFAULT_THEME_ID } from "@/render/themes/index.js";
 import { useUiStore } from "@/stores/ui.js";
 
 const legacyStorageKeys = ["gempath_save_v1", "lol_ya_tdg_save_1"];
 export const storageKey = "ghigs_save_1";
+export const backupStorageKey = "ghigs_save_1_backup";
 const currentSaveVersion = 7;
+// Shown while the menu is still loading, so it stays up longer than an in-game toast.
+const loadNoticeMs = 15000;
 
 export interface TowerUnlocks {
   levels: boolean[];
@@ -46,7 +56,7 @@ export interface GeneralAddons {
   startingGold: number | null;
   // Sell Flexibility is one purchase with two mutually exclusive positions, so this
   // single field is the whole of its state: a mode means bought and in effect, null
-  // means not bought. See migrateV6ToV7.
+  // means not bought. See mergeSellPurchases.
   sellActive: string | null;
   upgradeCostReduction: number | null;
   terrainHeightBonus: number | null;
@@ -84,6 +94,14 @@ interface PersistStateShape {
   soundEnabled: boolean;
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function asRecord(value: unknown): Record<string, unknown> {
+  return isRecord(value) ? value : {};
+}
+
 function blankTower(): TowerUnlocks {
   return {
     levels: [true, true, false, false, false, false, false],
@@ -93,15 +111,16 @@ function blankTower(): TowerUnlocks {
   };
 }
 
-function mergeTowerUnlocks(saved: TowerUnlocks): TowerUnlocks {
-  const base = blankTower();
-  const merged: TowerUnlocks = { levels: [], variantA: [], variantB: [], addons: [] };
+function mergeTowerUnlocks(saved: unknown): TowerUnlocks {
+  const merged = blankTower();
+  const savedTiers = asRecord(saved);
   for (const key of ["levels", "variantA", "variantB", "addons"] as const) {
-    const baseArr = base[key];
-    const savedArr = saved[key] ?? [];
-    const length = Math.max(baseArr.length, savedArr.length);
-    for (let i = 0; i < length; i++) {
-      merged[key][i] = savedArr[i] ?? baseArr[i] ?? false;
+    const savedFlags = savedTiers[key];
+    if (!Array.isArray(savedFlags)) continue;
+    const length = Math.max(merged[key].length, savedFlags.length);
+    for (let index = 0; index < length; index++) {
+      const saved = savedFlags[index];
+      merged[key][index] = typeof saved === "boolean" ? saved : (merged[key][index] ?? false);
     }
   }
   return merged;
@@ -187,10 +206,26 @@ function defaultState(): PersistStateShape {
 }
 
 function mergeWithDefaults<T>(defaults: T, parsed: unknown): T {
-  if (typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)) {
-    return { ...defaults, ...(parsed as Record<string, unknown>) } as T;
-  }
-  return defaults;
+  return { ...defaults, ...asRecord(parsed) };
+}
+
+function blankCommander(): LlmCommanderConfig {
+  return {
+    id: generateCommanderId(),
+    name: "Commander",
+    endpointUrl: "",
+    token: "",
+    modelName: "",
+    contextLimit: 32768,
+    commanderInstructions: "",
+    systemPrompt: DEFAULT_LLM_SYSTEM_PROMPT,
+    requestTimeoutMs: DEFAULT_REQUEST_TIMEOUT_MS,
+    pauseForCommander: false,
+    decisionIntervalMs: normalizeDecisionIntervalMs(undefined),
+    reasoningEnabled: false,
+    temperatureReasoningOff: DEFAULT_TEMPERATURE_REASONING_OFF,
+    temperatureReasoningOn: DEFAULT_TEMPERATURE_REASONING_ON,
+  };
 }
 
 function generateCommanderId(): string {
@@ -241,8 +276,6 @@ function fillCommanderTimeouts(commanders: unknown): LlmCommanderConfig[] {
 // Save v4 and earlier kept map progress at the top level. Pre-world saves are
 // visual-theme-only, so that progress belongs to the default world's bucket.
 function legacyThemeProgress(parsed: Record<string, unknown>): ThemeProgress {
-  const asRecord = (value: unknown): Record<string, unknown> =>
-    typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
   return {
     highestUnlockedMap: typeof parsed.highestUnlockedMap === "number" ? parsed.highestUnlockedMap : 0,
     bestWaves: asRecord(parsed.bestWaves) as Record<string, number>,
@@ -286,27 +319,9 @@ function stripLegacyProgressFields(shape: PersistStateShape): void {
   delete record.firstClears;
 }
 
-function migrateV1ToV2(parsed: Record<string, unknown>): PersistStateShape {
-  const defaults = defaultState();
-  const result: PersistStateShape = { ...defaults, ...parsed, saveVersion: currentSaveVersion };
-  result.difficulty = mergeWithDefaults(defaults.difficulty, parsed.difficulty);
-  result.generalAddons = mergeWithDefaults(defaults.generalAddons, parsed.generalAddons);
-  result.themeProgress = mergedThemeProgress(parsed);
-  result.activeWaves = migrateActiveWaves(parsed.activeWaves);
-  stripLegacyProgressFields(result);
-  result.runHistory = Array.isArray(parsed.runHistory) ? parsed.runHistory : defaults.runHistory;
-  result.unlocked = mergeWithDefaults(defaults.unlocked, parsed.unlocked) as Record<string, TowerUnlocks>;
-  for (const towerId of Object.keys(defaults.unlocked)) {
-    if (result.unlocked[towerId]) {
-      result.unlocked[towerId] = mergeTowerUnlocks(result.unlocked[towerId]);
-    }
-  }
-  result.llmCommanders = fillCommanderTimeouts(result.llmCommanders);
-  result.baseUnlocks = mergeBaseUnlocks(result.baseUnlocks);
-  return result;
-}
-
-function migrateCurrentVersion(parsed: Record<string, unknown>): PersistStateShape {
+// Fills whatever the saved document lacks from the defaults, whichever version wrote it.
+// v5 moved the top-level map progress into themeProgress; v6 added baseUnlocks.
+function mergeSavedDocument(parsed: Record<string, unknown>): PersistStateShape {
   const defaults = defaultState();
   const result: PersistStateShape = { ...defaults, ...parsed };
   result.difficulty = mergeWithDefaults(defaults.difficulty, parsed.difficulty);
@@ -315,115 +330,104 @@ function migrateCurrentVersion(parsed: Record<string, unknown>): PersistStateSha
   result.activeWaves = migrateActiveWaves(parsed.activeWaves);
   stripLegacyProgressFields(result);
   result.runHistory = Array.isArray(parsed.runHistory) ? parsed.runHistory : defaults.runHistory;
-  result.unlocked = mergeWithDefaults(defaults.unlocked, parsed.unlocked) as Record<string, TowerUnlocks>;
+  result.unlocked = { ...asRecord(parsed.unlocked) } as Record<string, TowerUnlocks>;
   for (const towerId of Object.keys(defaults.unlocked)) {
-    if (result.unlocked[towerId]) {
-      result.unlocked[towerId] = mergeTowerUnlocks(result.unlocked[towerId]);
-    }
-  }
-  result.llmCommanders = fillCommanderTimeouts(result.llmCommanders);
-  result.baseUnlocks = mergeBaseUnlocks(result.baseUnlocks);
-  return result;
-}
-
-function migrateV2ToV3(parsed: Record<string, unknown>): PersistStateShape {
-  const defaults = defaultState();
-  const result: PersistStateShape = { ...defaults, ...parsed };
-  result.difficulty = mergeWithDefaults(defaults.difficulty, parsed.difficulty);
-  result.generalAddons = mergeWithDefaults(defaults.generalAddons, parsed.generalAddons);
-  result.themeProgress = mergedThemeProgress(parsed);
-  result.activeWaves = migrateActiveWaves(parsed.activeWaves);
-  stripLegacyProgressFields(result);
-  result.runHistory = Array.isArray(parsed.runHistory) ? parsed.runHistory : defaults.runHistory;
-  result.unlocked = mergeWithDefaults(defaults.unlocked, parsed.unlocked) as Record<string, TowerUnlocks>;
-  for (const towerId of Object.keys(defaults.unlocked)) {
-    if (result.unlocked[towerId]) {
-      result.unlocked[towerId] = mergeTowerUnlocks(result.unlocked[towerId]);
-    }
+    result.unlocked[towerId] = mergeTowerUnlocks(result.unlocked[towerId]);
   }
   result.llmCommanders = fillCommanderTimeouts(parsed.llmCommanders);
-  result.baseUnlocks = mergeBaseUnlocks(result.baseUnlocks);
-  result.saveVersion = currentSaveVersion;
+  result.baseUnlocks = mergeBaseUnlocks(parsed.baseUnlocks);
   return result;
 }
 
-function migrateV3ToV4(parsed: Record<string, unknown>): PersistStateShape {
-  const result = migrateCurrentVersion(parsed);
-  result.saveVersion = currentSaveVersion;
-  return result;
-}
-
-// v4 -> v5: moves the top-level map progress into themeProgress["default"]
-// (see legacyThemeProgress) and stamps the new version.
-function migrateV4ToV5(parsed: Record<string, unknown>): PersistStateShape {
-  const result = migrateCurrentVersion(parsed);
-  result.saveVersion = currentSaveVersion;
-  return result;
-}
-
-// v5 -> v6: base gem cap. A v5 document has no baseUnlocks key, so the merge
-// fills the pre-unlocked short-range levels. Must run before the current-version
-// check, which would otherwise keep saveVersion 5 from the spread.
-function migrateV5ToV6(parsed: Record<string, unknown>): PersistStateShape {
-  const result = migrateCurrentVersion(parsed);
-  result.saveVersion = currentSaveVersion;
-  return result;
-}
-
-// v6 -> v7: Sell Flexibility becomes ONE purchase with two mutually exclusive
-// modes, carried entirely by generalAddons.sellActive. v6 tracked two independent
+// v7 made Sell Flexibility ONE purchase with two mutually exclusive modes, carried
+// entirely by generalAddons.sellActive. Earlier versions tracked two independent
 // purchase flags alongside it, so a save holding both (only reachable from the
 // build that let the second mode be bought) collapses to the mode in effect and
 // hands back the redundant purchase rather than silently voiding it. The flag keys
 // are deleted, not just unused: mergeWithDefaults spreads the parsed document over
 // the defaults, so they would otherwise ride along in every future save.
-function migrateV6ToV7(parsed: Record<string, unknown>): PersistStateShape {
-  const result = migrateCurrentVersion(parsed);
-  const generalAddons = result.generalAddons as Record<string, unknown>;
+function mergeSellPurchases(state: PersistStateShape): void {
+  const generalAddons = state.generalAddons as Record<string, unknown>;
   const savedMode = generalAddons.sellActive;
   const purchasesHeld =
     (generalAddons.sellRefundUnlocked === true ? 1 : 0) + (generalAddons.sellDiscountUnlocked === true ? 1 : 0);
-  if (savedMode === "refund" || savedMode === "discount") {
-    generalAddons.sellActive = savedMode;
-  } else {
+  if (savedMode !== "refund" && savedMode !== "discount") {
     // Owned but with no mode recorded (or hand-edited): keep the purchase on Full Refund.
     generalAddons.sellActive = purchasesHeld > 0 ? "refund" : null;
   }
-  result.gems += getGameContent().economy.sellOptionGemCost * Math.max(0, purchasesHeld - 1);
+  // A gem total that is not a number is left for repairSavedState to report.
+  if (typeof state.gems === "number") {
+    state.gems += getGameContent().economy.sellOptionGemCost * Math.max(0, purchasesHeld - 1);
+  }
   delete generalAddons.sellRefundUnlocked;
   delete generalAddons.sellDiscountUnlocked;
-  result.saveVersion = currentSaveVersion;
-  return result;
 }
 
 export function migrateToCurrent(parsed: Record<string, unknown>): PersistStateShape {
-  const version = parsed.saveVersion;
-  if (version === undefined || version === null) {
-    return migrateV1ToV2(parsed);
+  const version = parsed.saveVersion ?? 1;
+  const result = mergeSavedDocument(parsed);
+  if (typeof version === "number" && version < currentSaveVersion) {
+    mergeSellPurchases(result);
+    result.saveVersion = currentSaveVersion;
+  } else if (version !== currentSaveVersion) {
+    console.warn(`Unknown save version ${version}, best-effort migrating to current`);
   }
-  if (version === 1) {
-    return migrateV1ToV2(parsed);
+  return result;
+}
+
+function keepValidFields<T extends object>(shape: Record<string, ZodType>, defaults: T, saved: unknown): T {
+  const result = mergeWithDefaults(defaults, saved);
+  for (const [key, schema] of Object.entries(shape)) {
+    const field = key as keyof T;
+    if (!schema.safeParse(result[field]).success) result[field] = defaults[field];
   }
-  if (version === 2) {
-    return migrateV2ToV3(parsed);
+  return result;
+}
+
+function keepValidEntries<T>(saved: unknown, isValid: (value: unknown) => value is T): Record<string, T> {
+  const entries = Object.entries(asRecord(saved)).filter((entry): entry is [string, T] => isValid(entry[1]));
+  return Object.fromEntries(entries);
+}
+
+const isBoolean = (value: unknown): value is boolean => typeof value === "boolean";
+const isFiniteNumber = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
+
+// Replaces only what does not validate, at the smallest unit that still means something:
+// one best wave, one add-on, one commander field. Gems and every intact section survive.
+function repairSavedState(migrated: PersistStateShape): PersistStateShape {
+  const themeProgress: Record<string, ThemeProgress> = {};
+  for (const [themeId, saved] of Object.entries(migrated.themeProgress)) {
+    themeProgress[themeId] = keepValidFields(ThemeProgressSchema.shape, blankThemeProgress(), {
+      ...saved,
+      bestWaves: keepValidEntries(saved.bestWaves, isFiniteNumber),
+      firstTimeMilestones: keepValidEntries(saved.firstTimeMilestones, isBoolean),
+      firstClears: keepValidEntries(saved.firstClears, isBoolean),
+    });
   }
-  if (version === 3) {
-    return migrateV3ToV4(parsed);
+  const unlocked = defaultUnlocked();
+  for (const towerId of Object.keys(unlocked)) unlocked[towerId] = migrated.unlocked[towerId] ?? blankTower();
+  return keepValidFields(PersistStateSchema.shape, defaultState(), {
+    ...migrated,
+    themeProgress,
+    unlocked,
+    activeWaves: keepValidEntries(migrated.activeWaves, isFiniteNumber),
+    generalAddons: keepValidFields(GeneralAddonsSchema.shape, defaultGeneralAddons(), migrated.generalAddons),
+    llmCommanders: migrated.llmCommanders.map((commander) =>
+      keepValidFields(LlmCommanderConfigSchema.shape, blankCommander(), commander),
+    ),
+  });
+}
+
+// The next save overwrites storageKey, so the original text is copied before anything can save.
+// Shown to the player, so the sentence must not claim a copy that storage refused.
+function backUpDamagedSave(rawData: string, problem: string): void {
+  let outcome = "A backup copy was kept.";
+  try {
+    localStorage.setItem(backupStorageKey, rawData);
+  } catch {
+    outcome = "It could not be backed up.";
   }
-  if (version === 4) {
-    return migrateV4ToV5(parsed);
-  }
-  if (version === 5) {
-    return migrateV5ToV6(parsed);
-  }
-  if (version === 6) {
-    return migrateV6ToV7(parsed);
-  }
-  if (version === currentSaveVersion) {
-    return migrateCurrentVersion(parsed);
-  }
-  console.warn(`Unknown save version ${version}, best-effort migrating to current`);
-  return migrateCurrentVersion(parsed);
+  useUiStore().showNotification(`${problem} ${outcome}`, loadNoticeMs);
 }
 
 export const usePersistStore = defineStore("persist", {
@@ -468,22 +472,21 @@ export const usePersistStore = defineStore("persist", {
         const rawData = localStorage.getItem(storageKey);
         if (rawData) {
           try {
-            const parsed = JSON.parse(rawData);
+            const parsed: unknown = JSON.parse(rawData);
+            if (!isRecord(parsed)) throw new Error("The save is not an object");
             const migrated = migrateToCurrent(parsed);
-            // Validate post-migrate shape; soft-fail leaves existing store state.
             const validated = PersistStateSchema.safeParse(migrated);
-            if (!validated.success) {
-              throw new Error(`Save schema invalid: ${validated.error.message}`);
+            if (validated.success) {
+              this.$state = migrated;
+              return;
             }
-            this.$state = migrated;
+            console.warn("persist.load replaced damaged fields:", validated.error.message);
+            backUpDamagedSave(rawData, "Part of the save was damaged and has been reset.");
+            this.$state = repairSavedState(migrated);
             return;
           } catch (error) {
-            // A transient parse/migrate error must not clobber already-loaded
-            // good data (store already starts at defaults; a genuinely corrupt
-            // save still ends up at defaults via the initial state). Leave the
-            // current state untouched.
-            const uiStore = useUiStore();
-            uiStore.showNotification("Failed to load save - keeping current progress.");
+            // Unreadable as a whole. The state already loaded (or the defaults) stays.
+            backUpDamagedSave(rawData, "The save could not be read.");
             console.warn("persist.load failed; leaving state unchanged:", error);
             return;
           }

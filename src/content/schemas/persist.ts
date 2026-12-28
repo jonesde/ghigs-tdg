@@ -7,6 +7,7 @@ import {
   MIN_REQUEST_TIMEOUT_MS,
   MIN_TEMPERATURE,
 } from "@/commanders/llm/types.js";
+import { TowerIds } from "@/content/towerIds.js";
 
 const TowerUnlocksSchema = z.object({
   levels: z.array(z.boolean()),
@@ -18,19 +19,19 @@ const TowerUnlocksSchema = z.object({
 const BaseUnlocksSchema = z.object({ levels: z.array(z.boolean()).length(7) });
 
 // Per-world map progress (save v5). Keyed by theme id under PersistStateSchema.themeProgress.
-const ThemeProgressSchema = z.object({
+export const ThemeProgressSchema = z.object({
   highestUnlockedMap: z.number(),
   bestWaves: z.record(z.string(), z.number()),
   firstTimeMilestones: z.record(z.string(), z.boolean()),
   firstClears: z.record(z.string(), z.boolean()),
 });
 
-const GeneralAddonsSchema = z
+export const GeneralAddonsSchema = z
   .object({
     extraHealth: z.number().nullable(),
     startingGold: z.number().nullable(),
     // Sell Flexibility: one purchase, two mutually exclusive modes (save v7). The v6
-    // sellRefundUnlocked / sellDiscountUnlocked pair is stripped by migrateV6ToV7;
+    // sellRefundUnlocked / sellDiscountUnlocked pair is stripped by mergeSellPurchases;
     // .passthrough() keeps any leftover key from parsing a raw legacy document.
     sellActive: z.string().nullable(),
     upgradeCostReduction: z.number().nullable(),
@@ -43,7 +44,7 @@ const GeneralAddonsSchema = z
   })
   .passthrough();
 
-const LlmCommanderConfigSchema = z.object({
+export const LlmCommanderConfigSchema = z.object({
   id: z.string(),
   name: z.string(),
   endpointUrl: z.string(),
@@ -62,12 +63,12 @@ const LlmCommanderConfigSchema = z.object({
 
 export const PersistStateSchema = z.object({
   saveVersion: z.number(),
-  gems: z.number(),
+  gems: z.number().min(0),
   themeProgress: z.record(z.string(), ThemeProgressSchema),
   activeWaves: z.record(z.string(), z.number()),
   difficulty: z.object({ multiplierTick: z.number() }),
   generalAddons: GeneralAddonsSchema,
-  unlocked: z.record(z.string(), TowerUnlocksSchema),
+  unlocked: z.record(z.enum(TowerIds), TowerUnlocksSchema),
   baseUnlocks: BaseUnlocksSchema,
   runHistory: z.array(z.unknown()),
   randomMapRegion: z.number(),

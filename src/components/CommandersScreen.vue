@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref, watch } from "vue";
+import { ref } from "vue";
 import { useRouter } from "vue-router";
 import { BUILTIN_STUBBS, BUILTIN_STUBBY } from "@/commanders/index.js";
 import { createApiClient, normalizeEndpointUrl } from "@/commanders/llm/apiClient.js";
@@ -20,6 +20,7 @@ import {
   normalizeTemperature,
 } from "@/commanders/llm/types.js";
 import { postUpdateInstructions } from "@/commanders/relay.js";
+import MenuNotification from "@/components/MenuNotification.vue";
 import { usePersistStore } from "@/stores/persist.js";
 import { useUiStore } from "@/stores/ui.js";
 
@@ -28,35 +29,6 @@ const persistStore = usePersistStore();
 const uiStore = useUiStore();
 
 const showForm = ref(false);
-const notificationVisible = ref(false);
-let notificationCheckId: ReturnType<typeof setInterval> | null = null;
-
-function shouldShowNotification(): boolean {
-  const notification = uiStore.notification;
-  if (!notification) return false;
-  if (Date.now() > notification.expires) {
-    uiStore.hideNotification();
-    return false;
-  }
-  return true;
-}
-
-watch(
-  () => uiStore.notification,
-  () => {
-    notificationVisible.value = shouldShowNotification();
-  },
-);
-
-onMounted(() => {
-  notificationCheckId = setInterval(() => {
-    notificationVisible.value = shouldShowNotification();
-  }, 200);
-});
-
-onUnmounted(() => {
-  if (notificationCheckId !== null) clearInterval(notificationCheckId);
-});
 const editingId = ref<string | null>(null);
 const formError = ref("");
 
@@ -217,9 +189,7 @@ function goBack() {
 
 <template>
   <div class="commanders-screen">
-    <Teleport to="body">
-      <div v-if="notificationVisible" class="commander-toast">{{ uiStore.notification?.message }}</div>
-    </Teleport>
+    <MenuNotification />
     <div class="commanders-content">
       <h1 class="screen-title">Enemy Commanders</h1>
 
@@ -592,20 +562,6 @@ function goBack() {
 
 .form-btn.cancel:hover {
   background: var(--color-surface-hover);
-}
-
-.commander-toast {
-  position: fixed;
-  top: 16px;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 400;
-  background: var(--color-panel);
-  border: 1px solid var(--color-border);
-  border-radius: 6px;
-  padding: 8px 16px;
-  color: var(--color-text);
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
 }
 
 .form-btn.confirm {

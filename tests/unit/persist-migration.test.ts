@@ -350,3 +350,20 @@ describe("PersistStore save migration v6 -> v7", () => {
     expect(result.generalAddons.extraHealth).toBe(2);
   });
 });
+
+describe("PersistStore save migration of Sell Flexibility from v1 through v5", () => {
+  for (const saveVersion of [undefined, 1, 2, 3, 4, 5]) {
+    it(`collapses the two purchase flags of a v${saveVersion ?? "1 (unstamped)"} save`, () => {
+      const result = migrateToCurrent({
+        ...(saveVersion === undefined ? {} : { saveVersion }),
+        gems: 200,
+        generalAddons: { sellRefundUnlocked: true, sellDiscountUnlocked: true, sellActive: null },
+      });
+      expect(result.saveVersion).toBe(7);
+      expect(result.generalAddons.sellActive).toBe("refund");
+      expect(result.gems).toBe(200 + getGameContent().economy.sellOptionGemCost);
+      expect(result.generalAddons).not.toHaveProperty("sellRefundUnlocked");
+      expect(result.generalAddons).not.toHaveProperty("sellDiscountUnlocked");
+    });
+  }
+});

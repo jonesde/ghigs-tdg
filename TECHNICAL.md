@@ -383,9 +383,13 @@ and acks. A frame that throws is logged once and still acks, so the run goes on.
 | Store | Holds |
 |---|---|
 | `gameStore` | Snapshot mirror the UI binds to, plus main-thread run UI: camera, hover tile, panel positions, picker cursor, block rotation and site, pending checkpoint, worker reference |
-| `persistStore` | Meta progression and preferences in localStorage (`ghigs_save_1`, versioned migration chain in `persist.ts`), LLM commander configs |
+| `persistStore` | Meta progression and preferences in localStorage (`ghigs_save_1`, versioned migration in `persist.ts`), LLM commander configs |
 | `uiStore` | Overlays, confirm dialog, notifications, commander selection, debug panel |
 | `mapThemeStore` | Default and active theme, theme caches, `resolvedMaps` (the active world's map catalog) |
+
+`persistStore.load` validates the migrated save against `PersistStateSchema`. If anything fails, it first copies the
+raw text to `ghigs_save_1_backup`, then replaces only the damaged entries with their defaults (`repairSavedState`),
+because the next save overwrites the original. Nothing reads the backup; it is there for a manual rescue.
 
 `uiStore.overlayPausedSim` is the single owner of the pause that overlays take: the first pausing overlay pauses only
 a running sim, and the run resumes only when the last one closes. `Space` closes open overlays before it toggles

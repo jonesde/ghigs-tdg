@@ -84,6 +84,14 @@ describe("MainMenu", () => {
     expect(customButtons.map((button) => button.text())).toEqual(["Progressive Run", "Generate Map"]);
   });
 
+  it("shows a notification raised before the menu mounted", () => {
+    const { pinia, uiStore, router } = mountMainMenu();
+    uiStore.showNotification("The save could not be read.");
+    const wrapper = mount(MainMenu, { global: { plugins: [router, pinia] } });
+    expect(document.body.querySelector(".menu-notification")?.textContent).toBe("The save could not be read.");
+    wrapper.unmount();
+  });
+
   it("renders skill tree button", () => {
     // biome-ignore lint/correctness/noUnusedVariables: unused stores from mount helper
     const { pinia, gameStore, persistStore, uiStore, router } = mountMainMenu();
