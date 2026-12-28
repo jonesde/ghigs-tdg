@@ -1187,6 +1187,7 @@ export class ProjectileManager {
         if (secondIsCrit) this.payCritKillBounty(opts.goldOnCrit ?? 0, secondTarget);
         if (opts.stunDuration > 0 && secondTarget.applyStun) {
           secondTarget.applyStun(opts.stunDuration);
+          this.markStunned(secondTarget);
         }
         this.bufferLightningEffect({
           x1: opts.originX,

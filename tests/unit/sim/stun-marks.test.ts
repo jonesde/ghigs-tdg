@@ -38,6 +38,17 @@ describe("stun marks", () => {
     expect(markedIds(range)).toEqual([struck.id, chained.id]);
   });
 
+  it("show on the enemy a Double Discharge stuns", () => {
+    const range = firingRange("lightning", 1, [1]);
+    range.tower.stats.doubleDischarge = 1;
+    range.tower.stats.chain = 0;
+    const struck = range.placeAt(60, 0);
+    const second = range.placeAt(-60, 0);
+    range.fireAt(struck, 1);
+    expect(second.stunTimer).toBeGreaterThan(0);
+    expect(markedIds(range)).toContain(second.id);
+  });
+
   // At normal speed and at 8x.
   describe.each([1, 8].map(stepSecondsForTimeScale))("with a step of %f s", (stepSeconds) => {
     it.each([
