@@ -144,6 +144,19 @@ describe("Grid", () => {
     });
   });
 
+  describe("reserved terrain", () => {
+    it("clears the reservations when the first call after a layout shift passes none", () => {
+      const map = makeBastionMap();
+      const grid = new Grid(map);
+      grid.setReservedTerrain(["0,0"]);
+      expect(grid.canBuild(0, 0)).toBe(false);
+      expect(grid.replaceFromMap({ ...map, originTileY: -5 })).toEqual({ shiftX: 0, shiftY: 5 });
+      expect(grid.reservedTerrain.has("0,5")).toBe(true);
+      grid.setReservedTerrain([]);
+      expect(grid.reservedTerrain.size).toBe(0);
+    });
+  });
+
   describe("ghost path blocks", () => {
     let grid: Grid;
     beforeEach(() => {

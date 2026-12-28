@@ -59,7 +59,8 @@ export class Grid {
   // live-tower cache (keyed on this value) refreshes. Corridor walls are static
   // per map. Map buildings and caches do not bump this: they never enter `blocked`.
   pathVersion: number = 0;
-  private reservedSignature = "";
+  // Null once the set changed outside setReservedTerrain, so the next call always writes.
+  private reservedSignature: string | null = null;
   private _blockCount: number = 0;
 
   constructor(map: MapData) {
@@ -92,7 +93,7 @@ export class Grid {
       this.terrainTowers = shiftKeySet(this.terrainTowers, shiftX, shiftY);
       this.ghostTowers = shiftKeySet(this.ghostTowers, shiftX, shiftY);
       this.reservedTerrain = shiftKeySet(this.reservedTerrain, shiftX, shiftY);
-      this.reservedSignature = "";
+      this.reservedSignature = null;
     }
     this.worldOriginX = nextOriginX;
     this.worldOriginY = nextOriginY;
@@ -138,7 +139,7 @@ export class Grid {
     this.terrainTowers = snapshot.terrainTowers;
     this.ghostTowers = snapshot.ghostTowers;
     this.reservedTerrain = snapshot.reservedTerrain;
-    this.reservedSignature = "";
+    this.reservedSignature = null;
     this.worldOriginX = snapshot.worldOriginX;
     this.worldOriginY = snapshot.worldOriginY;
     this.pathVersion = snapshot.pathVersion;

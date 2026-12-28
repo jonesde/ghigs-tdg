@@ -2126,6 +2126,9 @@ export class GameEngine {
     if (!grid || !defense || !towerManager || !this.waveManager) return false;
     // The layout goes first: saved tower and site tiles are in the stamped board's coordinates.
     if (checkpoint.progressive && !this.restoreProgressiveLayout(checkpoint.progressive)) return false;
+    // The fresh map's own sites still reserve tiles here, including a cache this run
+    // claimed and built on. sites.restoreState reserves the saved sites once the towers stand.
+    grid.setReservedTerrain([]);
     let refundedGold = 0;
     const maxBaseLevel = maxLevelForBase(this.persistState);
     for (const cost of checkpoint.baseLevelCosts) {

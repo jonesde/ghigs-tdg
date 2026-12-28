@@ -64,6 +64,18 @@ function placeFirstOffer(engine: GameEngine): void {
   expect(engine.placeProgressiveBlock(templateIndex, site.rotation, site.blockX, site.blockY)).toBe(true);
 }
 
+// Places an offered block past the west or north edge of the board, which moves the grid origin.
+function placeOfferPastOrigin(engine: GameEngine): void {
+  const replayed = replayProgressiveBoard(progressiveConfigFromMap(engine.runState.map)!, engine.progressivePlacements);
+  const sites = engine.progressiveOffer.flatMap((templateIndex) =>
+    legalSites(replayed.board, replayed.catalog, templateIndex).map((site) => ({ templateIndex, ...site })),
+  );
+  const westBlock = Math.min(...replayed.board.blocks.map((block) => block.blockX));
+  const northBlock = Math.min(...replayed.board.blocks.map((block) => block.blockY));
+  const outer = sites.find((site) => site.blockX < westBlock || site.blockY < northBlock)!;
+  expect(engine.placeProgressiveBlock(outer.templateIndex, outer.rotation, outer.blockX, outer.blockY)).toBe(true);
+}
+
 function resumedProgressiveEngine(checkpoint: RunCheckpoint): GameEngine {
   const resumed = new GameEngine(persistWithUnlocks(), createTestThemeBundle(), new CheckpointHost(), 0);
   resumed.loadMap(progressiveMapIndex);
@@ -127,6 +139,46 @@ describe("run checkpoints", () => {
     expect(restored.level).toBe(2);
     const refunded = tower.levelCosts[2]! + tower.levelCosts[3]!;
     expect(resumed.runState.gold).toBe(checkpoint.gold + refunded);
+  });
+
+  it.each([
+    ["a catalog map", 0, false],
+    ["a progressive map", 38, false],
+    ["a progressive map grown past its first origin", 38, true],
+  ])("keeps a tower built where a claimed cache stood on %s", (_label, mapIndex, growBoard) => {
+    const host = new CheckpointHost();
+    const engine = new GameEngine(persistWithUnlocks(), createTestThemeBundle(), host, 0);
+    engine.loadMap(mapIndex);
+    engine.runState.gold = 1000;
+    const cache = engine.mapCaches[0]!;
+    const cacheWorld = engine.grid!.tileToWorld(cache.tileX, cache.tileY);
+    applyCommand(engine, { commandId: 1, type: "input:click", worldX: cacheWorld.x, worldY: cacheWorld.y });
+    applyCommand(engine, { commandId: 2, type: "action:unlockCache" });
+    applyCommand(engine, { commandId: 3, type: "action:pickBonus", index: 0 });
+    expect(engine.mapCaches.some((site) => site.id === cache.id)).toBe(false);
+    buildAt(engine, "basic", cache.tileX, cache.tileY, 4);
+    const tower = engine.towerManager!.towerAt(cache.tileX, cache.tileY)!;
+    expect(tower.type).toBe("basic");
+    engine.runState.state = GameState.PLAYING;
+    if (growBoard) {
+      const { worldOriginX, worldOriginY } = engine.grid!;
+      startWaves(engine, 3);
+      clearWave(engine);
+      placeOfferPastOrigin(engine);
+      expect(engine.grid!.worldOriginX + engine.grid!.worldOriginY).toBeLessThan(worldOriginX + worldOriginY);
+      engine.togglePause();
+    }
+    startWaves(engine, 4);
+    clearWave(engine);
+    const checkpoint = host.checkpoints[host.checkpoints.length - 1]!;
+
+    const resumed = new GameEngine(persistWithUnlocks(), createTestThemeBundle(), new CheckpointHost(), 0);
+    resumed.loadMap(mapIndex);
+    expect(resumed.restoreCheckpoint(JSON.parse(JSON.stringify(checkpoint)))).toBe(true);
+    expect(resumed.towerManager!.towerAt(tower.tileX, tower.tileY)?.type).toBe("basic");
+    expect(resumed.runState.gold).toBe(checkpoint.gold);
+    const savedCaches = checkpoint.sites.mapCaches;
+    expect(savedCaches.every((site) => !resumed.grid!.canBuild(site.tileX, site.tileY))).toBe(true);
   });
 
   it("reopens a progressive hold with the same offer when saved on the hold wave's clear", () => {
