@@ -547,11 +547,14 @@ self.onmessage = async (event: MessageEvent<MainToWorkerMessage>) => {
           engine.loadMap(msg.mapIndex);
         }
         if (msg.checkpoint && !engine.restoreCheckpoint(msg.checkpoint)) {
+          // Cross-module: drops the stored checkpoint, which would fail again on every Continue.
+          // Until it is gone, Save and Quit would offer its wave as this new run's.
+          host.saveCheckpoint(null);
           // Cross-module: a toast on the main thread. Without it the fresh map looks like the
-          // resumed run, and its first wave clear overwrites the save.
+          // resumed run.
           host.notifyUi({
             type: "showNotification",
-            message: "The saved run could not be restored. A new run was started.",
+            message: "The saved run could not be restored and was removed. A new run was started.",
           });
         }
       } catch (err) {

@@ -360,7 +360,8 @@ config, stamp log, and offer stream state.
 
 `loadRunCheckpoint` validates the whole shape with `RunCheckpointSchema` (`content/schemas/runCheckpoint.ts`), so a new
 checkpoint field goes in both. A checkpoint that does not validate, whose map no longer exists, or whose progressive
-board is not the one the map has now, is dropped with a notice; one whose world fails to load is kept.
+board is not the one the map has now, is dropped with a notice; one whose world fails to load is kept. When the worker
+cannot restore a checkpoint it also drops it with a notice, and starts a new run that has nothing to resume.
 
 A run starts only in its own world: `loadSelectedWorld` (`composables/selectedWorld.ts`) goes before any code that
 generates a map to play, and tells the player when the world's theme does not load. `replayRun.ts` and `resumeRun.ts`

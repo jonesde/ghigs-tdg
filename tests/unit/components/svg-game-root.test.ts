@@ -16,6 +16,7 @@ import { getLatestSnapshot } from "@/sim/SnapshotStore.js";
 import { useGameStore } from "@/stores/game.js";
 import { useMapThemeStore } from "@/stores/mapTheme.js";
 import { type PersistStore, usePersistStore } from "@/stores/persist.js";
+import { loadRunCheckpoint, storeRunCheckpoint } from "@/stores/runCheckpointStorage.js";
 import { useUiStore } from "@/stores/ui.js";
 import { createTestEngine } from "../../helpers/engine-snapshot.js";
 import {
@@ -160,6 +161,18 @@ describe("SvgGameRoot", () => {
       checkpoint,
     );
     expect(currentWorker().posted[0]).toMatchObject({ type: "init", checkpoint, randomMapParams });
+    wrapper.unmount();
+  });
+
+  it("has nothing to resume once the worker reports that the saved run could not be restored", async () => {
+    const checkpoint = campaignCheckpoint();
+    storeRunCheckpoint(checkpoint);
+    const wrapper = await mountRun(() => {}, checkpoint.mapIndex, checkpoint);
+    expect(gameStore.resumeWave).toBe(checkpoint.wave + 1);
+    const dropped = { type: "checkpoint", checkpoint: null };
+    currentWorker().target.dispatchEvent(new MessageEvent("message", { data: dropped }));
+    expect(gameStore.resumeWave).toBeNull();
+    expect(loadRunCheckpoint()).toBeNull();
     wrapper.unmount();
   });
 

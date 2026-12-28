@@ -478,7 +478,7 @@ describe("worker round-trip", () => {
     sendDispose();
   });
 
-  it("tells the player when the saved run cannot be restored, and only then", async () => {
+  it("tells the player when the saved run cannot be restored, drops it, and only then", async () => {
     gw.self = mockSelf;
     await import("@/sim/WorkerEntry.js");
     const saved = freshEngine(36);
@@ -487,6 +487,7 @@ describe("worker round-trip", () => {
     const otherBoard = structuredClone(checkpoint);
     otherBoard.progressive!.config.seed += 1;
 
+    const checkpointMessages = () => posted.filter((message) => message.type === "checkpoint");
     async function noticesAfterResuming(sent: RunCheckpoint): Promise<string[]> {
       posted.length = 0;
       mockSelf.onmessage!({
@@ -505,9 +506,11 @@ describe("worker round-trip", () => {
     }
 
     expect(await noticesAfterResuming(checkpoint)).toEqual([]);
+    expect(checkpointMessages()).toEqual([]);
     const notices = await noticesAfterResuming(otherBoard);
     expect(notices).toHaveLength(1);
     expect(notices[0]).toContain("could not be restored");
+    expect(checkpointMessages()).toEqual([{ type: "checkpoint", checkpoint: null }]);
     sendDispose();
   });
 
