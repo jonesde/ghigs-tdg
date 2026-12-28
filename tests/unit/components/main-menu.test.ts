@@ -1,12 +1,13 @@
 // @ts-nocheck
-import { mount } from "@vue/test-utils";
+import { enableAutoUnmount, mount } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RouteRecordRaw } from "vue-router";
 import { createMemoryHistory, createRouter } from "vue-router";
 import { mockDefaultTheme } from "@/../tests/helpers/mock-stores.js";
 import MainMenu from "@/components/MainMenu.vue";
 import { getGameContent } from "@/content/gameContent.js";
+import { PersistStateSchema } from "@/content/schemas/persist.js";
 import { customProgressiveMapIndex, customRandomMapIndex } from "@/sim/GameRunState.js";
 import { useGameStore } from "@/stores/game.js";
 import { useMapThemeStore } from "@/stores/mapTheme.js";
@@ -65,6 +66,9 @@ function mountMainMenu(): MountResult {
 async function flushNavigation() {
   await new Promise((resolve) => setTimeout(resolve, 100));
 }
+
+// The map dialogs teleport into body and listen for keys on window.
+enableAutoUnmount(afterEach);
 
 describe("MainMenu", () => {
   beforeEach(() => {
@@ -408,5 +412,84 @@ describe("MainMenu", () => {
     expect(gameStore.map.entryCount).toBe(3);
     expect(gameStore.map.seed).toBe(424242);
     expect(persistStore.progressiveMapEntries).toBe(3);
+  });
+
+  describe.each([
+    { opener: "Generate Map", play: "Play Generated Map", field: "random", store: "randomMap" },
+    { opener: "Progressive Run", play: "Play Progressive Map", field: "progressive", store: "progressiveMap" },
+  ])("number fields of $opener", ({ opener, play, field, store }) => {
+    const mapsPerRegion = getGameContent().maps.mapsPerRegion;
+
+    async function openDialog() {
+      const { pinia, persistStore, router } = mountMainMenu();
+      persistStore[`${store}Level`] = 3;
+      persistStore[`${store}Seed`] = 77;
+      const wrapper = mount(MainMenu, { global: { plugins: [router, pinia] } });
+      await wrapper
+        .findAll("button")
+        .find((button) => button.text() === opener)!
+        .trigger("click");
+      return { persistStore, router };
+    }
+
+    async function type(id: string, value: string): Promise<void> {
+      const input = document.body.querySelector(`#${field}-${id}`) as HTMLInputElement;
+      input.value = value;
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      await flushNavigation();
+      expect(input.value).toBe(value);
+    }
+
+    async function pressPlay(): Promise<void> {
+      [...document.body.querySelectorAll("button")].find((button) => button.textContent === play)!.click();
+      await flushNavigation();
+    }
+
+    it("keeps the save loadable while the level is empty, out of range, or a fraction", async () => {
+      const alertSpy = vi.spyOn(window, "alert").mockImplementation(() => {});
+      const { persistStore, router } = await openDialog();
+      for (const value of ["", "0", String(mapsPerRegion + 1), "2.5"]) {
+        await type("level", value);
+        expect(persistStore[`${store}Level`]).toBe(3);
+        expect(PersistStateSchema.safeParse(persistStore.$state).success).toBe(true);
+        await pressPlay();
+        expect(alertSpy).toHaveBeenLastCalledWith(expect.stringContaining("Map Level"));
+        expect(router.currentRoute.value.path).not.toBe("/game");
+      }
+      await type("level", String(mapsPerRegion));
+      expect(persistStore[`${store}Level`]).toBe(mapsPerRegion);
+      alertSpy.mockRestore();
+    });
+
+    it("saves an empty seed as Auto and refuses a negative or fractional one", async () => {
+      const alertSpy = vi.spyOn(window, "alert").mockImplementation(() => {});
+      const { persistStore, router } = await openDialog();
+      for (const value of ["-5", "1.5"]) {
+        await type("seed", value);
+        expect(persistStore[`${store}Seed`]).toBe(77);
+        await pressPlay();
+        expect(alertSpy).toHaveBeenLastCalledWith(expect.stringContaining("Seed"));
+        expect(router.currentRoute.value.path).not.toBe("/game");
+      }
+      await type("seed", "");
+      expect(persistStore[`${store}Seed`]).toBeNull();
+      await pressPlay();
+      expect(router.currentRoute.value.path).toBe("/game");
+      alertSpy.mockRestore();
+    });
+
+    it("stays open when a text selection ends on the scrim, and closes on a click there", async () => {
+      await openDialog();
+      const scrim = document.body.querySelector(".form-overlay")!;
+      const input = document.body.querySelector(`#${field}-seed`)!;
+      input.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+      scrim.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      await flushNavigation();
+      expect(document.body.querySelector(".form-overlay")).not.toBeNull();
+      scrim.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+      scrim.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      await flushNavigation();
+      expect(document.body.querySelector(".form-overlay")).toBeNull();
+    });
   });
 });

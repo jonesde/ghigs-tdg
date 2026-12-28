@@ -21,6 +21,7 @@ import {
 } from "@/commanders/llm/types.js";
 import { postUpdateInstructions } from "@/commanders/relay.js";
 import MenuNotification from "@/components/MenuNotification.vue";
+import { useScrimClose } from "@/composables/scrimClose.js";
 import { usePersistStore } from "@/stores/persist.js";
 import { useUiStore } from "@/stores/ui.js";
 
@@ -104,6 +105,8 @@ function closeForm() {
   showForm.value = false;
   editingId.value = null;
 }
+
+const { onScrimMouseDown, onScrimClick } = useScrimClose(closeForm);
 
 function saveForm() {
   if (!formName.value.trim() || !formEndpointUrl.value.trim() || !formSystemPrompt.value.trim()) {
@@ -239,7 +242,7 @@ function goBack() {
     </div>
 
     <Teleport to="body">
-      <div v-if="showForm" class="form-overlay" @click.self="closeForm()">
+      <div v-if="showForm" class="form-overlay" @mousedown="onScrimMouseDown" @click="onScrimClick">
         <div class="form-dialog">
           <div class="form-title">{{ editingId ? "Edit LLM Commander" : "New LLM Commander" }}</div>
           <div v-if="editingId && isActive(editingId)" class="form-hint">

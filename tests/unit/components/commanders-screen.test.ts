@@ -91,6 +91,24 @@ describe("CommandersScreen", () => {
     expect(persistStore.llmCommanders[0].decisionIntervalMs).toBe(1000);
   });
 
+  it("keeps the form when a text selection ends on the scrim, and closes it on a click there", async () => {
+    const wrapper = mount(CommandersScreen, { global: { plugins: [router, pinia] } });
+    await wrapper
+      .findAll("button")
+      .find((button) => button.text().includes("New LLM Commander"))!
+      .trigger("click");
+    const scrim = document.body.querySelector(".form-overlay")!;
+    scrim.querySelector("input")!.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+    scrim.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    await wrapper.vm.$nextTick();
+    expect(document.body.querySelector(".form-overlay")).not.toBeNull();
+    scrim.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+    scrim.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    await wrapper.vm.$nextTick();
+    expect(document.body.querySelector(".form-overlay")).toBeNull();
+    wrapper.unmount();
+  });
+
   it("activates a built-in commander via setEnemyCommander", async () => {
     const wrapper = mount(CommandersScreen, { global: { plugins: [router, pinia] } });
     await wrapper

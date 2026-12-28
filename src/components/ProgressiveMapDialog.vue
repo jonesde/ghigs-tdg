@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted } from "vue";
 import { useRouter } from "vue-router";
+import { parseMapLevel, parseMapSeed, useSavedNumberField } from "@/composables/customMapFields.js";
+import { useScrimClose } from "@/composables/scrimClose.js";
 import { getGameContent } from "@/content/gameContent.js";
 import { customProgressiveMapIndex } from "@/sim/GameRunState.js";
 import { generateProgressiveMap, type ProgressiveConfig } from "@/sim/grid/ProgressiveMap.js";
@@ -23,30 +25,26 @@ const progressiveRegion = computed({
     persistStore.progressiveMapRegion = v;
   },
 });
-const progressiveLevel = computed({
-  get: () => persistStore.progressiveMapLevel,
-  set: (v: number) => {
-    persistStore.progressiveMapLevel = v;
+const progressiveLevel = useSavedNumberField(
+  () => persistStore.progressiveMapLevel,
+  (level) => {
+    persistStore.progressiveMapLevel = level;
   },
-});
+  parseMapLevel,
+);
 const progressiveEntries = computed({
   get: () => persistStore.progressiveMapEntries,
   set: (v: number) => {
     persistStore.progressiveMapEntries = v;
   },
 });
-// A cleared number input arrives as "" through v-model.number; only a real finite
-// number is a pinned seed, anything else restores the "Auto" placeholder state.
-function normalizeSeedInput(value: unknown): number | null {
-  return typeof value === "number" && Number.isFinite(value) ? value : null;
-}
-
-const progressiveSeed = computed({
-  get: () => persistStore.progressiveMapSeed,
-  set: (v: unknown) => {
-    persistStore.progressiveMapSeed = normalizeSeedInput(v);
+const progressiveSeed = useSavedNumberField(
+  () => persistStore.progressiveMapSeed,
+  (seed) => {
+    persistStore.progressiveMapSeed = seed;
   },
-});
+  parseMapSeed,
+);
 
 const entryCountOptions = [1, 2, 3, 4] as const;
 
@@ -56,22 +54,23 @@ const mapsPerRegion = computed(() => getGameContent().maps.mapsPerRegion);
 
 function startProgressiveMap() {
   const regionId = progressiveRegion.value - 1;
-  const level = Number(progressiveLevel.value);
+  const level = parseMapLevel(progressiveLevel.value);
   const entryCount = progressiveEntries.value;
-  const seed = progressiveSeed.value ?? Math.floor(Math.random() * 999999);
+  const pinnedSeed = parseMapSeed(progressiveSeed.value);
 
-  if (level < 1 || level > mapsPerRegion.value) {
-    alert(`Map Level must be between 1 and ${mapsPerRegion.value}.`);
+  if (level === undefined) {
+    alert(`Map Level must be a whole number between 1 and ${mapsPerRegion.value}.`);
     return;
   }
   if (entryCount < 1 || entryCount > 4) {
     alert("Base Entries must be between 1 and 4.");
     return;
   }
-  if (seed < 0) {
-    alert("Seed must be a non-negative number.");
+  if (pinnedSeed === undefined) {
+    alert("Seed must be a whole number of 0 or more.");
     return;
   }
+  const seed = pinnedSeed ?? Math.floor(Math.random() * 999999);
 
   const config: ProgressiveConfig = { regionId, level, entryCount, seed };
   const mapData = generateProgressiveMap(config);
@@ -80,6 +79,8 @@ function startProgressiveMap() {
 
   router.push("/game");
 }
+
+const { onScrimMouseDown, onScrimClick } = useScrimClose(() => emit("close"));
 
 function onWindowKeydown(event: KeyboardEvent) {
   if (event.key === "Escape" && props.show) {
@@ -93,7 +94,7 @@ onUnmounted(() => window.removeEventListener("keydown", onWindowKeydown));
 
 <template>
   <Teleport to="body">
-    <div v-if="show" class="form-overlay" @click.self="emit('close')">
+    <div v-if="show" class="form-overlay" @mousedown="onScrimMouseDown" @click="onScrimClick">
       <div class="form-dialog">
         <div class="form-dialog-header">
           <div class="form-dialog-title">

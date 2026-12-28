@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted } from "vue";
 import { useRouter } from "vue-router";
+import { parseMapLevel, parseMapSeed, useSavedNumberField } from "@/composables/customMapFields.js";
+import { useScrimClose } from "@/composables/scrimClose.js";
 import { getGameContent } from "@/content/gameContent.js";
 import type { MapStyle } from "@/content/schemas/maps.js";
 import { customRandomMapIndex } from "@/sim/GameRunState.js";
@@ -24,30 +26,26 @@ const randomRegion = computed({
     persistStore.randomMapRegion = v;
   },
 });
-const randomLevel = computed({
-  get: () => persistStore.randomMapLevel,
-  set: (v: number) => {
-    persistStore.randomMapLevel = v;
+const randomLevel = useSavedNumberField(
+  () => persistStore.randomMapLevel,
+  (level) => {
+    persistStore.randomMapLevel = level;
   },
-});
+  parseMapLevel,
+);
 const randomStyle = computed({
   get: () => persistStore.randomMapStyle,
   set: (v: MapStyle) => {
     persistStore.randomMapStyle = v;
   },
 });
-// A cleared number input arrives as "" through v-model.number; only a real finite
-// number is a pinned seed, anything else restores the "Auto" placeholder state.
-function normalizeSeedInput(value: unknown): number | null {
-  return typeof value === "number" && Number.isFinite(value) ? value : null;
-}
-
-const randomSeed = computed({
-  get: () => persistStore.randomMapSeed,
-  set: (v: unknown) => {
-    persistStore.randomMapSeed = normalizeSeedInput(v);
+const randomSeed = useSavedNumberField(
+  () => persistStore.randomMapSeed,
+  (seed) => {
+    persistStore.randomMapSeed = seed;
   },
-});
+  parseMapSeed,
+);
 const randomWidth = computed({
   get: () => persistStore.randomMapWidth,
   set: (v: number) => {
@@ -69,14 +67,14 @@ const mapsPerRegion = computed(() => getGameContent().maps.mapsPerRegion);
 
 async function startRandomMap() {
   const regionId = randomRegion.value - 1;
-  const level = Number(randomLevel.value);
+  const level = parseMapLevel(randomLevel.value);
   const style = randomStyle.value;
   const width = randomWidth.value;
   const height = randomHeight.value;
-  const seed = randomSeed.value ?? Math.floor(Math.random() * 999999);
+  const pinnedSeed = parseMapSeed(randomSeed.value);
 
-  if (level < 1 || level > mapsPerRegion.value) {
-    alert(`Map Level must be between 1 and ${mapsPerRegion.value}.`);
+  if (level === undefined) {
+    alert(`Map Level must be a whole number between 1 and ${mapsPerRegion.value}.`);
     return;
   }
   if (width < 15 || width > 50 || width % 5 !== 0) {
@@ -87,10 +85,11 @@ async function startRandomMap() {
     alert("Height must be between 15 and 50 in steps of 5.");
     return;
   }
-  if (seed < 0) {
-    alert("Seed must be a non-negative number.");
+  if (pinnedSeed === undefined) {
+    alert("Seed must be a whole number of 0 or more.");
     return;
   }
+  const seed = pinnedSeed ?? Math.floor(Math.random() * 999999);
 
   await themeStore.ensureActiveTheme();
 
@@ -106,6 +105,8 @@ async function startRandomMap() {
   router.push("/game");
 }
 
+const { onScrimMouseDown, onScrimClick } = useScrimClose(() => emit("close"));
+
 function onWindowKeydown(event: KeyboardEvent) {
   if (event.key === "Escape" && props.show) {
     emit("close");
@@ -118,7 +119,7 @@ onUnmounted(() => window.removeEventListener("keydown", onWindowKeydown));
 
 <template>
   <Teleport to="body">
-    <div v-if="show" class="form-overlay" @click.self="emit('close')">
+    <div v-if="show" class="form-overlay" @mousedown="onScrimMouseDown" @click="onScrimClick">
       <div class="form-dialog">
         <div class="form-dialog-header">
           <div class="form-dialog-title">
