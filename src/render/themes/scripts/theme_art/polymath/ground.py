@@ -8,122 +8,35 @@ from __future__ import annotations
 
 import math
 import random
-from collections.abc import Callable, Sequence
+from collections.abc import Callable
 from typing import Any
 
 from .. import svg
 from ..color import Ramp, mix
-from ..images import DETAIL_SIZE, TONE_SIZE, detail_image, prop_image
-from ..outline import irregular_outline, polar, seeded_random
-from ..shading import SHADOW_DIRECTION, UnitDefs
+from ..images import DETAIL_SIZE, prop_image
+from ..outline import irregular_outline, polar
+from ..shading import UnitDefs
 from ..svg import Point
-from ..texture import SeamlessTexture, repeated_places
+from ..texture import repeated_places
 from . import palette
-
-INK = palette.INK
-FULL_TURN = 2 * math.pi
-# Consecutive multiples of this share of a turn fill a disc evenly, as in a sunflower.
-GOLDEN_TURN = 0.382
-CAST_SHADOW_OPACITY = 0.3
-
-Painter = Callable[[str, str], str]
-
-
-class BrushMarks:
-    """Many short marks of one paint in a single path, which is the only way to fit hundreds of
-    them into the byte limit of a texture."""
-
-    def __init__(self) -> None:
-        self._data: list[str] = []
-
-    def add(self, start: Point, relative_data: str, reach: float) -> None:
-        """`reach` is how far the mark extends from its start."""
-        self._data += [f"M{svg.numbers(place, 1)}{relative_data}"
-                       for place in repeated_places(start, reach)]
-
-    def line(self, start: Point, length: float, degrees: float, bend: float = 0.0) -> None:
-        """`bend` turns the first half of the line away from its direction, in degrees."""
-        end = polar(length, degrees)
-        data = "l" + svg.numbers(end, 1)
-        if bend:
-            data = "q" + svg.numbers((*polar(length * 0.55, degrees - bend), *end), 1)
-        self.add(start, data, length + 1)
-
-    def leaf(self, start: Point, length: float, degrees: float, width: float,
-             sag: float = 0.0) -> None:
-        """A filled mark with a point at both ends. `sag` moves its middle to the side."""
-        end_x, end_y = polar(length, degrees)
-        side_x, side_y = polar(1, degrees + 90)
-        near, far = ((end_x / 2 + side_x * offset, end_y / 2 + side_y * offset)
-                     for offset in (sag + width, sag - width))
-        outward = svg.numbers((*near, end_x, end_y), 1)
-        back = svg.numbers((far[0] - end_x, far[1] - end_y, -end_x, -end_y), 1)
-        self.add(start, f"q{outward}q{back}", length + abs(sag) + width)
-
-    def drawn(self, paint: str, width: float, opacity: float) -> str:
-        return svg.path("".join(self._data), "none", stroke=paint, stroke_width=width,
-                        opacity=opacity)
-
-    def filled(self, paint: str, opacity: float) -> str:
-        return svg.path("".join(self._data), paint, opacity=opacity)
-
-
-def light_share(degrees: float) -> float:
-    """1 for a slope that faces the light in the north-west, -1 for one that faces away."""
-    return math.cos(math.radians(degrees + 135))
-
-
-def smooth_noise(random_source: random.Random,
-                 wave_counts: Sequence[int]) -> Callable[[float, float], float]:
-    """A slowly changing value, mostly between -1 and 1, that repeats with the texture."""
-    waves = [(random_source.randint(-count, count), random_source.choice((-count, count)),
-              random_source.uniform(0, FULL_TURN)) for count in wave_counts for _repeat in range(2)]
-
-    def value(point_x: float, point_y: float) -> float:
-        return sum(math.sin(FULL_TURN * (wave_x * point_x + wave_y * point_y) / DETAIL_SIZE + phase)
-                   for wave_x, wave_y, phase in waves) / math.sqrt(len(waves) * 0.9)
-
-    return value
-
-
-def soft_patches(texture: SeamlessTexture, defs: UnitDefs, random_source: random.Random,
-                 paints: Sequence[str], count: int, radius_range: Point, opacity: float,
-                 minimum_distance: float) -> None:
-    """Patches without an edge, stretched and turned at random, in alternating paints."""
-    gradients = [
-        defs.radial(f"patch{index}", (0, 0), 1, ((0, paint), (0.45, paint, 0.6), (1, paint, 0)))
-        for index, paint in enumerate(paints)]
-    for index, center in enumerate(texture.scatter(random_source, count, minimum_distance)):
-        radius = random_source.uniform(*radius_range)
-        turn, stretch = random_source.uniform(0, 180), random_source.uniform(0.55, 0.9)
-        shape = svg.rotate(round(turn)) + svg.scale(radius, radius * stretch)
-        strength = opacity * random_source.uniform(0.6, 1)
-
-        def draw(center_x: float, center_y: float, paint: str = gradients[index % len(gradients)],
-                 shape: str = shape, strength: float = strength) -> str:
-            return svg.circle(0, 0, 1, paint, opacity=strength,
-                              transform=svg.translate(center_x, center_y) + shape)
-
-        texture.stamp(draw, *center)
-
-
-def texture_parts(unit: str) -> tuple[random.Random, UnitDefs, SeamlessTexture]:
-    return seeded_random(unit), UnitDefs("polymath", unit), SeamlessTexture(DETAIL_SIZE)
-
-
-def finished_texture(texture: SeamlessTexture, defs: UnitDefs, *layers: str) -> str:
-    """The soft patches of `texture` under the layers, whose marks have their copies already."""
-    return detail_image(texture.content + "".join(layers), defs.markup)
+from .ground_brushes import (CAST_SHADOW_OPACITY, GOLDEN_TURN, INK, BrushMarks, Painter, broad_tone,
+                             cast_offset, contour, finished_texture, light_share, prop_parts,
+                             region_tone, smooth_noise, soft_patches, texture_parts)
+from .ground_sunscorch_coast import SUNSCORCH_COAST
+from .ground_sunscorch_coast import TONE_PAINTS as SUNSCORCH_TONE_PAINTS
+from .ground_thornpeak_wilds import THORNPEAK_WILDS
+from .ground_thornpeak_wilds import TONE_PAINTS as THORNPEAK_TONE_PAINTS
 
 
 def mowing_bands(defs: UnitDefs, light: str, dark: str, opacity: float) -> str:
-    """Two sets of broad light and dark bands that cross at right angles, 40 units wide, with soft edges.
-    They lie at an angle to the tiles, so no band can be taken for a row of tiles. Each set repeats
-    after 90 units one way and 180 the other, so it fits the texture."""
+    """Two sets of broad light and dark bands that cross at right angles, 40 units wide, with soft
+    edges. They lie at an angle to the tiles, so no band can be taken for a row of tiles. Each set
+    repeats after 90 units one way and 180 the other, so it fits the texture."""
     markup = ""
     for name, end in (("bands", (36, 18)), ("cross-bands", (-18, 36))):
         paint = defs.linear(name, (0, 0), end, (
-            (0.3, light, opacity), (0.5, light, 0), (0.5, dark, 0), (0.7, dark, opacity)), spread="reflect")
+            (0.3, light, opacity), (0.5, light, 0), (0.5, dark, 0), (0.7, dark, opacity)),
+                            spread="reflect")
         markup += svg.rect(0, 0, DETAIL_SIZE, DETAIL_SIZE, paint)
     return markup
 
@@ -275,30 +188,9 @@ def plowed_loam(unit: str, fill: str) -> str:
         clods[0].drawn(dark, 3.4, 0.32), clods[1].drawn(light, 2.5, 0.3))
 
 
-def region_tone(unit: str, light: str, dark: str) -> str:
-    """Large soft areas of light and shade over the whole board."""
-    defs, texture = UnitDefs("polymath", unit), SeamlessTexture(TONE_SIZE)
-    soft_patches(texture, defs, seeded_random(unit), (light, dark), 12, (55, 85), 0.1, 62)
-    return texture.image(defs.markup)
-
-
 def foliage_ramp(fill: str) -> Ramp:
     """Leaves of a prop, a step darker and cooler than the grass it stands on."""
     return Ramp(mix(fill, "#0a2a26", 0.62), mix(fill, "#1d5a34", 0.3), mix(fill, "#dcec8a", 0.36))
-
-
-def prop_parts(unit: str) -> tuple[random.Random, UnitDefs]:
-    return seeded_random(unit), UnitDefs("polymath", unit)
-
-
-def contour(fill: str, strength: float = 0.62) -> str:
-    """The outline of a prop: the dark shade of its ground, so that it does not stand out like the
-    ink of a unit."""
-    return mix(fill, INK, strength)
-
-
-def cast_offset(height: float) -> str:
-    return svg.translate(SHADOW_DIRECTION[0] * height, SHADOW_DIRECTION[1] * height)
 
 
 def tally_sticks(unit: str, fill: str) -> str:
@@ -379,7 +271,8 @@ def clover_patch(unit: str, fill: str) -> str:
     (source, defs), foliage = prop_parts(unit), foliage_ramp(fill)
     heart = "M0-.3C-1.9-.7-3.4-2.4-2.6-3.8-2-4.7-.6-4.5 0-3.7.6-4.5 2-4.7 2.6-3.8 3.4-2.4 1.9-.7 0-.3z"
     leaf = defs.shape("leaf", (
-        svg.path(heart, mix(foliage.mid, foliage.shadow, 0.18), stroke=foliage.shadow, stroke_width=0.45)
+        svg.path(heart, mix(foliage.mid, foliage.shadow, 0.18), stroke=foliage.shadow,
+                 stroke_width=0.45)
         + svg.path("M-1.7-2.2Q0-3.5 1.7-2.2", "none", stroke=mix(foliage.mid, foliage.light, 0.6),
                    stroke_width=0.5)))
     three_leaves, four_leaves = (
@@ -413,7 +306,8 @@ def two_logs(unit: str, fill: str) -> str:
     moss = svg.path("M-5-2.4q1.4-1 3-.2 1.6-.7 2.6.2-.6 1.7-2.4 1.2Q-4.3-.6-5-2.4z", foliage.mid,
                     stroke=foliage.shadow, stroke_width=0.35)
     turn = source.uniform(-34, -10)
-    upper, lower = (svg.translate(*polar(distance, turn + 90 + skew, (18, 17.8))) + svg.rotate(turn + skew)
+    upper, lower = (svg.translate(*polar(distance, turn + 90 + skew, (18, 17.8)))
+                    + svg.rotate(turn + skew)
                     for distance, skew in ((-4, 0), (4, 4)))
     return prop_image(svg.use(log, upper) + svg.use(log, lower) + svg.group(moss, lower), defs.markup)
 
@@ -491,7 +385,8 @@ VERDANT_MARCHES = {
 
 
 def region_ground(region_id: int, painters: dict[str, tuple[Painter, dict[str, Painter]]],
-                  tone_paints: tuple[str, str]) -> dict[str, Any]:
+                  tone_paints: tuple[str, str],
+                  paint_tone: Callable[[str, str, str], str] = broad_tone) -> dict[str, Any]:
     region, unit = palette.REGIONS[region_id], f"ground{region_id}"
     surfaces = {}
     for surface, (paint_texture, props) in painters.items():
@@ -501,9 +396,13 @@ def region_ground(region_id: int, painters: dict[str, tuple[Painter, dict[str, P
             "decorations": [paint_prop(f"{unit}-{surface}-{name}", fill)
                             for name, paint_prop in props.items()]}
     return {"id": region_id, "ground": {
-        "surfaces": surfaces, "tone": region_tone(f"{unit}-tone", *tone_paints), "cliff": region.cliff,
+        "surfaces": surfaces, "tone": paint_tone(f"{unit}-tone", *tone_paints), "cliff": region.cliff,
         "rim": region.rim, "track": region.track, "void": region.void}}
 
 
 def build() -> dict[str, Any] | None:
-    return {"regions": [region_ground(0, VERDANT_MARCHES, ("#f1f7c4", "#06202c"))]}
+    return {"regions": [
+        region_ground(0, VERDANT_MARCHES, ("#f1f7c4", "#06202c"), region_tone),
+        region_ground(1, SUNSCORCH_COAST, SUNSCORCH_TONE_PAINTS),
+        region_ground(2, THORNPEAK_WILDS, THORNPEAK_TONE_PAINTS),
+    ]}

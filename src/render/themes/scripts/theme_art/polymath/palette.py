@@ -62,10 +62,10 @@ BUILDING_COLORS = {
 REGIONS = (
     RegionPalette("Verdant Marches", "#3f321f", ("#749e58", "#5c8b4a", "#42723e", "#29502d"),
                   cliff="#33281a", rim="#a9c88c", track="#4a3c2a", void="#12180f"),
-    RegionPalette("Sunscorch Coast", "#24363c", ("#ae9059", "#9d794a", "#8a5c3d", "#663c2e"),
-                  cliff="#41271e", rim="#d8c08e", track="#2e4046", void="#0f181c"),
-    RegionPalette("Thornpeak Wilds", "#36323b", ("#90929c", "#7d7e8d", "#696778", "#494654"),
-                  cliff="#292630", rim="#b7b9c3", track="#403c46", void="#131118"),
+    RegionPalette("Sunscorch Coast", "#24363c", ("#cbb27e", "#b18a50", "#995f49", "#6f3f38"),
+                  cliff="#41271e", rim="#e0c998", track="#2e4046", void="#0f181c"),
+    RegionPalette("Thornpeak Wilds", "#3b3433", ("#a89e8c", "#74819a", "#67734f", "#48465f"),
+                  cliff="#292630", rim="#c3c2c0", track="#463e3c", void="#131118"),
 )
 
 
