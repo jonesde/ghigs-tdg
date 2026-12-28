@@ -6,6 +6,9 @@ import { nextTick } from "vue";
 import { enemyOrder } from "@/components/enemyOrder.js";
 import HelpDialog from "@/components/HelpDialog.vue";
 import { getGameContent } from "@/content/gameContent.js";
+import { generateProgressiveMapByIndex } from "@/sim/grid/ProgressiveMap.js";
+import { WaveManager } from "@/sim/waves/WaveManager.js";
+import { useGameStore } from "@/stores/game.js";
 import { useMapThemeStore } from "@/stores/mapTheme.js";
 import { useUiStore } from "@/stores/ui.js";
 import { mockDefaultTheme } from "../../helpers/mock-stores";
@@ -224,6 +227,31 @@ describe("HelpDialog", () => {
       await nextTick();
       const dimmedAtEnd = statRows().filter((row) => row.classList.contains("row-dim"));
       expect(dimmedAtEnd.length).toBe(0);
+    });
+
+    it("shows the unit and boss counts a progressive board spawns early on", async () => {
+      const pinia = createPinia();
+      setActivePinia(pinia);
+      const gameStore = useGameStore();
+      gameStore.map = generateProgressiveMapByIndex(47);
+      const waveManager = new WaveManager(gameStore.map, null);
+      mount(HelpDialog, { global: { plugins: [pinia] } });
+      clickTab(2);
+      for (const [stop, wave] of [
+        [1, 10],
+        [2, 20],
+      ]) {
+        await nextTick();
+        setSlider("#help-enemy-wave", stop);
+        await nextTick();
+        const spawned = waveManager.generateWave(wave);
+        const bosses = spawned.filter((entry) => entry.type === "boss").length;
+        const context = document.querySelector(".wave-context").textContent;
+        expect(context).toContain(`${spawned.length - bosses} units`);
+        expect(context).toContain(bosses > 0 ? `Boss ×${bosses}` : "No boss");
+        const bossRow = statRows()[enemyOrder.indexOf("boss")];
+        expect(bossRow.classList.contains("row-dim")).toBe(bosses === 0);
+      }
     });
 
     it("maps slider positions to wave stops 1, 10, ..., 100", async () => {

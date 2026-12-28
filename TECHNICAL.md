@@ -195,8 +195,10 @@ tower-aware distance to base for commanders, spawn weighting, and UI.
   scale with level, wave, late wave, region, and difficulty. The help tables and the LLM prompt read the same pack
   coefficients.
 - `waveComposition.ts` holds the composition formulas used by `WaveManager`, the next-wave preview, and the help
-  enemy table, so the shown roster is the spawned roster. Enemy level is `floor(wave / 3)` plus the map level, which
-  `rampedEnemyLevel` eases in from 1 over waves 1–15 on every board.
+  enemy table, so the shown roster is the spawned roster. Per-board rules (a progressive board scales its early
+  counts and sends no boss through wave 15) are in `boardUnitCount` and `boardBossCount`; call those, not the raw
+  formulas. Enemy level is `floor(wave / 3)` plus the map level, which `rampedEnemyLevel` eases in from 1 over waves
+  1–15 on every board.
 - The late HP factor is `1 + lateWaveHpGrowth·p + lateWaveHpGrowthQuadratic·p²`, `p = wave − lateWaveStartWave`.
 - `gameplayEnemyCap` (100 live) and `maxPendingPerSpawn` (`enemyCaps.ts`) bound the field; overflow waits in a
   per-spawn pending queue.

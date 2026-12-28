@@ -118,7 +118,7 @@ import type { Tower } from "@/sim/towers/Tower.js";
 import { TowerManager } from "@/sim/towers/TowerManager.js";
 import { WaveGraphTracker } from "@/sim/WaveGraphTracker.js";
 import { type WaveEntry, WaveManager } from "@/sim/waves/WaveManager.js";
-import { rampedEnemyLevel, waveBossCount } from "@/sim/waves/waveComposition.js";
+import { rampedEnemyLevel } from "@/sim/waves/waveComposition.js";
 import { applyUpgradeCostReduction, buildCost, buildSurchargeFor, cashOutAmount } from "./towers/towerEconomy.js";
 
 // Ceiling the engine enforces on itself when a boss enters the world. A member of
@@ -2306,21 +2306,8 @@ export class GameEngine {
   }
 
   private refreshBossPreview(): void {
-    const manager = this.waveManager;
-    const map = this.runState.map;
-    if (!manager || !map || !manager.countdownActive) {
-      if (this.nextBossAbilityNames.length > 0) this.nextBossAbilityNames = [];
-      return;
-    }
-    const nextWave = manager.currentWave + 1;
-    const count = waveBossCount(nextWave, map.bossCadence);
-    if (count === 0) {
-      if (this.nextBossAbilityNames.length > 0) this.nextBossAbilityNames = [];
-      return;
-    }
-    const vanillaFirst = this.runState.bossesSpawned === 0;
-    const abilities = rollBossAbilities(map.seed, nextWave, count, vanillaFirst);
-    const names = abilities.map((ability) => bossAbilityLabel(ability));
+    this.refreshNextWavePreview();
+    const names = this.waveManager?.countdownActive ? (this.nextWavePreview?.bossAbilities ?? []) : [];
     if (names.join("|") !== this.nextBossAbilityNames.join("|")) this.nextBossAbilityNames = names;
   }
 

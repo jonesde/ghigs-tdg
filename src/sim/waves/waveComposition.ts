@@ -66,3 +66,23 @@ export function waveBossCount(wave: number, bossCadence: number): number {
   if (bossCadence <= 0 || wave % bossCadence !== 0) return 0;
   return 1 + Math.floor(wave / 30);
 }
+
+export interface WaveBoard {
+  style?: string;
+  level: number;
+  entryCount?: number;
+  bossCadence: number;
+}
+
+// What a wave holds on a given board: a progressive board scales its early unit
+// counts and sends no boss through wave 15. The generator, the boss preview, and
+// the help table all count through these two.
+export function boardUnitCount(board: WaveBoard, wave: number): number {
+  if (board.style !== "progressive") return waveUnitCount(wave);
+  return progressiveWaveUnitCount(wave, board.level, board.entryCount ?? 1);
+}
+
+export function boardBossCount(board: WaveBoard, wave: number): number {
+  if (board.style === "progressive" && wave <= progressiveEarlyWaveCount) return 0;
+  return waveBossCount(wave, board.bossCadence);
+}

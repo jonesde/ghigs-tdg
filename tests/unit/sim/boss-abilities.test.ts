@@ -14,8 +14,9 @@ import {
   rollBossAbilities,
   trickleSpawnCount,
 } from "@/sim/bossAbilities.js";
+import { legalSites, progressiveConfigFromMap, replayProgressiveBoard } from "@/sim/grid/ProgressiveMap.js";
 import { fixedDeltaSeconds } from "@/sim/stepBudget.js";
-import { enemyLevelForWave, waveBossCount } from "@/sim/waves/waveComposition.js";
+import { enemyLevelForWave, progressiveEarlyWaveCount, waveBossCount } from "@/sim/waves/waveComposition.js";
 import { buildBasic, firstTile, freshEngine, pinEnemy, waveManagerOf } from "../../helpers/simFixtures";
 
 const mapSeed = getGameContent().maps.levels[0]!.seed;
@@ -66,6 +67,29 @@ describe("boss abilities", () => {
     expect(
       bosses.map((entry) => (entry.bossAbility === undefined ? "missing" : bossAbilityLabel(entry.bossAbility))),
     ).toEqual(preview);
+  });
+
+  it("announces no boss before a progressive wave that spawns none", () => {
+    const engine = freshEngine(36);
+    const map = engine.runState.map!;
+    let bossWaves = 0;
+    for (let wave = map.bossCadence; wave <= progressiveEarlyWaveCount + map.bossCadence; wave += map.bossCadence) {
+      engine.debug("setWave", wave - 1);
+      if (engine.progressivePlacementHold) {
+        const templateIndex = engine.progressiveOffer[0]!;
+        const replayed = replayProgressiveBoard(progressiveConfigFromMap(map)!, engine.progressivePlacements);
+        const site = legalSites(replayed.board, replayed.catalog, templateIndex)[0]!;
+        engine.placeProgressiveBlock(templateIndex, site.rotation, site.blockX, site.blockY);
+        engine.togglePause();
+      }
+      const announced = [...engine.nextBossAbilityNames];
+      waveManagerOf(engine).queue.length = 0;
+      waveManagerOf(engine).startNextWave();
+      const bosses = waveManagerOf(engine).queue.filter((entry) => entry.type === "boss");
+      expect(announced, `wave ${wave}`).toHaveLength(bosses.length);
+      bossWaves += bosses.length > 0 ? 1 : 0;
+    }
+    expect(bossWaves).toBe(1);
   });
 
   it("bombards a terrain tower that enemy attacks cannot touch, for a real share of its health", () => {

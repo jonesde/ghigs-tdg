@@ -3,26 +3,21 @@ import type { SpawnState } from "@/render/themes/index.js";
 import type { BossAbilityId } from "@/sim/bossAbilities.js";
 import { mulberry32 } from "@/sim/grid/Map.js";
 import {
-  progressiveEarlyWaveCount,
-  progressiveWaveUnitCount,
+  boardBossCount,
+  boardUnitCount,
   rampedEnemyLevel,
   tierThresholdForWave,
-  waveBossCount,
-  waveUnitCount,
+  type WaveBoard,
 } from "./waveComposition.js";
 
 const victoryWave = getGameContent().economy.victoryWave;
 const betweenWavesTimer = getGameContent().economy.betweenWavesTimer;
 const healerMinGap = getGameContent().enemies.healerMinGap;
 
-interface MapRef {
+interface MapRef extends WaveBoard {
   regionId: number;
-  level: number;
-  bossCadence: number;
   spawns: { x: number; y: number }[];
   seed: number;
-  style?: string;
-  entryCount?: number;
 }
 
 export interface SpawnWeightCredit {
@@ -102,7 +97,6 @@ export class WaveManager {
   map: MapRef;
   regionId: number;
   enemyManager: EnemyManagerRef;
-  bossCadence: number;
   currentWave: number;
   maxWaves: number;
   active: boolean;
@@ -141,7 +135,6 @@ export class WaveManager {
     this.map = map;
     this.regionId = map.regionId;
     this.enemyManager = enemyManager;
-    this.bossCadence = map.bossCadence;
     this.compositionSeed = map.seed;
     this.spawnPickRng = mulberry32(map.seed ^ 0x5bd1e995);
     this.currentWave = 0;
@@ -317,16 +310,12 @@ export class WaveManager {
 
   generateWave(n: number): WaveEntry[] {
     const rng = mulberry32(waveCompositionSeed(this.compositionSeed, n));
-    const progressive = this.map.style === "progressive";
-    const baseCount = progressive
-      ? progressiveWaveUnitCount(n, this.map.level, this.map.entryCount ?? 1)
-      : waveUnitCount(n);
     const enemyLevel = rampedEnemyLevel(n, this.map.level);
-    const bossCount = progressive && n <= progressiveEarlyWaveCount ? 0 : waveBossCount(n, this.bossCadence);
+    const bossCount = boardBossCount(this.map, n);
 
     // Render-pool size is not a gameplay balance lever; non-boss count is purely
     // driven by wave scaling. Overflow is absorbed by EnemyManager's pending queue.
-    const nonBossCount = baseCount;
+    const nonBossCount = boardUnitCount(this.map, n);
     const out: WaveEntry[] = [];
 
     // Healers and menders share one rate limit so their additive heal auras

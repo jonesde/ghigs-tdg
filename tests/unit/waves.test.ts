@@ -68,7 +68,7 @@ describe("WaveManager", () => {
     it("sets bossCadence from map", () => {
       const map = makeBastionMap();
       const waveManager = makeWaveManager(map);
-      expect(waveManager.bossCadence).toBe(getGameContent().enemies.bossCadence[0]);
+      expect(waveManager.map.bossCadence).toBe(getGameContent().enemies.bossCadence[0]);
     });
 
     it("sets maxWaves to victoryWave", () => {

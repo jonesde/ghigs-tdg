@@ -6,7 +6,7 @@ import { getGameContent } from "@/content/gameContent.js";
 import type { EnemyMeta } from "@/content/schemas/enemies.js";
 import { computeEnemyWaveStats } from "@/sim/enemies/enemyWaveStats.js";
 import { getMapDisplayName } from "@/sim/grid/Map.js";
-import { rampedEnemyLevel, waveBossCount, waveUnitCount } from "@/sim/waves/waveComposition.js";
+import { boardBossCount, boardUnitCount, rampedEnemyLevel, type WaveBoard } from "@/sim/waves/waveComposition.js";
 import { useGameStore } from "@/stores/game.js";
 import { useMapThemeStore } from "@/stores/mapTheme.js";
 import { usePersistStore } from "@/stores/persist.js";
@@ -30,6 +30,12 @@ const waveStopIndex = ref(nearestStopIndex(gameStore.currentWave));
 const wave = computed(() => waveStops[waveStopIndex.value]!);
 const mapLevel = computed(() => Math.max(1, gameStore.map?.level ?? 1));
 const bossCadence = computed(() => gameStore.map?.bossCadence ?? getGameContent().enemies.bossCadence[0]!);
+const board = computed<WaveBoard>(() => ({
+  style: gameStore.map?.style,
+  level: mapLevel.value,
+  entryCount: gameStore.map?.entryCount,
+  bossCadence: bossCadence.value,
+}));
 const difficultyTick = computed(() => persistStore.difficulty?.multiplierTick ?? 0);
 const difficultyMult = computed(() => difficultyTick.value * getGameContent().economy.difficultyMultTick + 1);
 const regionFactor = computed(() => getGameContent().economy.regionDifficultyMult * (gameStore.map?.regionId ?? 0));
@@ -44,7 +50,7 @@ function firstWaveFor(type: string): number {
 }
 
 function isAvailable(type: string): boolean {
-  if (type === "boss") return waveBossCount(wave.value, bossCadence.value) > 0;
+  if (type === "boss") return boardBossCount(board.value, wave.value) > 0;
   return wave.value >= firstWaveFor(type);
 }
 
@@ -110,8 +116,8 @@ const enemyRows = computed<EnemyHelpRow[]>(() => {
 
 const armorFloorPercent = Math.round(getGameContent().enemies.armorMinDamageFraction * 100);
 const contextLevel = computed(() => rampedEnemyLevel(wave.value, mapLevel.value));
-const contextUnitCount = computed(() => waveUnitCount(wave.value));
-const contextBossCount = computed(() => waveBossCount(wave.value, bossCadence.value));
+const contextUnitCount = computed(() => boardUnitCount(board.value, wave.value));
+const contextBossCount = computed(() => boardBossCount(board.value, wave.value));
 const contextMapLabel = computed(() => getMapDisplayName(gameStore.map, themeStore.activeTheme));
 
 const spawnableTypes = computed(() =>
