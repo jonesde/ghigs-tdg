@@ -236,9 +236,16 @@ watch(
   },
 );
 
-// The engine's renderCallback no longer exists in the worker model, so drive the
-// per-frame graph redraw from the mirrored frameId — same seam StatsPanel uses.
-watch(() => gameStore.frameId, updatePaths, { immediate: true });
+// getLatestSnapshot is not reactive, so frameId drives the check on every snapshot.
+// SnapshotStore keeps one array until a dot arrives, so the paths are rebuilt only then.
+watch(
+  () => {
+    void gameStore.frameId;
+    return getLatestSnapshot()?.waveGraphDots;
+  },
+  updatePaths,
+  { immediate: true },
+);
 
 onMounted(() => {
   if (!overlayRef.value) return;
@@ -310,7 +317,7 @@ onUnmounted(() => {
         <span class="wg-label">Gems</span><span class="wg-value">{{ tooltipDot.gems }}</span>
       </div>
       <div class="wg-row" :style="{ color: tooltipDot?.baseHealthColor }">
-        <span class="wg-label">Base HP</span><span class="wg-value">{{ tooltipDot?.baseHealth }}</span>
+        <span class="wg-label">Base HP</span><span class="wg-value">{{ Math.round(tooltipDot.baseHealth) }}</span>
       </div>
     </div>
   </div>
