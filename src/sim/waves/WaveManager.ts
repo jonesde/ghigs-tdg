@@ -436,8 +436,12 @@ export class WaveManager {
     // differently without touching this call site. Today expiry pays the same
     // progress rewards (milestones, best-wave, map unlock track waves survived,
     // not kills), which is why GameEngine.onWaveExpired shares that path.
-    if (this._waveGameTime >= getGameContent().economy.preEmptiveWaveTimer) {
-      if (this.currentWave >= victoryWave) {
+    // The victory wave has no next wave to carry its queue, and it takes longer than
+    // the timer to emit with its bosses last, so its expiry waits for the last spawn.
+    const onVictoryWave = this.currentWave >= victoryWave;
+    const timerExpired = this._waveGameTime >= getGameContent().economy.preEmptiveWaveTimer;
+    if (timerExpired && (!onVictoryWave || this.waveFullyEmitted())) {
+      if (onVictoryWave) {
         // Same wave-end notification as the branch below, minus startNextWave.
         // Dropping it here left economy.victoryWave unrewarded: GameEngine.update ends
         // the run once this parks betweenWaves with an empty field, so without

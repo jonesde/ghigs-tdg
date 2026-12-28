@@ -203,7 +203,8 @@ tower-aware distance to base for commanders, spawn weighting, and UI.
 - Stun and slow are budgeted per enemy: credited stun is capped per one-second window (bosses reduced first), and the
   slow stack product is floored at `minSlowFactor`.
 - A wave ends by full clear (`onWaveCleared`: clear gold, checkpoint, medals, maybe a placement hold) or by its timer
-  (`onWaveExpired`: straight into the next wave). Both pay milestone and best-wave progress.
+  (`onWaveExpired`: straight into the next wave). Both pay milestone and best-wave progress. The victory wave
+  cannot expire until it has emitted every enemy, since no later wave would carry its queue.
 
 ### Damage model
 
