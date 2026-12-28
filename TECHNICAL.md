@@ -451,7 +451,8 @@ key-repeat throttle resets on keyup. Menus have no keyboard navigation framework
 - Ctrl, Meta, and Alt combinations belong to the browser, except Ctrl+Arrows.
 - A focused text field takes every key. A focused slider, checkbox, or select takes only the keys it uses itself
   (letters and digits included for a select, which jumps to a matching option).
-- Enter, Space, Esc, and the digits act once per press; their repeats are cancelled. Tab, letters, and arrows repeat.
+- Enter, Space, Esc/`x`, and the digits act once per press; their repeats are cancelled. Tab, arrows, and the other
+  letters repeat.
 - Behind the pause menu, help, skill tree, statistics, or a confirm dialog, only Esc/`x`, Space, and Enter on a
   confirm dialog act. The debug panel floats beside the board and stops only the camera keys.
 - An Enter the game used is cancelled, so it does not also press the button that has focus.

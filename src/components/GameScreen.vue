@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, watch } from "vue";
-import { useRouter } from "vue-router";
+import { onBeforeRouteLeave, useRouter } from "vue-router";
 import { dispatchCommand } from "@/sim/commandBus.js";
 import { GameState } from "@/sim/GameRunState.js";
 import { useGameStore } from "@/stores/game.js";
@@ -28,6 +28,7 @@ const uiStore = useUiStore();
 
 let popstateHandler: ((event: PopStateEvent) => void) | null = null;
 let leaveDialogOpen = false;
+const gameUrl = location.href;
 
 watch(
   () => gameStore.state,
@@ -38,10 +39,23 @@ watch(
   { immediate: true },
 );
 
+// A browser may skip the extra history entry on Back, because no click followed it, and
+// go straight to the screen before the run. The end screens are the only regular way out.
+onBeforeRouteLeave((to) => {
+  if (!gameStore.isInGame || to.path === "/game-over" || to.path === "/victory") return true;
+  askToLeave();
+  return false;
+});
+
 function onPopState() {
+  // The leave guard answers for a press that reached another route.
+  if (location.href !== gameUrl) return;
   // Every Back press consumes the extra history entry, so every press restores it.
-  // Without it the next one would leave the run with the dialog still open.
-  history.pushState(history.state, "", location.href);
+  history.pushState(history.state, "", gameUrl);
+  askToLeave();
+}
+
+function askToLeave() {
   if (leaveDialogOpen) return;
   uiStore.showConfirm({
     title: "End Game",
@@ -61,7 +75,7 @@ function onPopState() {
 }
 
 onMounted(() => {
-  history.pushState(history.state, "", location.href);
+  history.pushState(history.state, "", gameUrl);
   popstateHandler = onPopState;
   window.addEventListener("popstate", popstateHandler);
 });

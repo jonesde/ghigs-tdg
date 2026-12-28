@@ -1952,7 +1952,7 @@ describe("useInput", () => {
   });
 
   describe("held keys", () => {
-    it.each([" ", "Escape", "Enter", "1"])("acts once while %j is held, and cancels the repeats", (key) => {
+    it.each([" ", "Escape", "x", "Enter", "1"])("acts once while %j is held, and cancels the repeats", (key) => {
       const handler = captureHandler();
       gameStore.setState(GameState.PLAYING);
       const event = keyEventOn(document.createElement("button"), key, { repeat: true });

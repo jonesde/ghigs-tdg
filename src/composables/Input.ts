@@ -505,7 +505,7 @@ function isForeignShortcut(event: KeyboardEvent): boolean {
 }
 
 function isSinglePressKey(key: string): boolean {
-  return key === "Enter" || key === " " || key === "Escape" || /^[1-9]$/.test(key);
+  return key === "Enter" || key === " " || key === "Escape" || key === "x" || /^[1-9]$/.test(key);
 }
 
 function handleSpecializeKey(

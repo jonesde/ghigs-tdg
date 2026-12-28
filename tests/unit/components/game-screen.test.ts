@@ -1,7 +1,8 @@
-import { enableAutoUnmount, mount } from "@vue/test-utils";
+import { enableAutoUnmount, flushPromises, mount } from "@vue/test-utils";
 import { createPinia, type Pinia, setActivePinia } from "pinia";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createRouter, type Router, type RouterHistory } from "vue-router";
+import { ref } from "vue";
+import { createMemoryHistory, createRouter, matchedRouteKey, type Router, type RouterHistory } from "vue-router";
 import GameScreen from "@/components/GameScreen.vue";
 import type { Command } from "@/sim/Command.js";
 import { setCommandDispatcher } from "@/sim/commandBus.js";
@@ -90,8 +91,13 @@ function createHarness(): Harness {
   return { pinia, router, gameStore, uiStore };
 }
 
+// GameScreen is normally a route component, and its leave guard looks for the record of
+// that route.
 function mountScreen(harness: Harness) {
-  return mount(GameScreen, { global: { plugins: [harness.pinia, harness.router] } });
+  const gameRecord = harness.router.getRoutes().find((route) => route.name === "game");
+  return mount(GameScreen, {
+    global: { plugins: [harness.pinia, harness.router], provide: { [matchedRouteKey]: ref(gameRecord) } },
+  });
 }
 
 // Turns on every conditional overlay at once so the "absent" assertions below
@@ -261,6 +267,47 @@ describe("GameScreen", () => {
       expect(push).toHaveBeenCalledWith("/game-over");
       wrapper.unmount();
       setCommandDispatcher(null);
+    });
+
+    describe("on a route change", () => {
+      async function openGameRoute() {
+        const pinia = createPinia();
+        setActivePinia(pinia);
+        const router = createRouter({
+          history: createMemoryHistory(),
+          routes: ["/map-select", "/game", "/game-over"].map((path) => ({
+            path,
+            component: path === "/game" ? GameScreen : { template: "<div />" },
+          })),
+        });
+        useGameStore().setState(GameState.PLAYING);
+        await router.push("/map-select");
+        await router.push("/game");
+        const wrapper = mount({ template: "<router-view />" }, { global: { plugins: [pinia, router] } });
+        await flushPromises();
+        return { router, uiStore: useUiStore(), wrapper };
+      }
+
+      it("stays in the run and asks when Back skips the extra history entry", async () => {
+        const { router, uiStore, wrapper } = await openGameRoute();
+        for (let press = 0; press < 2; press++) {
+          router.back();
+          await flushPromises();
+          expect(router.currentRoute.value.path).toBe("/game");
+          expect(wrapper.find(".game-screen").exists()).toBe(true);
+          expect(uiStore.confirmDialog?.title).toBe("End Game");
+        }
+      });
+
+      it("lets a confirmed exit through to the end screen", async () => {
+        const { router, uiStore } = await openGameRoute();
+        router.back();
+        await flushPromises();
+        uiStore.executeConfirm();
+        await flushPromises();
+        expect(router.currentRoute.value.path).toBe("/game-over");
+        expect(uiStore.confirmDialog).toBeNull();
+      });
     });
 
     it("takes its dialog down when the run ends under it", () => {
