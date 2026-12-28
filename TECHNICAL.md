@@ -443,7 +443,7 @@ left-hand slots (`r` outside a placement hold, `t`, `z`, `v`). Left hand does ve
 
 | Key | Action |
 |---|---|
-| `1`–`9` | Start building a tower type (press again to cancel) |
+| `1`–`8` | Start building a tower type (press again to cancel) |
 | `w` / `u` | Upgrade the selected tower or the base |
 | `s` | Downgrade; sells at level 1 |
 | `e` / `c` | Specialize A / B at level 5 |
@@ -462,6 +462,8 @@ Holds and the picker claim keys first: in a placement hold Tab, digits, `r`, arr
 and place, while Space, `a`, and `d` are swallowed; in the bonus picker digits pick a card, Tab and Enter walk and
 take the option list from `composables/bonusPicker.ts` (shared with `BonusPicker.vue`), and Esc/`x` dismiss. The
 key-repeat throttle resets on keyup. Menus have no keyboard navigation framework, on purpose.
+
+Letters act the same with Caps Lock on or Shift held (`gameKey`).
 
 `Input.ts` decides in this order whether a key reaches the game:
 

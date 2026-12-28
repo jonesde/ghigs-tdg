@@ -884,7 +884,56 @@ describe("useInput", () => {
     });
   });
 
-  describe("number keys 1-9 (build mode)", () => {
+  describe("letter keys with Caps Lock or Shift", () => {
+    const letterCommands: [string, Command["type"]][] = [
+      ["w", "action:upgradeSelected"],
+      ["u", "action:upgradeSelected"],
+      ["s", "action:downgradeSelected"],
+      ["f", "action:setTargeting"],
+      ["a", "action:cycleSpeed"],
+      ["d", "action:cycleSpeed"],
+      ["q", "action:lastStand"],
+      ["g", "action:callNextWave"],
+      ["x", "action:selectTower"],
+    ];
+
+    it.each(letterCommands)("%s sends %s in both cases", (letter, commandType) => {
+      gameStore.setState(GameState.PLAYING);
+      gameStore.selectedTower = { id: "tower-1", level: 3, targeting: "first" } as unknown as TowerSnapshot;
+      gameStore.earlyCallGold = 0;
+      const handler = captureHandler();
+      handler(makeEvent(letter));
+      const sentByLetter = dispatcher.commands.map((command) => ({ ...command, commandId: 0 }));
+      expect(sentByLetter.map((command) => command.type)).toEqual([commandType]);
+      for (const modifiers of [{}, { shiftKey: true }]) {
+        dispatcher.commands.length = 0;
+        window.dispatchEvent(new KeyboardEvent("keyup", { key: letter }));
+        handler(makeEvent(letter.toUpperCase(), modifiers));
+        expect(dispatcher.commands.map((command) => ({ ...command, commandId: 0 }))).toEqual(sentByLetter);
+      }
+    });
+
+    it("throttles a key by the key, whichever case it reports", () => {
+      gameStore.setState(GameState.PLAYING);
+      const handler = captureHandler();
+      handler(makeEvent("D", { shiftKey: true }));
+      handler(makeEvent("d"));
+      expect(dispatcher.commands).toHaveLength(1);
+      // Shift was let go first, so the release reports the small letter.
+      window.dispatchEvent(new KeyboardEvent("keyup", { key: "d" }));
+      handler(makeEvent("D", { shiftKey: true }));
+      expect(dispatcher.commands).toHaveLength(2);
+    });
+
+    it("closes an open menu with a capital X", () => {
+      gameStore.setState(GameState.PAUSED);
+      uiStore.openPauseMenu();
+      captureHandler()(makeEvent("X"));
+      expect(uiStore.showPauseMenu).toBe(false);
+    });
+  });
+
+  describe("number keys 1-8 (build mode)", () => {
     it("key 1 activates first tower build mode", () => {
       gameStore.setState(GameState.PLAYING);
       useInput(gameStore, dispatcher, uiStore);
@@ -913,11 +962,15 @@ describe("useInput", () => {
       expect(gameStore.selectedTowerType).toBe(TowerIds.STURDY_WALL);
     });
 
-    it("key 9 wraps to first tower", () => {
+    it("key 9 does nothing, because there are eight towers", () => {
+      expect(Object.values(TowerIds)).toHaveLength(8);
       gameStore.setState(GameState.PLAYING);
       useInput(gameStore, dispatcher, uiStore);
       triggerInput("9");
-      expect(gameStore.selectedTowerType).toBe(TowerIds.BASIC);
+      expect(gameStore.selectedTowerType).toBeNull();
+      triggerInput("8");
+      triggerInput("9");
+      expect(gameStore.selectedTowerType).toBe(Object.values(TowerIds)[7]);
     });
 
     it("non-digit keys are ignored", () => {

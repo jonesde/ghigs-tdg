@@ -248,7 +248,7 @@ const keyboardKeys = [...row0, ...row1, ...row2, ...row3, ...row3Arrows, ...row4
 
                 <g class="kb-label-group">
                   <text x="340" y="58" class="kb-label-text" text-anchor="middle">
-                    <tspan class="kb-label-key">1-9</tspan>
+                    <tspan class="kb-label-key">1-8</tspan>
                     <tspan class="kb-label-desc"> Tower Build</tspan>
                   </text>
                 </g>
@@ -352,8 +352,8 @@ const keyboardKeys = [...row0, ...row1, ...row2, ...row3, ...row3Arrows, ...row4
                   <td>Slow down time (8x → 4x → 2x → 1x → 8x). In build mode: cycle to the previous tower type</td>
                 </tr>
                 <tr>
-                  <td><kbd>1</kbd>-<kbd>9</kbd></td>
-                  <td>Select a tower type to build (matches the shop panel order; <kbd>9</kbd> wraps to the first type). The same key again leaves build mode</td>
+                  <td><kbd>1</kbd>-<kbd>8</kbd></td>
+                  <td>Select a tower type to build (matches the shop panel order). The same key again leaves build mode</td>
                 </tr>
                 <tr>
                   <td><kbd>&uarr;</kbd> / <kbd>&darr;</kbd> / <kbd>&larr;</kbd> / <kbd>&rarr;</kbd></td>

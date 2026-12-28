@@ -154,7 +154,8 @@ export function useInput(gameStore: GameStoreLike, dispatcher: CommandDispatcher
     if (isKeyForFocusedControl(event)) return;
     // Cancelled as well as ignored: a held Enter that built a tower would otherwise
     // press the shop button that still has focus.
-    if (event.repeat && isSinglePressKey(event.key)) {
+    const key = gameKey(event);
+    if (event.repeat && isSinglePressKey(key)) {
       event.preventDefault();
       return;
     }
@@ -162,10 +163,10 @@ export function useInput(gameStore: GameStoreLike, dispatcher: CommandDispatcher
     // Nothing behind a dialog may act: the player cannot see what a verb would change.
     // Other keys keep their browser default, so Tab and Enter still work in the dialog.
     if (modalDialogOpen(uiStore)) {
-      if (event.key === "Escape" || event.key === "x" || event.key === " ") {
+      if (key === "Escape" || key === "x" || key === " ") {
         event.preventDefault();
         uiStore.closeAllDialogs();
-      } else if (event.key === "Enter" && uiStore.confirmDialog && !isConfirmDialogButton(event.target)) {
+      } else if (key === "Enter" && uiStore.confirmDialog && !isConfirmDialogButton(event.target)) {
         event.preventDefault();
         uiStore.executeConfirm();
       }
@@ -175,19 +176,19 @@ export function useInput(gameStore: GameStoreLike, dispatcher: CommandDispatcher
     // The picker owns 1/2/3, Tab and Enter, swallows the other build digits, and
     // keeps Space from unpausing. Escape dismisses it.
     if (gs.bonusPicker) {
-      if (event.key === "Escape" || event.key === "x") {
+      if (key === "Escape" || key === "x") {
         event.preventDefault();
         dispatch({ commandId: nextInputCommandId++, type: "action:dismissBonus" });
         return;
       }
-      if (event.key === " ") {
+      if (key === " ") {
         event.preventDefault();
         return;
       }
       // Tab belongs to the picker while it is up, not to the time-scale cycle, and
       // Enter takes the option the cursor is on rather than pressing the build tile.
       const options = bonusPickerOptions(gs.bonusPickerLocked === true);
-      if (event.key === "Tab") {
+      if (key === "Tab") {
         event.preventDefault();
         if (options.length > 0) {
           const offset = event.shiftKey ? -1 : 1;
@@ -196,13 +197,13 @@ export function useInput(gameStore: GameStoreLike, dispatcher: CommandDispatcher
         }
         return;
       }
-      if (event.key === "Enter") {
+      if (key === "Enter") {
         event.preventDefault();
         const option = options[gs.bonusPickerSelectedOption ?? 0];
         if (option) dispatch(bonusPickerOptionCommand(option, nextInputCommandId++));
         return;
       }
-      const bonusDigit = parseInt(event.key, 10);
+      const bonusDigit = parseInt(key, 10);
       if (bonusDigit >= 1 && bonusDigit <= 9) {
         event.preventDefault();
         // A locked cache shows no cards, so its digits claim nothing: unlock first.
@@ -216,11 +217,11 @@ export function useInput(gameStore: GameStoreLike, dispatcher: CommandDispatcher
     // A placement hold freezes the simulation clock. Pause and speed keys must not reach the
     // worker: the main-thread timeScale would change while the board stays paused.
     if (gs.progressivePlacementHold) {
-      if (event.key === " " || event.key === "a" || event.key === "d") {
+      if (key === " " || key === "a" || key === "d") {
         event.preventDefault();
         return;
       }
-      if (event.key === "Tab") {
+      if (key === "Tab") {
         event.preventDefault();
         const offerLength = gs.progressiveOffer?.length ?? 0;
         if (offerLength > 0) {
@@ -232,13 +233,13 @@ export function useInput(gameStore: GameStoreLike, dispatcher: CommandDispatcher
         }
         return;
       }
-      if (event.key === "r" || event.key === "R") {
+      if (key === "r") {
         clearBuildAndTowerForProgressive(gs);
         gs.rotateProgressiveBlock?.();
         event.preventDefault();
         return;
       }
-      if (event.key === "Enter") {
+      if (key === "Enter") {
         const templateIndex = gs.progressiveOffer?.[gs.progressiveSelectedOffer ?? 0];
         const site = gs.progressiveSelectedSite;
         if (templateIndex === undefined || !site || gs.progressiveRotation === undefined) return;
@@ -253,19 +254,14 @@ export function useInput(gameStore: GameStoreLike, dispatcher: CommandDispatcher
         event.preventDefault();
         return;
       }
-      if (
-        event.key === "ArrowRight" ||
-        event.key === "ArrowLeft" ||
-        event.key === "ArrowUp" ||
-        event.key === "ArrowDown"
-      ) {
+      if (key === "ArrowRight" || key === "ArrowLeft" || key === "ArrowUp" || key === "ArrowDown") {
         event.preventDefault();
         if (panCameraByArrow(event)) return;
-        if (!canActNow(event.key)) return;
+        if (!canActNow(key)) return;
         let direction: "up" | "down" | "left" | "right" = "down";
-        if (event.key === "ArrowRight") direction = "right";
-        else if (event.key === "ArrowLeft") direction = "left";
-        else if (event.key === "ArrowUp") direction = "up";
+        if (key === "ArrowRight") direction = "right";
+        else if (key === "ArrowLeft") direction = "left";
+        else if (key === "ArrowUp") direction = "up";
         const previousSite = gs.progressiveSelectedSite ? { ...gs.progressiveSelectedSite } : null;
         gs.moveProgressiveSite?.(direction);
         const nextSite = gs.progressiveSelectedSite;
@@ -278,7 +274,7 @@ export function useInput(gameStore: GameStoreLike, dispatcher: CommandDispatcher
         }
         return;
       }
-      const offerDigit = parseInt(event.key, 10);
+      const offerDigit = parseInt(key, 10);
       if (offerDigit >= 1 && offerDigit <= 9) {
         event.preventDefault();
         if (offerDigit <= 3) {
@@ -289,7 +285,7 @@ export function useInput(gameStore: GameStoreLike, dispatcher: CommandDispatcher
       }
     }
 
-    switch (event.key) {
+    switch (key) {
       case " ":
         dispatch({ commandId: nextInputCommandId++, type: "action:togglePause" });
         event.preventDefault();
@@ -326,8 +322,8 @@ export function useInput(gameStore: GameStoreLike, dispatcher: CommandDispatcher
         event.preventDefault();
         if (panCameraByArrow(event)) break;
         if (gs.selectedTowerType) {
-          if (canActNow(event.key)) applyCameraFollow(gs, uiStore, moveBuildPosition(gs, 1, 0));
-        } else if (canActNow(event.key)) {
+          if (canActNow(key)) applyCameraFollow(gs, uiStore, moveBuildPosition(gs, 1, 0));
+        } else if (canActNow(key)) {
           applyCameraFollow(gs, uiStore, moveTowerSelection(gs, "right"));
         }
         break;
@@ -335,8 +331,8 @@ export function useInput(gameStore: GameStoreLike, dispatcher: CommandDispatcher
         event.preventDefault();
         if (panCameraByArrow(event)) break;
         if (gs.selectedTowerType) {
-          if (canActNow(event.key)) applyCameraFollow(gs, uiStore, moveBuildPosition(gs, -1, 0));
-        } else if (canActNow(event.key)) {
+          if (canActNow(key)) applyCameraFollow(gs, uiStore, moveBuildPosition(gs, -1, 0));
+        } else if (canActNow(key)) {
           applyCameraFollow(gs, uiStore, moveTowerSelection(gs, "left"));
         }
         break;
@@ -344,8 +340,8 @@ export function useInput(gameStore: GameStoreLike, dispatcher: CommandDispatcher
         event.preventDefault();
         if (panCameraByArrow(event)) break;
         if (gs.selectedTowerType) {
-          if (canActNow(event.key)) applyCameraFollow(gs, uiStore, moveBuildPosition(gs, 0, -1));
-        } else if (canActNow(event.key)) {
+          if (canActNow(key)) applyCameraFollow(gs, uiStore, moveBuildPosition(gs, 0, -1));
+        } else if (canActNow(key)) {
           applyCameraFollow(gs, uiStore, moveTowerSelection(gs, "up"));
         }
         break;
@@ -353,8 +349,8 @@ export function useInput(gameStore: GameStoreLike, dispatcher: CommandDispatcher
         event.preventDefault();
         if (panCameraByArrow(event)) break;
         if (gs.selectedTowerType) {
-          if (canActNow(event.key)) applyCameraFollow(gs, uiStore, moveBuildPosition(gs, 0, 1));
-        } else if (canActNow(event.key)) {
+          if (canActNow(key)) applyCameraFollow(gs, uiStore, moveBuildPosition(gs, 0, 1));
+        } else if (canActNow(key)) {
           applyCameraFollow(gs, uiStore, moveTowerSelection(gs, "down"));
         }
         break;
@@ -362,38 +358,38 @@ export function useInput(gameStore: GameStoreLike, dispatcher: CommandDispatcher
       case "PageDown": {
         if (overlayBlocksGameInput(uiStore)) break;
         const focus = keyboardZoomFocus(gs);
-        const magnification = event.key === "PageUp" ? ZOOM_STEP : 1 / ZOOM_STEP;
+        const magnification = key === "PageUp" ? ZOOM_STEP : 1 / ZOOM_STEP;
         gs.zoomCamera(magnification, focus?.x ?? null, focus?.y ?? null);
         event.preventDefault();
         break;
       }
       case "w":
-        if (canActNow(event.key) && selectionActive(gs)) {
+        if (canActNow(key) && selectionActive(gs)) {
           dispatch({ commandId: nextInputCommandId++, type: "action:upgradeSelected" });
         }
         break;
       case "u":
-        if (canActNow(event.key) && selectionActive(gs)) {
+        if (canActNow(key) && selectionActive(gs)) {
           dispatch({ commandId: nextInputCommandId++, type: "action:upgradeSelected" });
         }
         break;
       case "e":
-        if (canActNow(event.key) && gs.selectedTower) {
+        if (canActNow(key) && gs.selectedTower) {
           handleSpecializeKey(gs, "A", dispatch);
         }
         break;
       case "c":
-        if (canActNow(event.key) && gs.selectedTower) {
+        if (canActNow(key) && gs.selectedTower) {
           handleSpecializeKey(gs, "B", dispatch);
         }
         break;
       case "a":
-        if (canActNow(event.key)) {
+        if (canActNow(key)) {
           dispatch({ commandId: nextInputCommandId++, type: "action:cycleSpeed", direction: -1 });
         }
         break;
       case "s":
-        if (canActNow(event.key) && selectionActive(gs)) {
+        if (canActNow(key) && selectionActive(gs)) {
           if (gs.selectedTowerId === baseSelectionId) {
             dispatch({ commandId: nextInputCommandId++, type: "action:downgradeSelected" });
           } else if (gs.selectedTower && gs.selectedTower.level > 1) {
@@ -404,22 +400,22 @@ export function useInput(gameStore: GameStoreLike, dispatcher: CommandDispatcher
         }
         break;
       case "d":
-        if (canActNow(event.key)) {
+        if (canActNow(key)) {
           dispatch({ commandId: nextInputCommandId++, type: "action:cycleSpeed", direction: 1 });
         }
         break;
       case "q":
-        if (canActNow(event.key) && gs.lastStandCooldown === 0) {
+        if (canActNow(key) && gs.lastStandCooldown === 0) {
           dispatch({ commandId: nextInputCommandId++, type: "action:lastStand" });
         }
         break;
       case "g":
-        if (canActNow(event.key) && gs.earlyCallGold !== null && gs.earlyCallGold !== undefined) {
+        if (canActNow(key) && gs.earlyCallGold !== null && gs.earlyCallGold !== undefined) {
           dispatch({ commandId: nextInputCommandId++, type: "action:callNextWave" });
         }
         break;
       case "f":
-        if (canActNow(event.key) && selectionActive(gs)) {
+        if (canActNow(key) && selectionActive(gs)) {
           const currentMode =
             gs.selectedTowerId === baseSelectionId
               ? gs.baseDefense?.targeting || "first"
@@ -444,12 +440,8 @@ export function useInput(gameStore: GameStoreLike, dispatcher: CommandDispatcher
         }
         break;
       default: {
-        const digit = parseInt(event.key, 10);
-        if (digit >= 1 && digit <= 9) {
-          const towerIndex = (digit - 1) % towerIdList.length;
-          const towerType = towerIdList[towerIndex]!;
-          selectBuildType(gs, gs.selectedTowerType === towerType ? null : towerType);
-        }
+        const towerType = towerIdList[parseInt(key, 10) - 1];
+        if (towerType) selectBuildType(gs, gs.selectedTowerType === towerType ? null : towerType);
         break;
       }
     }
@@ -457,7 +449,7 @@ export function useInput(gameStore: GameStoreLike, dispatcher: CommandDispatcher
 
   const handleDown = (event: KeyboardEvent) => handle(event);
   const handleUp = (event: KeyboardEvent) => {
-    lastActionByKey.delete(event.key);
+    lastActionByKey.delete(gameKey(event));
   };
   window.addEventListener("keydown", handleDown);
   window.addEventListener("keyup", handleUp);
@@ -465,6 +457,11 @@ export function useInput(gameStore: GameStoreLike, dispatcher: CommandDispatcher
     window.removeEventListener("keydown", handleDown);
     window.removeEventListener("keyup", handleUp);
   });
+}
+
+// Caps Lock and Shift report the capital letter, which stands for the same key.
+function gameKey(event: KeyboardEvent): string {
+  return event.key.length === 1 ? event.key.toLowerCase() : event.key;
 }
 
 const listNavigationKeys = ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End", "PageUp", "PageDown"];

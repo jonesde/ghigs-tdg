@@ -39,7 +39,7 @@ Defend your base against 100 waves of enemies across 36 procedurally-generated m
 | `Spacebar` | Toggle pause state (state change only, do not open pause menu dialog; if pause menu dialog open then do same as Escape: close and unpause) |
 | `Tab` | If build mode active then cycle tower type (next to the right in the shop menu, from last loop back to first), or if no build mode then cycle time scale forward (1× → 2× → 4× → 8×) |
 | `Shift` + `Tab` | Same as `Tab` but in reverse (previous tower type in build mode, or reverse cycle time scale 8× → 4× → 2× → 1×) |
-| `1`–`9` | Build mode for corresponding tower type (current shop panel order; with 8 towers, `9` wraps to the first); press the same digit again to leave build mode |
+| `1`–`8` | Build mode for corresponding tower type (current shop panel order); press the same digit again to leave build mode |
 | `Up Arrow` / `Down Arrow` / `Left Arrow` / `Right Arrow` | Move tower selection in that direction (direction-priority search); in build mode: move build position. Once zoomed in, the view pans when that tile or placement site comes within 20% of the screen width of an edge, and only far enough to clear that line |
 | `Ctrl` + arrows | Pan the view about 20% of the screen in that direction |
 | `Page Up` / `Page Down` | Zoom in / zoom out. Page Down returns to the whole map |
@@ -56,6 +56,8 @@ Defend your base against 100 waves of enemies across 36 procedurally-generated m
 | Click on empty tile (build mode) | Place selected tower |
 | Click on tower | Select tower for upgrade/sell |
 | Click upgrade button (on selected tower) | Upgrade tower |
+
+Letter keys work the same with Caps Lock on or `Shift` held.
 
 ### Mouse Controls
 
