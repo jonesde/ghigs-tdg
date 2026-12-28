@@ -438,7 +438,8 @@ key with the wrong type is damage, and after migration against `PersistStateSche
 the original text to a backup key, then replaces only the damaged entries with their defaults (`repairSavedState`),
 because the next save overwrites the original. There are three backup keys (`ghigs_save_1_backup_1` to `_3`): the first
 keeps the first damaged copy until Reset Profile, and the other two keep the latest ones. API keys are blanked in the copies, and Reset Profile deletes them. Nothing reads the backups; they are
-there for a manual rescue. A save under a former key (`legacyStorageKeys`) is moved to the current key only while no
+there for a manual rescue. A migration that
+pays gems runs only for the versions before its own, and never for a save whose version is damaged. A save under a former key (`legacyStorageKeys`) is moved to the current key only while no
 current save exists.
 
 `uiStore.overlayPausedSim` is the single owner of the pause that overlays take: the first pausing overlay pauses only

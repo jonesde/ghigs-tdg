@@ -1,6 +1,6 @@
 {
   "levelCosts": [0, 0, 16, 32, 64, 128, 256],
-  "addonCosts": [100, 300, 900],
+  "addonCosts": [100, 300, 500],
   "variantInfo": {
     "basic": {
       "A": { "name": "Rapid Fire", "desc": "Fires 2× faster at 60% damage per shot; shreds shields 2.5× faster." },

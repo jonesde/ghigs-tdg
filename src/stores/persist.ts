@@ -21,6 +21,7 @@ import {
   ThemeProgressSchema,
 } from "@/content/schemas/persist.js";
 import { DEFAULT_THEME_ID } from "@/render/themes/index.js";
+import { currentSaveVersion } from "@/sim/PersistState.js";
 import { recordBankedRewards, storeRunCheckpoint } from "@/stores/runCheckpointStorage.js";
 import { useUiStore } from "@/stores/ui.js";
 
@@ -32,7 +33,6 @@ export const backupStorageKeys = [
   `${storageKey}_backup_2`,
   `${storageKey}_backup_3`,
 ] as const;
-const currentSaveVersion = 7;
 // Shown while the menu is still loading, so it stays up longer than an in-game toast.
 const loadNoticeMs = 15000;
 
@@ -362,11 +362,24 @@ function mergeSellPurchases(state: PersistStateShape): void {
   delete generalAddons.sellDiscountUnlocked;
 }
 
+// v8 cut the third tower add-on from 900 to 500 gems.
+const thirdAddonPriceCut = 400;
+
+function refundThirdAddonPriceCut(state: PersistStateShape): void {
+  // A gem total that is not a number is left for repairSavedState to report.
+  if (typeof state.gems !== "number") return;
+  for (const towerId of Object.keys(defaultUnlocked())) {
+    if (state.unlocked[towerId]?.addons[2]) state.gems += thirdAddonPriceCut;
+  }
+}
+
 export function migrateToCurrent(parsed: Record<string, unknown>): PersistStateShape {
-  const version = parsed.saveVersion ?? 1;
+  // Only a missing version means the first one. A damaged one could be any, and must not pay a refund again.
+  const version = parsed.saveVersion === undefined ? 1 : parsed.saveVersion;
   const result = mergeSavedDocument(parsed);
   if (typeof version === "number" && version < currentSaveVersion) {
-    mergeSellPurchases(result);
+    if (version < 7) mergeSellPurchases(result);
+    if (version < 8) refundThirdAddonPriceCut(result);
     result.saveVersion = currentSaveVersion;
   } else if (version !== currentSaveVersion) {
     console.warn(`Unknown save version ${version}, best-effort migrating to current`);

@@ -1,6 +1,7 @@
 // @ts-nocheck
 /** @vitest-environment node */
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { currentSaveVersion } from "@/sim/PersistState.js";
 import { createTestPersistStore } from "../helpers/mock-stores";
 
 function mockStoredTexts(texts: Record<string, string>): void {
@@ -198,14 +199,14 @@ describe("PersistStore", () => {
 
   describe("schema migration on load", () => {
     it("includes saveVersion in default state", () => {
-      expect(store.saveVersion).toBe(7);
+      expect(store.saveVersion).toBe(currentSaveVersion);
     });
 
-    it("migrates v1 data (no saveVersion) to current (v7)", () => {
+    it("migrates v1 data (no saveVersion) to the current version", () => {
       const oldData = { gems: 100, highestUnlockedMap: 5 };
       mockStoredTexts({ ghigs_save_1: JSON.stringify(oldData) });
       store.load();
-      expect(store.saveVersion).toBe(7);
+      expect(store.saveVersion).toBe(currentSaveVersion);
       expect(store.gems).toBe(100);
       expect(store.baseUnlocks.levels).toEqual([true, true, false, false, false, false, false]);
       expect(store.themeProgress.default.highestUnlockedMap).toBe(5);
@@ -217,12 +218,12 @@ describe("PersistStore", () => {
       const v1Data = { saveVersion: 1, gems: 200, bestWaves: { best_3: 45 } };
       mockStoredTexts({ ghigs_save_1: JSON.stringify(v1Data) });
       store.load();
-      expect(store.saveVersion).toBe(7);
+      expect(store.saveVersion).toBe(currentSaveVersion);
       expect(store.gems).toBe(200);
       expect(store.themeProgress.default.bestWaves.best_3).toBe(45);
     });
 
-    it("loads v2 data and migrates forward to current (v7)", () => {
+    it("loads v2 data and migrates forward to the current version", () => {
       const v2Data = {
         saveVersion: 2,
         gems: 300,
@@ -241,7 +242,7 @@ describe("PersistStore", () => {
       };
       mockStoredTexts({ ghigs_save_1: JSON.stringify(v2Data) });
       store.load();
-      expect(store.saveVersion).toBe(7);
+      expect(store.saveVersion).toBe(currentSaveVersion);
       expect(store.gems).toBe(300);
       expect(store.difficulty.multiplierTick).toBe(4);
       expect(store.generalAddons.extraHealth).toBe(10);
@@ -266,7 +267,7 @@ describe("PersistStore", () => {
       };
       mockStoredTexts({ ghigs_save_1: JSON.stringify(v3Data) });
       store.load();
-      expect(store.saveVersion).toBe(7);
+      expect(store.saveVersion).toBe(currentSaveVersion);
       expect(store.llmCommanders[0]?.requestTimeoutMs).toBe(30000);
       expect(store.llmCommanders[0]?.decisionIntervalMs).toBe(1000);
       expect(store.llmCommanders[0]?.name).toBe("Old");

@@ -131,6 +131,68 @@ describe("gem rewards of a run resumed after a reload", () => {
   });
 });
 
+describe("the refund for the cheaper third add-on", () => {
+  beforeEach(() => {
+    localStorage.clear();
+    setActivePinia(createPinia());
+  });
+
+  // What the previous version left in storage: a save at version 7, and maybe a run to continue.
+  function storeVersion7Save(gems: number): void {
+    const store = usePersistStore();
+    store.unlocked.basic!.addons = [true, true, true];
+    store.gems = gems;
+    localStorage.setItem(storageKey, JSON.stringify({ ...store.$state, saveVersion: 7 }));
+  }
+
+  function reloadStore() {
+    setActivePinia(createPinia());
+    const store = usePersistStore();
+    store.load();
+    return store;
+  }
+
+  it("is paid once over reloads before and after the first save", () => {
+    storeVersion7Save(30);
+    expect(reloadStore().gems).toBe(430);
+    const store = reloadStore();
+    expect(store.gems).toBe(430);
+    store.save();
+    expect(reloadStore().gems).toBe(430);
+    reloadStore().save();
+    expect(reloadStore().gems).toBe(430);
+  });
+
+  it("is paid once when a run saved before the update is continued", () => {
+    const beforeUpdate = startEngine();
+    clearWave(beforeUpdate, lastClearedWave);
+    storeVersion7Save(30);
+
+    for (let reload = 0; reload < 3; reload++) {
+      const engine = resumeAfterReload();
+      earnMilestoneWaveRewards(engine);
+      expect(usePersistStore().gems).toBe(430 + engine.runState.runGemsEarned);
+    }
+  });
+
+  it("is paid once when the save needed a repair, and not again from the repaired save", () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    storeVersion7Save(30);
+    const damaged = { ...JSON.parse(localStorage.getItem(storageKey)!), soundEnabled: "loud" };
+    localStorage.setItem(storageKey, JSON.stringify(damaged));
+    const repaired = reloadStore();
+    expect(repaired.gems).toBe(430);
+    repaired.save();
+    expect(reloadStore().gems).toBe(430);
+
+    // A version that cannot be read may be the current one, so nothing is paid.
+    const saved = JSON.parse(localStorage.getItem(storageKey)!);
+    localStorage.setItem(storageKey, JSON.stringify({ ...saved, saveVersion: null }));
+    expect(reloadStore().gems).toBe(430);
+    vi.restoreAllMocks();
+  });
+});
+
 describe("rewards when storage is full or the tab is hidden", () => {
   beforeEach(() => {
     localStorage.clear();

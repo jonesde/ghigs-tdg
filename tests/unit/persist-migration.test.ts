@@ -2,6 +2,8 @@
 /** @vitest-environment node */
 import { describe, expect, it } from "vitest";
 import { getGameContent } from "@/content/gameContent.js";
+import { currentSaveVersion } from "@/sim/PersistState.js";
+import { tryRefund } from "@/sim/towers/SkillTree.js";
 import { migrateToCurrent } from "@/stores/persist.js";
 
 describe("PersistStore save migration v2 -> v3", () => {
@@ -46,9 +48,9 @@ describe("PersistStore save migration v2 -> v3", () => {
     };
   }
 
-  it("bumps saveVersion to 7", () => {
+  it("bumps saveVersion to the current version", () => {
     const result = migrateToCurrent(v2ShapedSave());
-    expect(result.saveVersion).toBe(7);
+    expect(result.saveVersion).toBe(currentSaveVersion);
   });
 
   it("backfills llmCommanders as an empty array (no data loss of the new field)", () => {
@@ -104,7 +106,7 @@ describe("PersistStore save migration v2 -> v3", () => {
       },
     ];
     const result = migrateToCurrent(saved);
-    expect(result.saveVersion).toBe(7);
+    expect(result.saveVersion).toBe(currentSaveVersion);
     expect(result.llmCommanders).toHaveLength(1);
     expect(result.llmCommanders[0].id).toBe("carried");
     expect(result.llmCommanders[0].pauseForCommander).toBe(false);
@@ -147,7 +149,7 @@ describe("PersistStore save migration pauseForCommander backfill", () => {
         commander("garbage", { pauseForCommander: "yes" }),
       ],
     });
-    expect(result.saveVersion).toBe(7);
+    expect(result.saveVersion).toBe(currentSaveVersion);
     expect(result.llmCommanders.map((entry) => entry.pauseForCommander)).toEqual([false, true, false]);
   });
 
@@ -160,7 +162,7 @@ describe("PersistStore save migration pauseForCommander backfill", () => {
         commander("garbage", { reasoningEnabled: "yes" }),
       ],
     });
-    expect(result.saveVersion).toBe(7);
+    expect(result.saveVersion).toBe(currentSaveVersion);
     expect(result.llmCommanders.map((entry) => entry.reasoningEnabled)).toEqual([false, true, false]);
   });
 
@@ -175,7 +177,7 @@ describe("PersistStore save migration pauseForCommander backfill", () => {
         commander("fraction", { decisionIntervalMs: 1.5 }),
       ],
     });
-    expect(result.saveVersion).toBe(7);
+    expect(result.saveVersion).toBe(currentSaveVersion);
     expect(result.llmCommanders.map((entry) => entry.decisionIntervalMs)).toEqual([1000, 5000, 1000, 1000, 1000]);
   });
 
@@ -189,7 +191,7 @@ describe("PersistStore save migration pauseForCommander backfill", () => {
         commander("garbage", { temperatureReasoningOff: "hot", temperatureReasoningOn: null }),
       ],
     });
-    expect(result.saveVersion).toBe(7);
+    expect(result.saveVersion).toBe(currentSaveVersion);
     expect(result.llmCommanders.map((entry) => entry.temperatureReasoningOff)).toEqual([0.7, 1.2, 0.7, 0.7]);
     expect(result.llmCommanders.map((entry) => entry.temperatureReasoningOn)).toEqual([0.6, 0.3, 0.6, 0.6]);
   });
@@ -198,13 +200,13 @@ describe("PersistStore save migration pauseForCommander backfill", () => {
 describe("PersistStore save migration lastSelectedMapIndex backfill", () => {
   it("migrates a v4 save to 7 and fills lastSelectedMapIndex as null when omitted", () => {
     const result = migrateToCurrent({ saveVersion: 4, gems: 10 });
-    expect(result.saveVersion).toBe(7);
+    expect(result.saveVersion).toBe(currentSaveVersion);
     expect(result.lastSelectedMapIndex).toBeNull();
   });
 
   it("keeps a saved lastSelectedMapIndex", () => {
     const result = migrateToCurrent({ saveVersion: 4, gems: 10, lastSelectedMapIndex: 15 });
-    expect(result.saveVersion).toBe(7);
+    expect(result.saveVersion).toBe(currentSaveVersion);
     expect(result.lastSelectedMapIndex).toBe(15);
   });
 });
@@ -212,7 +214,7 @@ describe("PersistStore save migration lastSelectedMapIndex backfill", () => {
 describe("PersistStore save migration progressiveThirdChoice backfill", () => {
   it("migrates a v4 save to 7 and fills progressiveThirdChoice when omitted", () => {
     const result = migrateToCurrent({ saveVersion: 4, gems: 10, generalAddons: { extraHealth: null } });
-    expect(result.saveVersion).toBe(7);
+    expect(result.saveVersion).toBe(currentSaveVersion);
     expect(result.generalAddons.progressiveThirdChoice).toBeNull();
     expect(result.generalAddons.extraHealth).toBeNull();
   });
@@ -232,9 +234,9 @@ describe("PersistStore save migration v4 -> v5", () => {
     };
   }
 
-  it("bumps saveVersion to 7", () => {
+  it("bumps saveVersion to the current version", () => {
     const result = migrateToCurrent(v4ShapedSave());
-    expect(result.saveVersion).toBe(7);
+    expect(result.saveVersion).toBe(currentSaveVersion);
   });
 
   it("moves top-level map progress into the default world bucket", () => {
@@ -276,7 +278,7 @@ describe("PersistStore save migration v4 -> v5", () => {
 describe("PersistStore save migration v5 -> v6", () => {
   it("fills the pre-unlocked short-range base levels when the key is missing", () => {
     const result = migrateToCurrent({ saveVersion: 5, gems: 4 });
-    expect(result.saveVersion).toBe(7);
+    expect(result.saveVersion).toBe(currentSaveVersion);
     expect(result.baseUnlocks.levels).toEqual([true, true, false, false, false, false, false]);
   });
 
@@ -301,7 +303,7 @@ describe("PersistStore save migration v6 -> v7", () => {
     const result = migrateToCurrent(
       v6ShapedSave({ sellRefundUnlocked: true, sellDiscountUnlocked: false, sellActive: "refund" }),
     );
-    expect(result.saveVersion).toBe(7);
+    expect(result.saveVersion).toBe(currentSaveVersion);
     expect(result.generalAddons.sellActive).toBe("refund");
     expect(result.gems).toBe(200);
   });
@@ -354,11 +356,42 @@ describe("PersistStore save migration of Sell Flexibility from v1 through v5", (
         gems: 200,
         generalAddons: { sellRefundUnlocked: true, sellDiscountUnlocked: true, sellActive: null },
       });
-      expect(result.saveVersion).toBe(7);
+      expect(result.saveVersion).toBe(currentSaveVersion);
       expect(result.generalAddons.sellActive).toBe("refund");
       expect(result.gems).toBe(200 + getGameContent().economy.sellOptionGemCost);
       expect(result.generalAddons).not.toHaveProperty("sellRefundUnlocked");
       expect(result.generalAddons).not.toHaveProperty("sellDiscountUnlocked");
     });
   }
+});
+
+describe("PersistStore save migration v7 -> v8", () => {
+  const tierFlags = [true, true, true];
+
+  it("gives back 400 gems for every third tower add-on bought at 900", () => {
+    const unlocked = {
+      basic: { addons: tierFlags },
+      sniper: { addons: tierFlags },
+      cannon: { addons: [true, true, false] },
+    };
+    for (const saveVersion of [undefined, 6, 7]) {
+      const result = migrateToCurrent({ ...(saveVersion ? { saveVersion } : {}), gems: 30, unlocked });
+      expect(result.gems).toBe(30 + 2 * 400);
+      expect(result.unlocked.sniper.addons).toEqual(tierFlags);
+      expect(result.saveVersion).toBe(currentSaveVersion);
+    }
+    expect(migrateToCurrent({ saveVersion: 8, gems: 30, unlocked }).gems).toBe(30);
+  });
+
+  it("changes nothing in a save without one, and leaves a v7 sell mode alone", () => {
+    const result = migrateToCurrent({ saveVersion: 7, gems: 30, generalAddons: { sellActive: "discount" } });
+    expect(result.gems).toBe(30);
+    expect(result.generalAddons.sellActive).toBe("discount");
+  });
+
+  it("refunds the add-on at the new price, so buyer and refund come out even", () => {
+    const save = migrateToCurrent({ saveVersion: 7, gems: 0, unlocked: { basic: { addons: tierFlags } } });
+    expect(tryRefund(save, "basic", "addons", 2)).toEqual({ ok: true, gems: 500 });
+    expect(save.gems).toBe(900);
+  });
 });

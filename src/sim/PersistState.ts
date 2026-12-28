@@ -30,7 +30,7 @@ export interface PersistState {
   soundEnabled: boolean;
 }
 
-const currentSaveVersion = 7;
+export const currentSaveVersion = 8;
 
 function defaultBaseUnlocks(): BaseUnlocks {
   return { levels: [true, true, false, false, false, false, false] };
