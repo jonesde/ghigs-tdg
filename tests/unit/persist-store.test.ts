@@ -155,78 +155,9 @@ describe("PersistStore", () => {
     });
   });
 
-  describe("updateBestWave", () => {
-    it("stores best wave for a map", () => {
-      store.updateBestWave("default", 0, 10);
-      expect(store.themeProgress.default.bestWaves.best_0).toBe(10);
-    });
-
-    it("only improves (does not lower) the best wave", () => {
-      store.updateBestWave("default", 0, 10);
-      store.updateBestWave("default", 0, 5);
-      expect(store.themeProgress.default.bestWaves.best_0).toBe(10);
-    });
-
-    it("updates when new wave is higher", () => {
-      store.updateBestWave("default", 0, 10);
-      store.updateBestWave("default", 0, 15);
-      expect(store.themeProgress.default.bestWaves.best_0).toBe(15);
-    });
-
-    it("handles different maps independently", () => {
-      store.updateBestWave("default", 0, 10);
-      store.updateBestWave("default", 1, 20);
-      expect(store.themeProgress.default.bestWaves.best_0).toBe(10);
-      expect(store.themeProgress.default.bestWaves.best_1).toBe(20);
-    });
-
-    it("keeps different worlds independent", () => {
-      store.updateBestWave("default", 0, 10);
-      store.updateBestWave("aftermath", 0, 30);
-      expect(store.themeProgress.default.bestWaves.best_0).toBe(10);
-      expect(store.themeProgress.aftermath.bestWaves.best_0).toBe(30);
-    });
-  });
-
-  describe("maybeUnlockNextMap", () => {
-    it("increments highestUnlockedMap", () => {
-      store.maybeUnlockNextMap("default", 0);
-      expect(store.themeProgress.default.highestUnlockedMap).toBe(1);
-    });
-
-    it("does not go beyond map 35", () => {
-      store.setHighestUnlockedMap("default", 35);
-      store.maybeUnlockNextMap("default", 35);
-      expect(store.themeProgress.default.highestUnlockedMap).toBe(35);
-    });
-
-    it("does not unlock for negative map index", () => {
-      store.maybeUnlockNextMap("default", -1);
-      expect(store.themeProgress.default?.highestUnlockedMap ?? 0).toBe(0);
-    });
-
-    it("uses Math.max (does not go backward)", () => {
-      store.setHighestUnlockedMap("default", 5);
-      store.maybeUnlockNextMap("default", 2);
-      expect(store.themeProgress.default.highestUnlockedMap).toBe(5);
-    });
-
-    it("keeps different worlds independent", () => {
-      store.setHighestUnlockedMap("aftermath", 10);
-      store.maybeUnlockNextMap("default", 0);
-      expect(store.themeProgress.default.highestUnlockedMap).toBe(1);
-      expect(store.themeProgress.aftermath.highestUnlockedMap).toBe(10);
-    });
-  });
-
   describe("active waves", () => {
-    it("saves and retrieves active wave", () => {
-      store.saveActiveWave("default", 0, 15);
-      expect(store.activeWaves["default:0"]).toBe(15);
-    });
-
     it("clears active wave on game end", () => {
-      store.saveActiveWave("default", 0, 15);
+      store.activeWaves["default:0"] = 15;
       store.clearActiveWave("default", 0);
       expect(store.activeWaves["default:0"]).toBeUndefined();
     });
@@ -236,63 +167,11 @@ describe("PersistStore", () => {
     });
 
     it("keeps different worlds independent", () => {
-      store.saveActiveWave("default", 0, 15);
-      store.saveActiveWave("the-aftermath", 0, 20);
+      store.activeWaves["default:0"] = 15;
+      store.activeWaves["the-aftermath:0"] = 20;
       store.clearActiveWave("default", 0);
       expect(store.activeWaves["default:0"]).toBeUndefined();
       expect(store.activeWaves["the-aftermath:0"]).toBe(20);
-    });
-  });
-
-  describe("first-time milestones", () => {
-    it("returns false before marking (not yet claimed)", () => {
-      expect(store.hasClaimedMilestone("default", 0, 15)).toBe(false);
-    });
-
-    it("returns true after marking", () => {
-      store.markFirstTimeMilestone("default", 0, 15);
-      expect(store.hasClaimedMilestone("default", 0, 15)).toBe(true);
-    });
-
-    it("tracks different maps independently", () => {
-      store.markFirstTimeMilestone("default", 0, 15);
-      expect(store.hasClaimedMilestone("default", 0, 15)).toBe(true);
-      expect(store.hasClaimedMilestone("default", 1, 15)).toBe(false);
-    });
-
-    it("tracks different waves independently", () => {
-      store.markFirstTimeMilestone("default", 0, 15);
-      expect(store.hasClaimedMilestone("default", 0, 15)).toBe(true);
-      expect(store.hasClaimedMilestone("default", 0, 30)).toBe(false);
-    });
-
-    it("keeps different worlds independent", () => {
-      store.markFirstTimeMilestone("default", 0, 15);
-      expect(store.hasClaimedMilestone("default", 0, 15)).toBe(true);
-      expect(store.hasClaimedMilestone("aftermath", 0, 15)).toBe(false);
-    });
-  });
-
-  describe("first clears", () => {
-    it("returns false before marking (not yet cleared)", () => {
-      expect(store.hasCleared("default", 0)).toBe(false);
-    });
-
-    it("returns true after marking", () => {
-      store.markFirstClear("default", 0);
-      expect(store.hasCleared("default", 0)).toBe(true);
-    });
-
-    it("tracks different maps independently", () => {
-      store.markFirstClear("default", 0);
-      expect(store.hasCleared("default", 0)).toBe(true);
-      expect(store.hasCleared("default", 1)).toBe(false);
-    });
-
-    it("keeps different worlds independent", () => {
-      store.markFirstClear("default", 0);
-      expect(store.hasCleared("default", 0)).toBe(true);
-      expect(store.hasCleared("aftermath", 0)).toBe(false);
     });
   });
 

@@ -146,8 +146,6 @@ export function applyCommand(engine: GameEngine, command: Command, enemyLookup?:
       return engine.dismissBonus();
     case "action:unlockCache":
       return engine.unlockCache();
-    // NOTE: lifecycle:setTheme is intentionally absent — mid-run theme
-    // switching is out of scope per README.md.
     // LLM / enemy-commander commands (Phase 1 commander seam). These mutate enemy
     // routing state and so return true (force-post the snapshot) except the
     // gridLayout feed config flips, which return false (no visible state change).
@@ -211,12 +209,6 @@ export function applyCommand(engine: GameEngine, command: Command, enemyLookup?:
       return false;
     case "llm:setGridLayoutFeed":
       if (engine.grid) engine.gridLayoutEnabled = command.enabled;
-      return false;
-    // init and dispose are lifecycle messages handled by the worker entry
-    // (not pushed onto the command queue), but they are part of the Command
-    // union so we list them here as no-ops for exhaustiveness.
-    case "lifecycle:init":
-    case "lifecycle:dispose":
       return false;
     default: {
       const _exhaustive: never = command;

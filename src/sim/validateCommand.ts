@@ -213,12 +213,6 @@ export function validateCommand(command: Command, grid?: CommandGridInfo | null)
       }
       return null;
     }
-    case "lifecycle:init":
-      if (!Number.isInteger(command.mapIndex) || command.mapIndex < -1) {
-        return "lifecycle:init mapIndex must be an integer >= -1";
-      }
-      return null;
-    case "lifecycle:dispose":
     case "llm:gridLayoutToggle":
       return null;
     case "llm:setGridLayoutFeed":

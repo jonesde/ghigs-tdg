@@ -315,27 +315,6 @@ describe("Map Theme System", () => {
       expect(store.reset).toBeInstanceOf(Function);
     });
 
-    it("should provide ensureThemeLoaded function", () => {
-      const store = createTestMapThemeStore();
-      expect(store.ensureThemeLoaded).toBeInstanceOf(Function);
-    });
-
-    it("loads a theme into loadedThemes without changing the active theme", async () => {
-      const store = createTestMapThemeStore();
-      const activeBefore = store.activeTheme;
-      const loaded = await store.ensureThemeLoaded("the-aftermath");
-      expect(loaded.menuBackground).toBeDefined();
-      expect(store.loadedThemes["the-aftermath"]).toBe(loaded);
-      expect(store.activeTheme).toBe(activeBefore);
-    });
-
-    it("returns the cached theme on repeated ensureThemeLoaded calls", async () => {
-      const store = createTestMapThemeStore();
-      const first = await store.ensureThemeLoaded("the-aftermath");
-      const second = await store.ensureThemeLoaded("the-aftermath");
-      expect(second).toBe(first);
-    });
-
     it("keeps the default world active when the saved world fails to load", async () => {
       const store = useMapThemeStore();
       usePersistStore().lastSelectedThemeId = "removed-world";
@@ -359,7 +338,8 @@ describe("Map Theme System", () => {
 
     it("reuses the loadedThemes cache when switching the active theme", async () => {
       const store = createTestMapThemeStore();
-      const loaded = await store.ensureThemeLoaded("the-aftermath");
+      const loaded = await store.loadActive("the-aftermath");
+      await store.loadActive(DEFAULT_THEME_ID);
       const active = await store.loadActive("the-aftermath");
       expect(active).toBe(loaded);
       expect(store.activeTheme).toBe(loaded);
@@ -420,7 +400,7 @@ describe("Map Theme System", () => {
 
     it("ensureMenuBackgroundLoaded matches the theme's own menuBackground", async () => {
       const store = createTestMapThemeStore();
-      const loaded = await store.ensureThemeLoaded("the-aftermath");
+      const loaded = await store.loadActive("the-aftermath");
       const preview = await store.ensureMenuBackgroundLoaded("the-aftermath");
       expect(preview).toBe(loaded.menuBackground);
     });

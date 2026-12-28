@@ -66,7 +66,6 @@ interface UiStateShape {
   confirmDialog: ConfirmDialogState | null;
   notification: NotificationState | null;
   debugPanelVisible: boolean;
-  randomMapPanelVisible: boolean;
   enemyCommander: string | "none";
   chatLog: ChatLogEntry[];
   llmTraceLog: LlmTraceEntry[];
@@ -83,7 +82,6 @@ function defaultUiState(): UiStateShape {
     confirmDialog: null,
     notification: null,
     debugPanelVisible: false,
-    randomMapPanelVisible: false,
     enemyCommander: "none",
     chatLog: [],
     llmTraceLog: [],

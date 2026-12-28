@@ -44,7 +44,7 @@ rAF render loop reads SnapshotStore, draws, posts snapshotAck
 
 All intent is a typed `Command` (`src/sim/Command.ts`): `input:*` (clicks in world coordinates), `action:*` (build,
 upgrade, sell, pause, speed, targeting, picker, progressive placement, `callNextWave`, `lastStand`, and
-`action:debug` for the debug panel), `lifecycle:*`, and `llm:*` (commander orders). Adding one means: the union in
+`action:debug` for the debug panel), and `llm:*` (commander orders). Adding one means: the union in
 `Command.ts`, a case in `validateCommand.ts` (whitelists shape and values), a case in `applyCommand.ts` (maps to an
 engine method and returns whether visible state changed), and the input or UI that dispatches it. Hover and camera
 never become commands.
@@ -127,9 +127,10 @@ Do not call `Math.random()` or `Date.now()` in `src/sim`.
 params, and an optional run checkpoint). Each run has a new worker, so `runId` and `workerGeneration` start over and
 cannot tell two runs apart; `resetSnapshotMirror()` clears the main-thread copies when the worker is created and on
 unmount, and `forgetRelayRun()` does the same for the commander relay. `uiStore.initForRun` runs there too, before the
-worker loads; it keeps the commander selection, which can be made before the run. Disposal has one owner per leave: the router guard in `router/index.ts` posts `lifecycle:dispose`, waits for
-`disposed` (with a timeout), terminates, and clears `gameStore.worker`. `SvgGameRoot.onUnmounted` repeats that only
-while `gameStore.worker` still names its worker. `GameScreen` never disposes.
+worker loads; it keeps the commander selection, which can be made before the run. Disposal has one owner per leave:
+the router guard in `router/index.ts` posts `dispose`, waits for `disposed` (with a timeout), terminates, and clears
+`gameStore.worker`. `SvgGameRoot.onUnmounted` repeats that only while `gameStore.worker` still names its worker.
+`GameScreen` never disposes.
 
 ## Source Layout
 
@@ -480,9 +481,10 @@ the map catalog (`maps`), merged by `resolveThemeMaps` so each world has its own
 ## Enemy Commanders
 
 An optional brain steers enemies through `llm:*` commands (hold, route, siege a tower, targeting, spawn order).
-`commanders/relay.ts` polls `getLatestSnapshot()` at about 4 Hz while the run is playing or paused, posts a reduced `CommanderSnapshotSlice` to the
-commander worker, and dispatches returned commands. Brains are pure functions of observation and memory:
-Sergeant Stubby (hold, then rush), Commander Stubbs (siege the strongest tower ahead), and the LLM brain.
+`commanders/relay.ts` polls `getLatestSnapshot()` at about 4 Hz while the run is playing or paused, posts a reduced
+`CommanderSnapshotSlice` to the commander worker, and dispatches returned commands. Brains are pure functions of
+observation and memory: Sergeant Stubby (hold, then rush), Commander Stubbs (siege the strongest tower ahead), and the
+LLM brain.
 
 The LLM brain (`commanders/llm/`) talks to any OpenAI-compatible endpoint configured in `persistStore.llmCommanders`.
 It keeps a transcript of full snapshots and deltas and resets it when the context budget is exceeded. It can hold the

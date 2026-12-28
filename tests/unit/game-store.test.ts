@@ -131,22 +131,6 @@ describe("GameStore", () => {
       store.setState(GameState.GAME_OVER);
       expect(store.isInGame).toBe(false);
     });
-
-    it("claimedMilestoneSet returns a Set of claimed wave keys", () => {
-      store.claimMilestone(15);
-      store.claimMilestone(30);
-      const set = store.claimedMilestoneSet;
-      expect(set).toBeInstanceOf(Set);
-      expect(set.has("15")).toBe(true);
-      expect(set.has("30")).toBe(true);
-      expect(set.has("50")).toBe(false);
-    });
-
-    it("claimedMilestoneSet returns empty Set when nothing claimed", () => {
-      const set = store.claimedMilestoneSet;
-      expect(set).toBeInstanceOf(Set);
-      expect(set.size).toBe(0);
-    });
   });
 
   describe("addGold / setGold", () => {
@@ -283,12 +267,12 @@ describe("GameStore", () => {
       store.runGemsEarned = 100;
       store.bossesKilledThisRun = 5;
       store.bossesReachedBaseThisRun = 3;
-      store.claimMilestone(15);
+      store.milestoneRewardsClaimed[15] = true;
       store.initMap(0, { regionId: 0 } as unknown as GeneratedMap, null);
       expect(store.runGemsEarned).toBe(0);
       expect(store.bossesKilledThisRun).toBe(0);
       expect(store.bossesReachedBaseThisRun).toBe(0);
-      expect(store.hasClaimedMilestone(15)).toBe(false);
+      expect(store.milestoneRewardsClaimed).toEqual({});
     });
 
     it("resets selection state", () => {
@@ -308,7 +292,7 @@ describe("GameStore", () => {
     });
 
     it("resets gemBreakdown", () => {
-      store.setGemBreakdown(nonZeroGemBreakdown());
+      store.gemBreakdown = nonZeroGemBreakdown();
       store.initMap(0, { regionId: 0 } as unknown as GeneratedMap, null);
       expect(store.gemBreakdown.bossKills.base).toBe(0);
       expect(store.gemBreakdown.waveCompletion.base).toBe(0);
@@ -363,23 +347,6 @@ describe("GameStore", () => {
       store.panCameraByFraction(0.2, 0);
       expect(store.camera.centerX).toBeCloseTo(edgeCenterX);
       expect(store.camera.followsMap).toBe(false);
-    });
-  });
-
-  describe("claimMilestone / hasClaimedMilestone", () => {
-    it("claims a milestone wave", () => {
-      store.claimMilestone(15);
-      expect(store.hasClaimedMilestone(15)).toBe(true);
-    });
-
-    it("returns false for unclaimed milestone", () => {
-      expect(store.hasClaimedMilestone(30)).toBe(false);
-    });
-
-    it("tracks multiple milestones independently", () => {
-      store.claimMilestone(15);
-      expect(store.hasClaimedMilestone(15)).toBe(true);
-      expect(store.hasClaimedMilestone(30)).toBe(false);
     });
   });
 
@@ -452,8 +419,8 @@ describe("GameStore", () => {
       store.runGemsEarned = 200;
       store.bossesKilledThisRun = 10;
       store.bossesReachedBaseThisRun = 4;
-      store.claimMilestone(15);
-      store.setGemBreakdown(nonZeroGemBreakdown());
+      store.milestoneRewardsClaimed[15] = true;
+      store.gemBreakdown = nonZeroGemBreakdown();
       store.setHoverUpgradeBtn(true);
       store.resetToMenu();
       expect(store.baseHealth).toBe(startingBaseHealth);
@@ -463,7 +430,7 @@ describe("GameStore", () => {
       expect(store.runGemsEarned).toBe(0);
       expect(store.bossesKilledThisRun).toBe(0);
       expect(store.bossesReachedBaseThisRun).toBe(0);
-      expect(store.hasClaimedMilestone(15)).toBe(false);
+      expect(store.milestoneRewardsClaimed).toEqual({});
       expect(store.gemBreakdown.bossKills.base).toBe(0);
       expect(store.hoverUpgradeBtn).toBe(false);
     });

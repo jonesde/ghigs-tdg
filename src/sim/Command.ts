@@ -1,4 +1,3 @@
-import type { ThemeBundle } from "./HostBindings.js";
 import type { PersistState } from "./PersistState.js";
 
 // Kinds accepted by the unified debug command (action:debug). The DebugPanel
@@ -99,18 +98,6 @@ export type Command =
   // Pays the wave-scaled fee on the open cache picker and reveals its cards. The
   // engine refuses it when the purse is short or the cache is already unlocked.
   | { commandId: number; type: "action:unlockCache" }
-
-  // ---- Lifecycle ----
-  | {
-      commandId: number;
-      type: "lifecycle:init";
-      persistState: PersistState;
-      themeBundle: ThemeBundle;
-      mapIndex: number;
-      randomMapParams?: unknown;
-      progressiveMapParams?: unknown;
-    }
-  | { commandId: number; type: "lifecycle:dispose" }
 
   // ---- Enemy-commander commands (issued by the LLM-shaped commander worker) ----
   // Enemies are addressed by id — EnemySnapshot.id is number (SimulationSnapshot.ts).

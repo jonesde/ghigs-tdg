@@ -353,7 +353,6 @@ export const useGameStore = defineStore("game", {
     isPlaying: (state) => state.state === GameState.PLAYING,
     isPaused: (state) => state.state === GameState.PAUSED,
     isInGame: (state) => state.state === GameState.PLAYING || state.state === GameState.PAUSED,
-    claimedMilestoneSet: (state) => new Set(Object.keys(state.milestoneRewardsClaimed)),
     // True while the open picker is a cache whose cards are still gated behind the
     // gold-or-damage unlock: the picker then offers only unlock and leave, and the
     // card digits must not claim anything.
@@ -654,14 +653,6 @@ export const useGameStore = defineStore("game", {
       this.worker = null;
     },
 
-    claimMilestone(wave: number) {
-      this.milestoneRewardsClaimed[wave] = true;
-    },
-
-    hasClaimedMilestone(wave: number): boolean {
-      return !!this.milestoneRewardsClaimed[wave];
-    },
-
     triggerEnd(victoryFlag: boolean, data: Omit<EndScreenPayload, "victory">) {
       this.selectedTower = null;
       this.selectedTowerId = null;
@@ -671,10 +662,6 @@ export const useGameStore = defineStore("game", {
       this.buildHoverHeld = false;
       this.endScreenData = { victory: victoryFlag, ...data };
       this.state = victoryFlag ? GameState.VICTORY : GameState.GAME_OVER;
-    },
-
-    setGemBreakdown(breakdown: GemBreakdown) {
-      this.gemBreakdown = breakdown;
     },
 
     resetToMenu() {

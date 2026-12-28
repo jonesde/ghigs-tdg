@@ -100,18 +100,6 @@ export const useMapThemeStore = defineStore("mapTheme", () => {
     }
   }
 
-  async function ensureThemeLoaded(id: MapThemeId): Promise<MapThemeData> {
-    if (id === DEFAULT_THEME_ID && defaultTheme.value) {
-      loadedThemes.value[DEFAULT_THEME_ID] = defaultTheme.value;
-      return defaultTheme.value;
-    }
-    const cached = loadedThemes.value[id];
-    if (cached) return cached;
-    const data = await fetchThemeData(id);
-    loadedThemes.value[id] = data;
-    return loadedThemes.value[id] ?? data;
-  }
-
   // The main-menu world card paints its background from here rather than from
   // loadedThemes, so listing the worlds costs one ~14 KB fetch per world instead of
   // loading each world's full theme (~480 KB of sprites, tiles and maps).
@@ -234,7 +222,6 @@ export const useMapThemeStore = defineStore("mapTheme", () => {
     error,
     preloadDefault,
     loadActive,
-    ensureThemeLoaded,
     ensureMenuBackgroundLoaded,
     ensureActiveTheme,
     resolvedMaps,

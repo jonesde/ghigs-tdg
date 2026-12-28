@@ -32,10 +32,6 @@ describe("UiStore", () => {
       expect(store.debugPanelVisible).toBe(false);
     });
 
-    it("starts with randomMapPanelVisible = false", () => {
-      expect(store.randomMapPanelVisible).toBe(false);
-    });
-
     it("starts with overlayPausedSim = false", () => {
       expect(store.overlayPausedSim).toBe(false);
     });

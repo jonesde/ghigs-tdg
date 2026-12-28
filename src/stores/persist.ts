@@ -538,66 +538,11 @@ export const usePersistStore = defineStore("persist", {
       this.save();
     },
 
-    updateBestWave(themeId: string, mapIndex: number, wave: number) {
-      const progress = this.ensureThemeProgress(themeId);
-      const key = `best_${mapIndex}`;
-      const prev = typeof progress.bestWaves[key] === "number" ? progress.bestWaves[key] : 0;
-      if (wave > prev) {
-        progress.bestWaves[key] = wave;
-        this.save();
-      }
-    },
-
-    maybeUnlockNextMap(themeId: string, mapIndex: number) {
-      if (mapIndex >= 0 && mapIndex + 1 < getGameContent().maps.levels.length) {
-        const progress = this.ensureThemeProgress(themeId);
-        progress.highestUnlockedMap = Math.max(progress.highestUnlockedMap, mapIndex + 1);
-        this.save();
-      }
-    },
-
-    saveActiveWave(themeId: string, mapIndex: number, wave: number) {
-      if (!this.activeWaves) this.activeWaves = {};
-      this.activeWaves[`${themeId}:${mapIndex}`] = wave;
-      this.save();
-    },
-
     clearActiveWave(themeId: string, mapIndex: number) {
       if (this.activeWaves && mapIndex !== undefined) {
         delete this.activeWaves[`${themeId}:${mapIndex}`];
         this.save();
       }
-    },
-
-    addRunToHistory(entry: unknown) {
-      if (!this.runHistory) this.runHistory = [];
-      this.runHistory.push(entry);
-      while (this.runHistory.length > 20) this.runHistory.shift();
-      this.save();
-    },
-
-    markFirstTimeMilestone(themeId: string, mapIndex: number, wave: number) {
-      const progress = this.ensureThemeProgress(themeId);
-      const key = `${mapIndex}_${wave}`;
-      progress.firstTimeMilestones[key] = true;
-      this.save();
-    },
-
-    hasClaimedMilestone(themeId: string, mapIndex: number, wave: number): boolean {
-      const key = `${mapIndex}_${wave}`;
-      return !!this.themeProgress[themeId]?.firstTimeMilestones[key];
-    },
-
-    markFirstClear(themeId: string, mapIndex: number) {
-      const progress = this.ensureThemeProgress(themeId);
-      const key = String(mapIndex);
-      progress.firstClears[key] = true;
-      this.save();
-    },
-
-    hasCleared(themeId: string, mapIndex: number): boolean {
-      const key = String(mapIndex);
-      return !!this.themeProgress[themeId]?.firstClears[key];
     },
 
     addLlmCommander(config: LlmCommanderConfig): void {
