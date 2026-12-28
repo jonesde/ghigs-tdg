@@ -1,0 +1,73 @@
+import { createPinia, setActivePinia } from "pinia";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { Router } from "vue-router";
+import { resumeCheckpointRun } from "@/composables/resumeRun.js";
+import { getGameContent } from "@/content/gameContent.js";
+import { MAP_THEME_LOADERS } from "@/render/themes/index.js";
+import { useGameStore } from "@/stores/game.js";
+import { useMapThemeStore } from "@/stores/mapTheme.js";
+import { usePersistStore } from "@/stores/persist.js";
+import { loadRunCheckpoint, storeRunCheckpoint } from "@/stores/runCheckpointStorage.js";
+import { useUiStore } from "@/stores/ui.js";
+import { mockDefaultTheme } from "../../helpers/mock-stores";
+import { campaignCheckpoint } from "../../helpers/run-checkpoints";
+
+describe("resumeCheckpointRun", () => {
+  const checkpoint = { ...campaignCheckpoint(), difficultyTick: 3 };
+  const push = vi.fn(async () => undefined);
+  const router = { push } as unknown as Router;
+
+  beforeEach(() => {
+    localStorage.clear();
+    push.mockClear();
+    setActivePinia(createPinia());
+    const themeStore = useMapThemeStore();
+    themeStore.defaultTheme = mockDefaultTheme;
+    themeStore.activeTheme = mockDefaultTheme;
+    vi.spyOn(console, "error").mockImplementation(() => {});
+  });
+
+  it("starts the game screen with the checkpoint's map, world, and difficulty", async () => {
+    expect(await resumeCheckpointRun(checkpoint, router)).toBe("started");
+    expect(push).toHaveBeenCalledWith("/game");
+    expect(useGameStore().mapIndex).toBe(checkpoint.mapIndex);
+    expect(useGameStore().map).not.toBeNull();
+    expect(usePersistStore().difficulty.multiplierTick).toBe(3);
+    expect(useGameStore().takePendingCheckpoint()).toEqual(checkpoint);
+  });
+
+  it("keeps the save and starts nothing when the checkpoint's world does not load", async () => {
+    const aftermathRun = { ...checkpoint, themeId: "the-aftermath" };
+    storeRunCheckpoint(aftermathRun);
+    vi.spyOn(MAP_THEME_LOADERS["the-aftermath"]!, "load").mockRejectedValue(new Error("offline"));
+    expect(await resumeCheckpointRun(aftermathRun, router)).toBe("worldUnavailable");
+    vi.restoreAllMocks();
+    expect(push).not.toHaveBeenCalled();
+    expect(useGameStore().map).toBeNull();
+    expect(useGameStore().pendingCheckpoint).toBeNull();
+    expect(usePersistStore().lastSelectedThemeId).toBe("default");
+    expect(usePersistStore().difficulty.multiplierTick).toBe(0);
+    expect(loadRunCheckpoint()).toEqual(aftermathRun);
+    expect(useUiStore().notification?.message).toContain("still saved");
+  });
+
+  it("drops a checkpoint whose map no longer exists", async () => {
+    const missingMap = { ...checkpoint, mapIndex: getGameContent().maps.levels.length + 1000 };
+    storeRunCheckpoint(missingMap);
+    expect(await resumeCheckpointRun(missingMap, router)).toBe("unusable");
+    expect(push).not.toHaveBeenCalled();
+    expect(loadRunCheckpoint()).toBeNull();
+  });
+
+  it("does not hand a checkpoint left by a refused navigation to the next run", async () => {
+    const gameStore = useGameStore();
+    await resumeCheckpointRun(checkpoint, router);
+    const map = gameStore.map!;
+    gameStore.resetToMenu();
+    expect(gameStore.takePendingCheckpoint()).toBeNull();
+
+    await resumeCheckpointRun(checkpoint, router);
+    gameStore.initMap(1, map, null);
+    expect(gameStore.takePendingCheckpoint()).toBeNull();
+  });
+});

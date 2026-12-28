@@ -1,25 +1,42 @@
-import { isRunCheckpoint, type RunCheckpoint } from "@/sim/runCheckpoint.js";
+import { RunCheckpointSchema } from "@/content/schemas/runCheckpoint.js";
+import type { RunCheckpoint } from "@/sim/runCheckpoint.js";
+import { useUiStore } from "@/stores/ui.js";
 
 // The one saved run, kept apart from the persist save so a corrupt or outdated
 // checkpoint can be dropped without touching progress. Every access is guarded:
 // storage can be blocked, full, or cleared under us.
-const storageKey = "ghigs_checkpoint_1";
+export const checkpointStorageKey = "ghigs_checkpoint_1";
 
+// Null when no run is saved. A run that does not validate is dropped here, with a
+// notice, so the menu never offers a Continue that cannot start.
 export function loadRunCheckpoint(): RunCheckpoint | null {
+  let raw: string | null = null;
   try {
-    const raw = localStorage.getItem(storageKey);
-    if (!raw) return null;
-    const parsed: unknown = JSON.parse(raw);
-    return isRunCheckpoint(parsed) ? parsed : null;
+    raw = localStorage.getItem(checkpointStorageKey);
   } catch {
+    return null;
+  }
+  if (!raw) return null;
+  try {
+    const checkpoint: unknown = JSON.parse(raw);
+    RunCheckpointSchema.parse(checkpoint);
+    return checkpoint as RunCheckpoint;
+  } catch (error) {
+    console.warn("The saved run was dropped:", error);
+    dropUnusableCheckpoint();
     return null;
   }
 }
 
+export function dropUnusableCheckpoint(): void {
+  storeRunCheckpoint(null);
+  useUiStore().showNotification("The saved run could not be read and was removed.", 8000);
+}
+
 export function storeRunCheckpoint(checkpoint: RunCheckpoint | null): void {
   try {
-    if (checkpoint) localStorage.setItem(storageKey, JSON.stringify(checkpoint));
-    else localStorage.removeItem(storageKey);
+    if (checkpoint) localStorage.setItem(checkpointStorageKey, JSON.stringify(checkpoint));
+    else localStorage.removeItem(checkpointStorageKey);
   } catch {
     // Storage blocked or full: the run simply cannot be resumed later.
   }

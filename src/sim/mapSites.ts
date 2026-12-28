@@ -4,7 +4,7 @@ import { mulberry32 } from "@/sim/grid/Map.js";
 import { blockCoordinateForTile } from "@/sim/grid/ProgressiveMap.js";
 import type { BonusOffer } from "@/sim/runBonuses.js";
 
-const buildingKinds = ["armory", "magazine", "beacon", "foundry", "clocktower", "aviary"] as const;
+export const buildingKinds = ["armory", "magazine", "beacon", "foundry", "clocktower", "aviary"] as const;
 export type BuildingKind = (typeof buildingKinds)[number];
 
 // Which tower stat a kind multiplies. Adjacent towers take `adjacentMult` per

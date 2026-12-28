@@ -339,6 +339,10 @@ run-time code never needs the index.
 player built and earned at a wave boundary: towers with paid level costs, base level costs, gold, health, run cards,
 sites, milestone and boss counters, and for a progressive board its config, stamp log, and offer stream state.
 
+`loadRunCheckpoint` validates the whole shape with `RunCheckpointSchema` (`content/schemas/runCheckpoint.ts`), so a new
+checkpoint field goes in both. A checkpoint that does not validate, or whose map no longer exists, is dropped with a
+notice; one whose world fails to load is kept.
+
 Continue on the main menu (`composables/resumeRun.ts`) restores the world and difficulty, starts the map as a fresh
 run would, and passes the checkpoint in the worker `init` message. `restoreCheckpoint` replays the progressive
 layout first, then purchases at their paid prices; a level the current unlocks no longer allow comes back as gold.

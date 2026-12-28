@@ -459,6 +459,7 @@ export const useGameStore = defineStore("game", {
     },
 
     initMap(mapIndex: number, mapData: GeneratedMap, grid: Grid | null) {
+      this.pendingCheckpoint = null;
       this.mapIndex = mapIndex;
       this.map = mapData;
       this.grid = grid;
@@ -700,6 +701,7 @@ export const useGameStore = defineStore("game", {
       this.endScreenData = null;
       this.camera = defaultCamera();
       this.randomMapParams = null;
+      this.pendingCheckpoint = null;
       this.resetRunBonusesAndSites();
     },
 

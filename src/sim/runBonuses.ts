@@ -5,7 +5,7 @@ import type { ActiveBuildingBonus } from "@/sim/mapSites.js";
 // Run-scoped rewards from a supply drop or a map cache. Persistent factors stack
 // by multiplication and reset when the run is initialized. Nothing here is written
 // to persist.
-const bonusIds = [
+export const bonusIds = [
   "smallPurse",
   "largePurse",
   "sharpened",
@@ -31,7 +31,7 @@ export type BonusId = (typeof bonusIds)[number];
 
 // Keystones change how towers work together instead of adding another +10%. Each is
 // taken once per run, and they only appear in boss supply drops.
-const keystoneIds = ["shatterpoint", "staticChill", "spotters", "ramparts", "bountyHunter"] as const;
+export const keystoneIds = ["shatterpoint", "staticChill", "spotters", "ramparts", "bountyHunter"] as const;
 export type KeystoneId = (typeof keystoneIds)[number];
 
 const keystoneCards: Record<KeystoneId, { name: string; detail: string }> = {

@@ -22,7 +22,7 @@ const tileSaneExtent = 4096;
 const maxModeTextLength = 64;
 const fallbackTileSize = 36;
 
-const towerTargetingModes: ReadonlySet<string> = new Set(["first", "last", "closest", "strong", "furthest"]);
+export const towerTargetingModes: ReadonlySet<string> = new Set(["first", "last", "closest", "strong", "furthest"]);
 const fixedAimDirections: ReadonlySet<string> = new Set(["N", "E", "S", "W"]);
 
 function tileReason(tile: CommandTile, grid: CommandGridInfo | null, label: string): string | null {

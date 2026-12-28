@@ -336,6 +336,27 @@ describe("Map Theme System", () => {
       expect(second).toBe(first);
     });
 
+    it("keeps the default world active when the saved world fails to load", async () => {
+      const store = useMapThemeStore();
+      usePersistStore().lastSelectedThemeId = "removed-world";
+      const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+      await store.preloadDefault();
+      errorSpy.mockRestore();
+      expect(store.defaultTheme?.id).toBe(DEFAULT_THEME_ID);
+      expect(store.activeTheme?.id).toBe(DEFAULT_THEME_ID);
+      expect(store.activeThemeId).toBe(DEFAULT_THEME_ID);
+    });
+
+    it("ignores a world that finishes loading after another one was picked", async () => {
+      const store = createTestMapThemeStore();
+      const slowLoad = store.loadActive("the-aftermath");
+      await store.loadActive(DEFAULT_THEME_ID);
+      await slowLoad;
+      expect(store.activeThemeId).toBe(DEFAULT_THEME_ID);
+      expect(store.activeTheme?.id).toBe(DEFAULT_THEME_ID);
+      expect(store.loadedThemes["the-aftermath"]).toBeDefined();
+    });
+
     it("reuses the loadedThemes cache when switching the active theme", async () => {
       const store = createTestMapThemeStore();
       const loaded = await store.ensureThemeLoaded("the-aftermath");

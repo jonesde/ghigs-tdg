@@ -10,7 +10,7 @@ import type { RunCheckpoint } from "@/sim/runCheckpoint.js";
 import { useGameStore } from "@/stores/game.js";
 import { useMapThemeStore } from "@/stores/mapTheme.js";
 import { usePersistStore } from "@/stores/persist.js";
-import { loadRunCheckpoint, storeRunCheckpoint } from "@/stores/runCheckpointStorage.js";
+import { loadRunCheckpoint } from "@/stores/runCheckpointStorage.js";
 
 const router = useRouter();
 const gameStore = useGameStore();
@@ -111,10 +111,7 @@ const checkpointLabel = computed(() => {
 async function continueRun(): Promise<void> {
   const saved = checkpoint.value;
   if (!saved) return;
-  if (!(await resumeCheckpointRun(saved, router))) {
-    storeRunCheckpoint(null);
-    checkpoint.value = null;
-  }
+  if ((await resumeCheckpointRun(saved, router)) === "unusable") checkpoint.value = null;
 }
 
 function newGame() {

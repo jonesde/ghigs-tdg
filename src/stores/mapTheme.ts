@@ -47,8 +47,10 @@ export const useMapThemeStore = defineStore("mapTheme", () => {
         savedThemeId && savedThemeId !== DEFAULT_THEME_ID ? (savedThemeId as MapThemeId) : DEFAULT_THEME_ID;
       activeThemeId.value = resolvedThemeId;
 
+      // The default world stands in for a saved world that fails to load, so the caller
+      // still gets its default visuals.
       if (resolvedThemeId !== DEFAULT_THEME_ID) {
-        await loadActive(resolvedThemeId);
+        await loadActive(resolvedThemeId).catch((err) => console.error("Failed to load the saved world:", err));
       }
     } catch (err) {
       error.value = err instanceof Error ? err.message : "Failed to preload default theme";
@@ -84,10 +86,14 @@ export const useMapThemeStore = defineStore("mapTheme", () => {
     try {
       const data = await fetchThemeData(id);
       loadedThemes.value[id] = data;
-      activeTheme.value = data;
+      // Another world may have been picked while this one was loading.
+      if (activeThemeId.value === id) activeTheme.value = data;
       return loadedThemes.value[id] ?? data;
     } catch (err) {
-      error.value = err instanceof Error ? err.message : "Failed to load theme";
+      if (activeThemeId.value === id) {
+        activeThemeId.value = activeTheme.value?.id ?? DEFAULT_THEME_ID;
+        error.value = err instanceof Error ? err.message : "Failed to load theme";
+      }
       throw err;
     } finally {
       loading.value = false;
@@ -147,10 +153,12 @@ export const useMapThemeStore = defineStore("mapTheme", () => {
     const persistStore = usePersistStore();
     const themeId = persistStore.lastSelectedThemeId;
     if (activeTheme.value && activeTheme.value.id === themeId) {
+      activeThemeId.value = themeId;
       return;
     }
     if (defaultTheme.value && themeId === defaultTheme.value.id) {
       // Use preloaded default theme
+      activeThemeId.value = themeId;
       activeTheme.value = defaultTheme.value;
       return;
     }

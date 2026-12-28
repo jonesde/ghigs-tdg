@@ -61,15 +61,3 @@ export interface RunCheckpoint {
   totalGoldEarned: number;
   progressive?: ProgressiveCheckpoint;
 }
-
-export function isRunCheckpoint(value: unknown): value is RunCheckpoint {
-  if (!value || typeof value !== "object") return false;
-  const candidate = value as Partial<RunCheckpoint>;
-  return (
-    candidate.version === runCheckpointVersion &&
-    typeof candidate.mapIndex === "number" &&
-    typeof candidate.wave === "number" &&
-    Array.isArray(candidate.towers) &&
-    typeof candidate.themeId === "string"
-  );
-}
