@@ -54,11 +54,16 @@ function tileCenter(gameStore: GameStoreLike, tileX: number, tileY: number): { x
   return { x: originX + tileX * tileSize + tileSize / 2, y: originY + tileY * tileSize + tileSize / 2 };
 }
 
-// True when a modal overlay owns the screen: the pause overlays (the uiStore
-// getter is their single definition) plus the debug panel and the confirm
-// dialog, which do not pause but still take input away from the game surface.
+// True while a dialog covers the board: the pause overlays (the uiStore getter is
+// their single definition) and the confirm dialog, which does not pause.
+function modalDialogOpen(uiStore: UiStoreLike): boolean {
+  return uiStore.anyPauseOverlayOpen || !!uiStore.confirmDialog;
+}
+
+// The debug panel floats beside the board, so it stops the camera keys but not the
+// tower verbs a debug session is testing.
 function overlayBlocksGameInput(uiStore: UiStoreLike): boolean {
-  return uiStore.anyPauseOverlayOpen || uiStore.debugPanelVisible || !!uiStore.confirmDialog;
+  return modalDialogOpen(uiStore) || uiStore.debugPanelVisible;
 }
 
 function applyCameraFollow(gameStore: GameStoreLike, uiStore: UiStoreLike, reveal: CameraReveal | null): void {
@@ -143,13 +148,32 @@ export function useInput(gameStore: GameStoreLike, dispatcher: CommandDispatcher
   const handle = (event: KeyboardEvent) => {
     const gs = gameStore;
     if (gs.state === GameState.MENU || gs.state === GameState.GAME_OVER || gs.state === GameState.VICTORY) return;
+    if (isForeignShortcut(event)) return;
     // This listener is on window, so it also sees keys typed into the commander panel.
     // Space is cancelled for pause and would never be inserted into the field.
-    if (isTextEntryTarget(event)) return;
+    if (isKeyForFocusedControl(event)) return;
+    // Cancelled as well as ignored: a held Enter that built a tower would otherwise
+    // press the shop button that still has focus.
+    if (event.repeat && isSinglePressKey(event.key)) {
+      event.preventDefault();
+      return;
+    }
+
+    // Nothing behind a dialog may act: the player cannot see what a verb would change.
+    // Other keys keep their browser default, so Tab and Enter still work in the dialog.
+    if (modalDialogOpen(uiStore)) {
+      if (event.key === "Escape" || event.key === "x" || event.key === " ") {
+        event.preventDefault();
+        uiStore.closeAllDialogs();
+      } else if (event.key === "Enter" && uiStore.confirmDialog) {
+        event.preventDefault();
+        uiStore.executeConfirm();
+      }
+      return;
+    }
 
     // The picker owns 1/2/3, Tab and Enter, swallows the other build digits, and
-    // keeps Space from unpausing. Escape dismisses it. An open dialog still handles
-    // Escape first.
+    // keeps Space from unpausing. Escape dismisses it.
     if (gs.bonusPicker && !overlayBlocksGameInput(uiStore)) {
       if (event.key === "Escape" || event.key === "x") {
         event.preventDefault();
@@ -215,14 +239,7 @@ export function useInput(gameStore: GameStoreLike, dispatcher: CommandDispatcher
         return;
       }
       if (event.key === "Enter") {
-        if (uiStore.confirmDialog) {
-          uiStore.executeConfirm();
-          return;
-        }
-        // confirmDialog is consumed above, so this is the modal-overlay check.
-        if (overlayBlocksGameInput(uiStore)) {
-          return;
-        }
+        if (overlayBlocksGameInput(uiStore)) return;
         const templateIndex = gs.progressiveOffer?.[gs.progressiveSelectedOffer ?? 0];
         const site = gs.progressiveSelectedSite;
         if (templateIndex === undefined || !site || gs.progressiveRotation === undefined) return;
@@ -275,16 +292,12 @@ export function useInput(gameStore: GameStoreLike, dispatcher: CommandDispatcher
 
     switch (event.key) {
       case " ":
-        if (uiStore.anyPauseOverlayOpen) {
-          uiStore.closeAllDialogs();
-        } else {
-          dispatch({ commandId: nextInputCommandId++, type: "action:togglePause" });
-        }
+        dispatch({ commandId: nextInputCommandId++, type: "action:togglePause" });
         event.preventDefault();
         break;
       case "Escape":
       case "x":
-        if (overlayBlocksGameInput(uiStore)) {
+        if (uiStore.debugPanelVisible) {
           uiStore.closeAllDialogs();
         } else if (gs.selectedTowerType) {
           dispatch({ commandId: nextInputCommandId++, type: "action:cancelBuildMode" });
@@ -296,7 +309,7 @@ export function useInput(gameStore: GameStoreLike, dispatcher: CommandDispatcher
         break;
       case "Tab": {
         if (gs.selectedTowerType) {
-          handleTabCycle(gs, event.shiftKey);
+          cycleBuildType(gs, gs.selectedTowerType, event.shiftKey);
         } else {
           // Only dispatch. gameStore.timeScale is a mirror of the worker's
           // authoritative value, so writing it here too would be a second
@@ -418,9 +431,9 @@ export function useInput(gameStore: GameStoreLike, dispatcher: CommandDispatcher
         }
         break;
       case "Enter":
-        if (uiStore.confirmDialog) {
-          uiStore.executeConfirm();
-        } else if (gs.selectedTowerType) {
+        if (gs.selectedTowerType) {
+          // A click on the shop leaves its button focused, and Enter would press it again.
+          event.preventDefault();
           // The tile-center click mirrors a left click, so a cache or drop on
           // the current tile opens its picker instead of building.
           const grid = inputGrid(gs);
@@ -455,11 +468,44 @@ export function useInput(gameStore: GameStoreLike, dispatcher: CommandDispatcher
   });
 }
 
-function isTextEntryTarget(event: KeyboardEvent): boolean {
+const listNavigationKeys = ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End", "PageUp", "PageDown"];
+const pressKeys = ["Enter", " "];
+// Input types that hold no text, with the keys each one acts on itself.
+const keysUsedByInputType: Record<string, string[]> = {
+  range: listNavigationKeys,
+  checkbox: [" "],
+  radio: [...listNavigationKeys, " "],
+  button: pressKeys,
+  submit: pressKeys,
+  reset: pressKeys,
+  file: pressKeys,
+  color: pressKeys,
+};
+
+// A text field takes every key. A control such as a slider takes only the keys it
+// uses, so the game keys keep working after the player has touched one.
+function isKeyForFocusedControl(event: KeyboardEvent): boolean {
   const target = event.target;
   if (!(target instanceof HTMLElement)) return false;
-  if (target.isContentEditable) return true;
-  return target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT";
+  if (target.isContentEditable || target instanceof HTMLTextAreaElement) return true;
+  // One-character keys jump to a matching option in a focused select.
+  if (target instanceof HTMLSelectElement) {
+    return event.key.length === 1 || event.key === "Enter" || listNavigationKeys.includes(event.key);
+  }
+  if (!(target instanceof HTMLInputElement)) return false;
+  return keysUsedByInputType[target.type]?.includes(event.key) ?? true;
+}
+
+// Ctrl, Meta, and Alt combinations belong to the browser and the desktop, except
+// Ctrl+arrow. AltGr reports Ctrl and Alt on Windows but only selects a character.
+function isForeignShortcut(event: KeyboardEvent): boolean {
+  if (event.getModifierState("AltGraph")) return false;
+  if (event.metaKey || event.altKey) return true;
+  return event.ctrlKey && !event.key.startsWith("Arrow");
+}
+
+function isSinglePressKey(key: string): boolean {
+  return key === "Enter" || key === " " || key === "Escape" || /^[1-9]$/.test(key);
 }
 
 function handleSpecializeKey(
@@ -478,44 +524,11 @@ function handleSpecializeKey(
   sendCommand({ commandId: nextInputCommandId++, type: "action:specialize", variant });
 }
 
-function handleTabCycle(gameStore: GameStoreLike, previous: boolean): void {
-  if (gameStore.selectedTowerType !== null) {
-    const towerIndex = towerIdList.indexOf(gameStore.selectedTowerType);
-    const offset = previous ? -1 : 1;
-    const nextIndex = (towerIndex + offset + towerIdList.length) % towerIdList.length;
-    selectBuildType(gameStore, towerIdList[nextIndex]!);
-    return;
-  }
-
-  const towers = getNavigableTowers(gameStore);
-  if (towers.length === 0) return;
-
-  const sortedTowers = [...towers].sort((a, b) => {
-    if (a.tileY !== b.tileY) return a.tileY - b.tileY;
-    return a.tileX - b.tileX;
-  });
-
-  const selectedId = gameStore.selectedTowerId ?? gameStore.selectedTower?.id ?? null;
-  if (selectedId) {
-    const selectedIndex = sortedTowers.findIndex((tower) => tower.id === selectedId);
-    if (selectedIndex >= 0) {
-      const offset = previous ? -1 : 1;
-      const nextIndex = (selectedIndex + offset + sortedTowers.length) % sortedTowers.length;
-      dispatchCommand({
-        commandId: nextInputCommandId++,
-        type: "action:selectTower",
-        towerId: sortedTowers[nextIndex]!.id,
-      });
-    }
-  } else if (previous) {
-    dispatchCommand({
-      commandId: nextInputCommandId++,
-      type: "action:selectTower",
-      towerId: sortedTowers[sortedTowers.length - 1]!.id,
-    });
-  } else {
-    dispatchCommand({ commandId: nextInputCommandId++, type: "action:selectTower", towerId: sortedTowers[0]!.id });
-  }
+function cycleBuildType(gameStore: GameStoreLike, currentType: TowerId, previous: boolean): void {
+  const towerIndex = towerIdList.indexOf(currentType);
+  const offset = previous ? -1 : 1;
+  const nextIndex = (towerIndex + offset + towerIdList.length) % towerIdList.length;
+  selectBuildType(gameStore, towerIdList[nextIndex]!);
 }
 
 function moveBuildPosition(gameStore: GameStoreLike, dx: number, dy: number): CameraReveal | null {
@@ -587,7 +600,7 @@ function buildSearchOrder(direction: Direction): Array<{ dx: number; dy: number 
 
 type TowerLite = { id: string; tileX: number; tileY: number };
 
-// Tower navigation (Tab / arrow keys) reads the snapshot projection in the
+// Tower navigation (arrow keys) reads the snapshot projection in the
 // worker build (the live manager is null on the main thread). Fall back to the
 // live manager when no snapshot is available (legacy / test path). Fix #5.
 function selectionActive(gameStore: GameStoreLike): boolean {

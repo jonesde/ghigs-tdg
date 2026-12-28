@@ -1743,6 +1743,242 @@ describe("useInput", () => {
     });
   });
 
+  function keyEventOn(target: HTMLElement | null, key: string, opts: KeyboardEventInit = {}): KeyboardEvent {
+    const event = new KeyboardEvent("keydown", { key, cancelable: true, ...opts });
+    if (target) Object.defineProperty(event, "target", { value: target });
+    return event;
+  }
+
+  // Every verb has something to act on, so a key that dispatches nothing was ignored.
+  function readyEveryVerb(): void {
+    gameStore.setState(GameState.PLAYING);
+    gameStore.selectedTower = {
+      id: "tower-1",
+      type: "basic",
+      level: 1,
+      targeting: "first",
+      canUpgrade: { needVariant: true },
+    } as unknown as Tower;
+    gameStore.selectedTowerId = "tower-1";
+    gameStore.earlyCallGold = 5;
+    gameStore.lastStandCooldown = 0;
+    persistStore.unlocked.basic!.variantA[0] = true;
+    persistStore.unlocked.basic!.variantB[0] = true;
+  }
+
+  const verbKeys = ["1", "w", "u", "e", "c", "a", "s", "d", "f", "q", "g", "Tab", "ArrowUp", "Enter"];
+
+  describe("open dialogs", () => {
+    const openers = {
+      "the pause menu": () => uiStore.openPauseMenu(),
+      help: () => uiStore.toggleHelpDialog(),
+      "the skill tree": () => uiStore.openSkillTreeFromGame(),
+      statistics: () => uiStore.toggleStatsPanel(),
+    };
+
+    it("has a verb for every key the dialog tests expect to be ignored", () => {
+      const handler = captureHandler();
+      for (const key of verbKeys.filter((verbKey) => verbKey !== "Enter" && verbKey !== "ArrowUp")) {
+        readyEveryVerb();
+        dispatcher.commands.length = 0;
+        handler(keyEventOn(null, key));
+        expect(dispatcher.commands, key).toHaveLength(1);
+      }
+    });
+
+    it.each(Object.entries(openers))("ignores every game verb behind %s", (_name, open) => {
+      const handler = captureHandler();
+      readyEveryVerb();
+      open();
+      dispatcher.commands.length = 0;
+      for (const key of verbKeys) {
+        const event = keyEventOn(null, key);
+        handler(event);
+        expect(event.defaultPrevented, key).toBe(false);
+      }
+      expect(dispatcher.commands).toEqual([]);
+      expect(gameStore.selectedTowerType).toBeNull();
+    });
+
+    it("ignores every game verb but Enter behind a confirm dialog, and Space cancels it", () => {
+      const handler = captureHandler();
+      readyEveryVerb();
+      const onCancel = vi.fn();
+      uiStore.showConfirm({ title: "Sell Tower", onCancel });
+      for (const key of verbKeys.filter((verbKey) => verbKey !== "Enter")) handler(keyEventOn(null, key));
+      expect(dispatcher.commands).toEqual([]);
+
+      handler(keyEventOn(null, " "));
+      expect(uiStore.confirmDialog).toBeNull();
+      expect(onCancel).toHaveBeenCalledOnce();
+      expect(dispatcher.commands).toEqual([]);
+    });
+
+    it("keeps the block choice behind the pause menu during a placement hold", () => {
+      const handler = captureHandler();
+      gameStore.setState(GameState.PAUSED);
+      gameStore.progressivePlacementHold = true;
+      gameStore.progressiveOffer = [10, 0];
+      gameStore.progressiveSelectedOffer = 0;
+      uiStore.openPauseMenu();
+      handler(keyEventOn(null, "Tab"));
+      handler(keyEventOn(null, "2"));
+      expect(gameStore.progressiveSelectedOffer).toBe(0);
+      handler(keyEventOn(null, " "));
+      expect(uiStore.showPauseMenu).toBe(false);
+    });
+
+    it("leaves tower verbs available beside the debug panel", () => {
+      const handler = captureHandler();
+      readyEveryVerb();
+      uiStore.debugPanelVisible = true;
+      handler(keyEventOn(null, "w"));
+      expect(dispatched("action:upgradeSelected")).toBe(true);
+    });
+  });
+
+  describe("Enter and the focused button", () => {
+    it("cancels the button press when Enter confirms a dialog", () => {
+      const handler = captureHandler();
+      gameStore.setState(GameState.PLAYING);
+      const onConfirm = vi.fn();
+      uiStore.showConfirm({ title: "End Run", onConfirm });
+      const event = keyEventOn(document.createElement("button"), "Enter");
+      handler(event);
+      expect(onConfirm).toHaveBeenCalledOnce();
+      expect(event.defaultPrevented).toBe(true);
+    });
+
+    it("cancels the button press when Enter places a tower", () => {
+      const handler = captureHandler();
+      gameStore.setState(GameState.PLAYING);
+      const { towers } = applyTowerSnapshot([]);
+      expect(towers).toEqual([]);
+      gameStore.selectedTowerType = TowerIds.BASIC;
+      const event = keyEventOn(document.createElement("button"), "Enter");
+      handler(event);
+      expect(event.defaultPrevented).toBe(true);
+    });
+
+    it("leaves Enter to the button when the game has no use for it", () => {
+      const handler = captureHandler();
+      gameStore.setState(GameState.PLAYING);
+      const event = keyEventOn(document.createElement("button"), "Enter");
+      handler(event);
+      expect(event.defaultPrevented).toBe(false);
+    });
+  });
+
+  describe("focused form controls", () => {
+    function inputOfType(type: string): HTMLInputElement {
+      const input = document.createElement("input");
+      input.type = type;
+      return input;
+    }
+
+    it.each(["range", "checkbox"])("still upgrades and closes dialogs from a focused %s", (type) => {
+      const handler = captureHandler();
+      readyEveryVerb();
+      handler(keyEventOn(inputOfType(type), "w"));
+      expect(dispatched("action:upgradeSelected")).toBe(true);
+      uiStore.openPauseMenu();
+      handler(keyEventOn(inputOfType(type), "Escape"));
+      expect(uiStore.showPauseMenu).toBe(false);
+    });
+
+    it("leaves a control the keys it uses", () => {
+      const handler = captureHandler();
+      readyEveryVerb();
+      const select = document.createElement("select");
+      const owned: Array<[HTMLElement, string]> = [
+        [inputOfType("range"), "ArrowLeft"],
+        [inputOfType("range"), "PageUp"],
+        [inputOfType("checkbox"), " "],
+        [select, "ArrowDown"],
+        [select, "f"],
+        [select, " "],
+      ];
+      for (const [control, key] of owned) {
+        const event = keyEventOn(control, key);
+        handler(event);
+        expect(event.defaultPrevented, key).toBe(false);
+      }
+      expect(dispatcher.commands).toEqual([]);
+    });
+
+    it("closes the pause menu from a focused select", () => {
+      const handler = captureHandler();
+      gameStore.setState(GameState.PAUSED);
+      uiStore.openPauseMenu();
+      handler(keyEventOn(document.createElement("select"), "Escape"));
+      expect(uiStore.showPauseMenu).toBe(false);
+    });
+
+    it.each(["text", "number", "password"])("leaves every key to a %s field", (type) => {
+      const handler = captureHandler();
+      readyEveryVerb();
+      for (const key of [...verbKeys, " ", "Escape"]) handler(keyEventOn(inputOfType(type), key));
+      expect(dispatcher.commands).toEqual([]);
+      expect(uiStore.showPauseMenu).toBe(false);
+    });
+  });
+
+  describe("modifier combinations", () => {
+    it.each(["ctrlKey", "metaKey", "altKey"])("ignores every verb with %s held", (modifier) => {
+      const handler = captureHandler();
+      readyEveryVerb();
+      for (const key of verbKeys.filter((verbKey) => !verbKey.startsWith("Arrow"))) {
+        const event = keyEventOn(null, key, { [modifier]: true });
+        handler(event);
+        expect(event.defaultPrevented, key).toBe(false);
+      }
+      expect(dispatcher.commands).toEqual([]);
+    });
+
+    it("leaves Alt+arrow to the browser", () => {
+      const handler = captureHandler();
+      readyEveryVerb();
+      const event = keyEventOn(null, "ArrowLeft", { altKey: true });
+      handler(event);
+      expect(event.defaultPrevented).toBe(false);
+    });
+
+    it("accepts a character typed with AltGr, which Windows reports as Ctrl+Alt", () => {
+      const handler = captureHandler();
+      readyEveryVerb();
+      handler(keyEventOn(null, "w", { ctrlKey: true, altKey: true, modifierAltGraph: true }));
+      expect(dispatched("action:upgradeSelected")).toBe(true);
+    });
+  });
+
+  describe("held keys", () => {
+    it.each([" ", "Escape", "Enter", "1"])("acts once while %j is held, and cancels the repeats", (key) => {
+      const handler = captureHandler();
+      gameStore.setState(GameState.PLAYING);
+      const event = keyEventOn(document.createElement("button"), key, { repeat: true });
+      handler(event);
+      expect(event.defaultPrevented).toBe(true);
+      expect(dispatcher.commands).toEqual([]);
+      expect(uiStore.showPauseMenu).toBe(false);
+      expect(gameStore.selectedTowerType).toBeNull();
+    });
+
+    it("does not claim a bonus card with a held Enter", () => {
+      const handler = captureHandler();
+      gameStore.setState(GameState.PAUSED);
+      gameStore.bonusPicker = { id: 1, source: "drop", offer: ["smallPurse"] } as never;
+      handler(keyEventOn(null, "Enter", { repeat: true }));
+      expect(dispatched("action:pickBonus")).toBe(false);
+    });
+
+    it("keeps cycling speed while Tab is held", () => {
+      const handler = captureHandler();
+      gameStore.setState(GameState.PLAYING);
+      handler(keyEventOn(null, "Tab", { repeat: true }));
+      expect(dispatched("action:cycleSpeed")).toBe(true);
+    });
+  });
+
   describe("unknown keys", () => {
     it("does nothing for unknown keys", () => {
       gameStore.setState(GameState.PLAYING);

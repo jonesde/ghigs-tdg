@@ -35,12 +35,13 @@ Defend your base against 100 waves of enemies across 36 procedurally-generated m
 | Key | Action |
 |---|---|
 | `Escape` / `x` | Close open dialogs (equivalent to Cancel/Resume/etc button in dialog), or if none then exit build mode if active, or if not then deselect selected tower if one selected, or if none then toggle pause menu dialog |
-| `Enter` | If dialog open and has default/active button (like OK) then same as button press |
+| `Enter` | Confirm an open confirm dialog. In build mode: place the tower on the highlighted tile, or open the pickup there |
 | `Spacebar` | Toggle pause state (state change only, do not open pause menu dialog; if pause menu dialog open then do same as Escape: close and unpause) |
 | `Tab` | If build mode active then cycle tower type (next to the right in the shop menu, from last loop back to first), or if no build mode then cycle time scale forward (1× → 2× → 4× → 8×) |
 | `Shift` + `Tab` | Same as `Tab` but in reverse (previous tower type in build mode, or reverse cycle time scale 8× → 4× → 2× → 1×) |
-| `1`–`9` | Build mode for corresponding tower type (current shop panel order; 8 towers today) |
+| `1`–`9` | Build mode for corresponding tower type (current shop panel order; with 8 towers, `9` wraps to the first); press the same digit again to leave build mode |
 | `Up Arrow` / `Down Arrow` / `Left Arrow` / `Right Arrow` | Move tower selection in that direction (direction-priority search); in build mode: move build position. Once zoomed in, the view pans when that tile or placement site comes within 20% of the screen width of an edge, and only far enough to clear that line |
+| `Ctrl` + arrows | Pan the view about 20% of the screen in that direction |
 | `Page Up` / `Page Down` | Zoom in / zoom out. Page Down returns to the whole map |
 | `w` or `u` | Upgrade the selected tower. If the tower needs specialization and only one specialization is available, selects it directly |
 | `e` or `c` | When the selected tower needs specialization: `e` selects Specialization A, `c` selects Specialization B |
@@ -50,6 +51,8 @@ Defend your base against 100 waves of enemies across 36 procedurally-generated m
 | `f` | Cycle targeting mode on the selected tower (first → last → closest → strong → furthest) |
 | `g` | Call the next wave now (once the current wave has fully spawned); pays bonus gold for the time left on the wave timer |
 | `q` | Last Stand: shockwave from the base that damages, stuns, and throws back nearby enemies (long cooldown) |
+| Block placement: `Tab`, `1`–`3`, `r`, arrows, `Enter` | Cycle or pick the block choice, rotate it, move the placement space, place it. `Space`, `a`, and `d` do nothing until the block is placed |
+| Bonus picker: `Tab`, `1`–`3`, `Enter`, `Escape` / `x` | Cycle the cards and Leave it, claim a card directly, take the highlighted option, leave |
 | Click on empty tile (build mode) | Place selected tower |
 | Click on tower | Select tower for upgrade/sell |
 | Click upgrade button (on selected tower) | Upgrade tower |

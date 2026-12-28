@@ -316,13 +316,25 @@ describe("TowerPanel", () => {
     expect(wrapper.text()).toContain("Max level reached");
   });
 
-  it("updates targetingMode ref when select changes", async () => {
-    // biome-ignore lint/correctness/noUnusedVariables: unused stores from mount helper
-    const { pinia, gameStore, persistStore, uiStore } = mountTowerPanel(makeMockTower({ targeting: "first" }));
+  it("shows the tower's targeting mode and follows the snapshot", async () => {
+    const { pinia, gameStore } = mountTowerPanel(makeMockTower({ targeting: "last" }));
     const wrapper = mount(TowerPanel, { global: { plugins: [pinia] } });
+    const select = wrapper.find(".target-select").element as HTMLSelectElement;
+    expect(select.value).toBe("last");
+    gameStore.selectedTower = makeMockTower({ targeting: "strong" });
+    await wrapper.vm.$nextTick();
+    expect(select.value).toBe("strong");
+  });
+
+  it("hands the keyboard back after a targeting mode is picked", async () => {
+    const { pinia } = mountTowerPanel(makeMockTower({ targeting: "first" }));
+    const wrapper = mount(TowerPanel, { global: { plugins: [pinia] }, attachTo: document.body });
     const select = wrapper.find(".target-select");
+    (select.element as HTMLSelectElement).focus();
+    expect(document.activeElement).toBe(select.element);
     await select.setValue("last");
-    expect((select.element as HTMLOptionElement).value).toBe("last");
+    expect(document.activeElement).toBe(document.body);
+    wrapper.unmount();
   });
 
   it("dispatches action:setTargeting when targeting changes", async () => {

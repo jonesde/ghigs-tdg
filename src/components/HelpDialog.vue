@@ -55,7 +55,6 @@ function onTabKeydown(event: KeyboardEvent): void {
 
 const keyboardY = 70;
 const keySize = 28;
-const keyStep = 30;
 const rowStep = 32;
 
 const buildRow = (
@@ -128,7 +127,7 @@ const row3Arrows = buildRow(3, [{ label: "↑", width: keySize, highlighted: tru
 row3Arrows[0].x = 450;
 
 const row4 = buildRow(4, [
-  { label: "Ctrl", width: 42 },
+  { label: "Ctrl", width: 42, highlighted: true },
   { label: "Meta", width: 42 },
   { label: "Alt", width: 42 },
   { label: "Space", width: 182, highlighted: true },
@@ -314,7 +313,7 @@ const keyboardKeys = [...row0, ...row1, ...row2, ...row3, ...row3Arrows, ...row4
                 <g class="kb-label-group">
                   <text x="490" y="150" class="kb-label-text">
                     <tspan class="kb-label-key">Enter</tspan>
-                    <tspan class="kb-label-desc"> Confirm</tspan>
+                    <tspan class="kb-label-desc"> Confirm/Build</tspan>
                   </text>
                 </g>
 
@@ -339,11 +338,11 @@ const keyboardKeys = [...row0, ...row1, ...row2, ...row3, ...row3Arrows, ...row4
                 </tr>
                 <tr>
                   <td><kbd>Enter</kbd></td>
-                  <td>Confirm the highlighted button in an open dialog</td>
+                  <td>Confirm an open confirm dialog. In build mode: place the tower on the highlighted tile, or open the pickup there</td>
                 </tr>
                 <tr>
                   <td><kbd>Space</kbd></td>
-                  <td>Pause or resume the game</td>
+                  <td>Pause or resume the game. With a dialog open: close it</td>
                 </tr>
                 <tr>
                   <td><kbd>Tab</kbd></td>
@@ -355,7 +354,7 @@ const keyboardKeys = [...row0, ...row1, ...row2, ...row3, ...row3Arrows, ...row4
                 </tr>
                 <tr>
                   <td><kbd>1</kbd>-<kbd>9</kbd></td>
-                  <td>Select a tower type to build (matches the shop panel order)</td>
+                  <td>Select a tower type to build (matches the shop panel order; <kbd>9</kbd> wraps to the first type). The same key again leaves build mode</td>
                 </tr>
                 <tr>
                   <td><kbd>&uarr;</kbd> / <kbd>&darr;</kbd> / <kbd>&larr;</kbd> / <kbd>&rarr;</kbd></td>
@@ -370,9 +369,9 @@ const keyboardKeys = [...row0, ...row1, ...row2, ...row3, ...row3Arrows, ...row4
                   <td>Zoom in or out. Page Down returns to the whole map. Zoom stays on the selected tower, build tile, or placement site</td>
                 </tr>
                 <tr>
-                  <td><kbd>Tab</kbd> / <kbd>R</kbd> / arrows / <kbd>Enter</kbd></td>
+                  <td><kbd>Tab</kbd> / <kbd>1</kbd>-<kbd>3</kbd> / <kbd>R</kbd> / arrows / <kbd>Enter</kbd></td>
                   <td>
-                    During a block placement the view zooms out to the whole map. Tab cycles the block choices, R, a right
+                    During a block placement the view zooms out to the whole map. Tab cycles the block choices and 1-3 pick one, R, a right
                     click on a placement space, or a second click on the selected choice rotates it, the arrow keys move
                     the placement space (the view pans when that site comes within 20% of the screen width of an edge),
                     and Enter places that block. Re-roll spends {{ rerollGoldPerWave }} gold times the wave

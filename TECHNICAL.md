@@ -443,6 +443,18 @@ and place, while Space, `a`, and `d` are swallowed; in the bonus picker digits p
 take the option list from `composables/bonusPicker.ts` (shared with `BonusPicker.vue`), and Esc/`x` dismiss. The
 key-repeat throttle resets on keyup. Menus have no keyboard navigation framework, on purpose.
 
+`Input.ts` decides in this order whether a key reaches the game:
+
+- Ctrl, Meta, and Alt combinations belong to the browser, except Ctrl+Arrows.
+- A focused text field takes every key. A focused slider, checkbox, or select takes only the keys it uses itself
+  (letters and digits included for a select, which jumps to a matching option).
+- Enter, Space, Esc, and the digits act once per press; their repeats are cancelled. Tab, letters, and arrows repeat.
+- Behind the pause menu, help, skill tree, statistics, or a confirm dialog, only Esc/`x`, Space, and Enter on a
+  confirm dialog act. The debug panel floats beside the board and stops only the camera keys.
+- An Enter the game used is cancelled, so it does not also press the button that has focus.
+
+`uiStore.showConfirm` cancels the dialog it replaces, because the worker may be waiting for that dialog's answer.
+
 ### Components and CSS
 
 - `GameScreen.vue` composes the game screen and gates most overlays with `v-if`; `BonusPicker`,

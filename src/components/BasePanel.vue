@@ -34,8 +34,10 @@ function handleDowngrade() {
 }
 
 function handleTargetingChange(event: Event) {
-  const mode = (event.target as HTMLSelectElement).value;
-  dispatchCommand({ commandId: 0, type: "action:setTargeting", mode });
+  const target = event.target as HTMLSelectElement;
+  dispatchCommand({ commandId: 0, type: "action:setTargeting", mode: target.value });
+  // A focused select takes letter keys to find an option, so give the keyboard back.
+  target.blur();
 }
 
 const canAffordUpgrade = computed(() => {
