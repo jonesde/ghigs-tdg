@@ -28,6 +28,20 @@ export interface BlockedApproach {
 // radius (runner 1.8), so the body overlaps the tower cuboid and Rapier sets contact.
 const BLOCKED_APPROACH_INSET_WORLD = 0.5;
 
+// Point on the shared edge of two adjacent tiles, just inside the approach tile.
+export function towerFaceWorld(
+  grid: Pick<Grid, "tileSize" | "tileToWorld">,
+  approachTile: { x: number; y: number },
+  towerTile: { x: number; y: number },
+): { x: number; y: number } {
+  const center = grid.tileToWorld(approachTile.x, approachTile.y);
+  const edgeDistance = grid.tileSize / 2 - BLOCKED_APPROACH_INSET_WORLD;
+  return {
+    x: center.x + Math.sign(towerTile.x - approachTile.x) * edgeDistance,
+    y: center.y + Math.sign(towerTile.y - approachTile.y) * edgeDistance,
+  };
+}
+
 // Tower-aware tile distance-to-base field + per-spawn path metrics. Walkable =
 // path|base|spawn tiles that are not in grid.blocked (live path towers). This is
 // the commander source of truth (replaces Stubbs' ignore-towers BFS).
@@ -247,24 +261,13 @@ export class NavDistanceField {
           approaches[nextTileY]![nextTileX] = {
             siegeTile,
             approachTile,
-            approachWorld: this.approachWorld(approachTile, siegeTile),
+            approachWorld: towerFaceWorld(this.grid, approachTile, siegeTile),
           };
         }
         queue.push({ x: nextTileX, y: nextTileY, siegeTile, approachTile });
       }
     }
     return approaches;
-  }
-
-  private approachWorld(
-    approachTile: { x: number; y: number },
-    siegeTile: { x: number; y: number },
-  ): { x: number; y: number } {
-    const center = this.grid.tileToWorld(approachTile.x, approachTile.y);
-    const stepX = Math.sign(siegeTile.x - approachTile.x);
-    const stepY = Math.sign(siegeTile.y - approachTile.y);
-    const edgeDistance = this.grid.tileSize / 2 - BLOCKED_APPROACH_INSET_WORLD;
-    return { x: center.x + stepX * edgeDistance, y: center.y + stepY * edgeDistance };
   }
 
   private isWalkableTileType(tileX: number, tileY: number): boolean {

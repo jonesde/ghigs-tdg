@@ -458,6 +458,7 @@ export class GameEngine {
     this.projectileManager.setRng(this.simRng);
     this.particleSpawner.setRng?.(this.simRng);
     this.enemyManager.setTowerManager(this.towerManager);
+    this.towerManager.onTowerRemoved = (tower) => this.enemyManager?.releaseBesiegers(tower);
     // Tear down prior physics/crowd/navmesh before rebuild (same order as dispose).
     this.crowdManager?.destroy();
     this.crowdManager = null;

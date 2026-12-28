@@ -133,6 +133,15 @@ export class EnemyManager {
 
   // Tile-graph face of the wall between an unreachable tile and the base.
   // GameEngine wires this from NavDistanceField; null leaves default routing on the base.
+  // Cross-module: TowerManager calls this for every tower it removes. Besiegers hold the
+  // tower object, which a removal leaves looking alive, so they are sent on their way here.
+  releaseBesiegers(tower: Tower): void {
+    for (const enemy of this.enemies) {
+      if (enemy.blockedByTower === tower) enemy.blockedByTower = null;
+      if (enemy.siegeTower === tower) enemy.releaseToDefault();
+    }
+  }
+
   setBlockedApproachLookup(lookup: ((tileX: number, tileY: number) => BlockedApproach | null) | null): void {
     this.blockedApproachLookup = lookup;
   }

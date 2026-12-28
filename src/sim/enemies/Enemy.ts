@@ -7,6 +7,7 @@ import type { BossAbilityId } from "@/sim/bossAbilities.js";
 import { decideBreach } from "@/sim/navmesh/BreachDecision.js";
 import { restoreCrowdAgentVelocity } from "@/sim/navmesh/CrowdManager.js";
 import { fromRecast, toRecast } from "@/sim/navmesh/coords.js";
+import { type BlockedApproach, towerFaceWorld } from "@/sim/navmesh/NavDistanceField.js";
 import { launchEnemy } from "@/sim/physics/launchEnemy.js";
 import type { Tower } from "@/sim/towers/Tower.js";
 import { type DamageModifiers, damageAfterArmor, plainHit, trueDamage } from "./damage.js";
@@ -41,6 +42,13 @@ const flightContainmentReplanCooldownSeconds = 0.25;
 // Pin-recovery nudge strength in tiles per second of target slide speed over the
 // ballistic window (scaled by body mass and tile size into an impulse).
 const stuckNudgeTilesPerSecond = 4;
+
+const orthogonalOffsets: readonly TilePoint[] = [
+  { x: 1, y: 0 },
+  { x: -1, y: 0 },
+  { x: 0, y: 1 },
+  { x: 0, y: -1 },
+];
 
 export function resetEnemyId() {
   nextId = 1;
@@ -220,7 +228,7 @@ interface EnemyManagerRef {
   getEnemiesInRange(x: number, y: number, range: number): Enemy[];
   forEachEnemyInRange(x: number, y: number, range: number, cb: (enemy: Enemy) => void): void;
   forEachSensorHits?(sensorId: string, callback: (enemy: Enemy) => void): boolean;
-  blockedApproach?(tileX: number, tileY: number): { approachWorld: { x: number; y: number } } | null;
+  blockedApproach?(tileX: number, tileY: number): BlockedApproach | null;
   liveTowers?(): Tower[];
   distanceToBase?(tileX: number, tileY: number): number;
   throughDistanceToBase?(tileX: number, tileY: number): number;
@@ -317,6 +325,9 @@ export class Enemy {
   routeWorld: { x: number; y: number } | null = null;
   // Siege target tower (live); cleared on ghost/sell/release.
   siegeTower: Tower | null = null;
+  // The breach decision started this siege, so it may retarget or end it. False for a
+  // siege ordered by a commander or picked by an engagement policy.
+  private breachSiege: boolean = false;
   preStepAttackingBase: boolean = false;
   targetingMode: string | null = null;
   // Impulse knockback window: crowd does not overwrite linvel while > 0.
@@ -654,6 +665,7 @@ export class Enemy {
     }
     this.routingMode = mode;
     this.siegeTower = null;
+    this.breachSiege = false;
     this.motionLock = "none";
     this.breachSnapKey = null;
     this.breachPathVersion = -1;
@@ -667,7 +679,8 @@ export class Enemy {
     this.requestMoveTargetCached(targetWorld, mode);
   }
 
-  // Siege a live tower: path to it, park on contact, attack until ghosted.
+  // Siege a live tower: path to it, park on contact, attack until ghosted or removed. The
+  // next computeIntent requests the walk target, which depends on this enemy's tile.
   applySiege(tower: Tower): void {
     if (this.attackingBase) return;
     if (tower.isGhost) {
@@ -676,17 +689,43 @@ export class Enemy {
     }
     this.routingMode = "siege";
     this.siegeTower = tower;
+    this.breachSiege = false;
     this.motionLock = "none";
     this.breachSnapKey = null;
     this.breachPathVersion = -1;
     this.breachCooldownSeconds = 0;
     this.clearMoveTargetCache();
-    if (this.flyingHeight > 0) {
-      this.rebuildFlightPolyline();
-      return;
+    if (this.flyingHeight > 0) this.rebuildFlightPolyline();
+  }
+
+  // Walk target of a ground siege: the tower face on this enemy's side. The tower center
+  // is off the mesh, and Detour may snap it to a face this enemy cannot reach.
+  private siegeTargetWorld(tower: Tower, enemyManager: EnemyManagerRef | null): { x: number; y: number } {
+    const tile = this.currentTile();
+    const towerTile = { x: tower.tileX, y: tower.tileY };
+    const approach = enemyManager?.blockedApproach?.(tile.x, tile.y) ?? null;
+    if (approach && approach.siegeTile.x === towerTile.x && approach.siegeTile.y === towerTile.y) {
+      return approach.approachWorld;
     }
-    const targetWorld = this.grid.tileToWorld(tower.tileX, tower.tileY);
-    this.requestMoveTargetCached(targetWorld, "siege");
+    const isReachable = (tileX: number, tileY: number) => (enemyManager?.distanceToBase?.(tileX, tileY) ?? -1) >= 0;
+    const throughDistance = (tileX: number, tileY: number) => enemyManager?.throughDistanceToBase?.(tileX, tileY) ?? -1;
+    const enemyReachable = isReachable(tile.x, tile.y);
+    const enemyThroughDistance = throughDistance(tile.x, tile.y);
+    let bestFace: { x: number; y: number } | null = null;
+    let bestScore = Infinity;
+    for (const offset of orthogonalOffsets) {
+      const neighbor = { x: towerTile.x + offset.x, y: towerTile.y + offset.y };
+      if (!isOpenTile(this.grid, neighbor.x, neighbor.y)) continue;
+      const face = towerFaceWorld(this.grid, neighbor, towerTile);
+      const straightTiles = Math.hypot(this.x - face.x, this.y - face.y) / this.grid.tileSize;
+      const walkTiles = Math.abs(throughDistance(neighbor.x, neighbor.y) - enemyThroughDistance);
+      const otherSide = isReachable(neighbor.x, neighbor.y) !== enemyReachable;
+      const score = (otherSide ? 1e6 : 0) + walkTiles * 1e3 + straightTiles;
+      if (score >= bestScore) continue;
+      bestScore = score;
+      bestFace = face;
+    }
+    return bestFace ?? this.grid.tileToWorld(towerTile.x, towerTile.y);
   }
 
   releaseToDefault(): void {
@@ -695,6 +734,7 @@ export class Enemy {
     this.holdWorld = null;
     this.routeWorld = null;
     this.siegeTower = null;
+    this.breachSiege = false;
     this.blockedByTower = null;
     this.motionLock = "none";
     this.breachSnapKey = null;
@@ -851,7 +891,7 @@ export class Enemy {
     } else if (
       !isEngagementPolicy(this.targetingMode) &&
       !this.attackingBase &&
-      this.routingMode === "default" &&
+      (this.routingMode === "default" || this.breachSiege) &&
       enemyManager
     ) {
       this.updateStuckRecovery(dt);
@@ -873,7 +913,7 @@ export class Enemy {
       case "siege": {
         const tower = this.siegeTower;
         if (tower && !tower.isGhost) {
-          this.requestMoveTargetCached(this.grid.tileToWorld(tower.tileX, tower.tileY), "siege");
+          this.requestMoveTargetCached(this.siegeTargetWorld(tower, enemyManager), "siege");
         } else {
           this.requestMoveTargetCached(baseWorld, "default");
         }
@@ -891,7 +931,7 @@ export class Enemy {
     }
   }
 
-  // Unified breach-vs-detour decision for default routing: siege the enemy-side
+  // Unified breach-vs-detour decision for default routing and for the sieges it started: siege the enemy-side
   // wall when walking through it (plus the breach time at this enemy's own DPS)
   // beats the open walk around it, otherwise keep the open Detour route. Snaps
   // non-walkable tiles so a commander hold on terrain still decides from the
@@ -922,8 +962,7 @@ export class Enemy {
     }
     const anchorKey = anchor.y * this.grid.width + anchor.x;
     const towerSetChanged = this.grid.pathVersion !== this.breachPathVersion;
-    const siegeTargetGone = this.routingMode === "siege" && (!this.siegeTower || this.siegeTower.isGhost);
-    if (!towerSetChanged && !siegeTargetGone && anchorKey === this.breachSnapKey && this.breachCooldownSeconds > 0) {
+    if (!towerSetChanged && anchorKey === this.breachSnapKey && this.breachCooldownSeconds > 0) {
       return;
     }
     this.breachCooldownSeconds = getGameContent().enemies.breachReevalSeconds;
@@ -955,7 +994,11 @@ export class Enemy {
     if (!siegeTile) return;
     const tower = this.towerAt(siegeTile.x, siegeTile.y);
     if (!tower || tower.isGhost || tower.enemyAttackImmune) return;
-    if (!(currentlySieging && this.siegeTower === tower)) this.applySiege(tower);
+    // A besieger touching its tower finishes it. Two walls can tie as the first blocker,
+    // and swapping between them would undo the approach each time.
+    if (currentlySieging && (this.siegeTower === tower || this.blockedByTower === this.siegeTower)) return;
+    this.applySiege(tower);
+    this.breachSiege = true;
   }
 
   private blockersFromTiles(
@@ -980,7 +1023,7 @@ export class Enemy {
     return this.routingMode === "siege" && this.siegeTower === tower && !tower.isGhost;
   }
 
-  // Walk-only recovery for a default-routing enemy pinned on live tower contact:
+  // Walk-only recovery for an enemy pinned on live tower contact it is not besieging:
   // the breach comparator chose the detour, so a physical jam re-plans the crowd
   // corridor and nudges the body along the wall face instead of converting the
   // enemy to a siege. A pin is no progress (or an INVALID agent) for
@@ -990,7 +1033,7 @@ export class Enemy {
   // a stun park must keep.
   private updateStuckRecovery(dt: number): void {
     const contactTower = this.blockedByTower && !this.blockedByTower.isGhost ? this.blockedByTower : null;
-    if (!contactTower || this.stunTimer > 0) {
+    if (!contactTower || contactTower === this.siegeTower || this.stunTimer > 0) {
       this.stuckTimer = 0;
       this.lastProgressX = this.x;
       this.lastProgressY = this.y;
@@ -1076,8 +1119,15 @@ export class Enemy {
         this.radius * getGameContent().enemies.agentResyncRadiusFraction,
         this.grid.tileSize * 0.15,
       );
-      if (drift > resyncThreshold) {
-        const previousVelocity = crowdAgent.velocity();
+      const previousVelocity = crowdAgent.velocity();
+      // The agent has arrived at the tower face but its body trails it without contact.
+      // The usual threshold would leave the besieger standing there, so close the gap.
+      const stoppedShortOfTower =
+        this.routingMode === "siege" &&
+        !this.blockedByTower &&
+        Math.hypot(previousVelocity.x, previousVelocity.z) < 1 &&
+        drift > 0.5;
+      if (drift > resyncThreshold || stoppedShortOfTower) {
         crowdAgent.teleport(toRecast({ x: this.x, y: this.y }));
         restoreCrowdAgentVelocity(crowdAgent, previousVelocity);
         // Re-assert move target after teleport so Detour rebuilds the corridor.

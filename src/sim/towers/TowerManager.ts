@@ -106,6 +106,10 @@ export class TowerManager {
   defaultTowerVisuals: Record<string, TowerVisualMeta>;
   navDistanceToBase: ((tileX: number, tileY: number, flyingHeight?: number) => number) | null = null;
 
+  // Runs after the tower has left the grid and the lookups, for a sale, a cancel, or an
+  // undo refund. GameEngine points it at EnemyManager.releaseBesiegers.
+  onTowerRemoved: ((tower: Tower) => void) | null = null;
+
   constructor(
     grid: GridRef,
     particles: ParticleSpawner,
@@ -167,20 +171,22 @@ export class TowerManager {
     return tower;
   }
 
-  sell(tower: Tower, _save: PersistState | undefined): void {
+  private removeTower(tower: Tower): void {
     this.grid.unregisterTower(tower.tileX, tower.tileY);
-    this.towers = this.towers.filter((t) => t.id !== tower.id);
+    this.towers = this.towers.filter((other) => other.id !== tower.id);
     this.towerMap.delete(tower.id);
     this.tileMap.delete(`${tower.tileX},${tower.tileY}`);
+    this.onTowerRemoved?.(tower);
+  }
+
+  sell(tower: Tower, _save: PersistState | undefined): void {
+    this.removeTower(tower);
     this.particles.spawn(tower.x, tower.y, "#ffcf4d", 14, { speed: 70, life: 0.5 });
     this.sound.playSound("sell");
   }
 
   cancelBuild(tower: Tower): number {
-    this.grid.unregisterTower(tower.tileX, tower.tileY);
-    this.towers = this.towers.filter((t) => t.id !== tower.id);
-    this.towerMap.delete(tower.id);
-    this.tileMap.delete(`${tower.tileX},${tower.tileY}`);
+    this.removeTower(tower);
     this.particles.spawn(tower.x, tower.y, "#88ff88", 14, { speed: 70, life: 0.5 });
     this.sound.playSound("cancel");
     return tower.totalInvested;

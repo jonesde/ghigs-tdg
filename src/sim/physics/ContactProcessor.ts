@@ -142,21 +142,14 @@ export class ContactProcessor {
       if (enemy.flyingHeight > 0) continue;
 
       const tower = this.pickContactTower(enemy, this.enemyTowerContact.get(enemy.id));
-      if (tower && !tower.isGhost) {
-        enemy.blockedByTower = tower;
-        if (enemy.routingMode === "siege" && !enemy.attackingBase) {
-          enemy.motionLock = "park";
-        }
-      } else {
-        enemy.blockedByTower = null;
-        if (
-          enemy.routingMode === "siege" &&
-          enemy.motionLock === "park" &&
-          enemy.stunTimer <= 0 &&
-          !enemy.attackingBase
-        ) {
-          enemy.motionLock = "none";
-        }
+      enemy.blockedByTower = tower && !tower.isGhost ? tower : null;
+      if (enemy.routingMode !== "siege" || enemy.attackingBase) continue;
+      // Enemy.canDamageTower only allows the siege target, so parking on any other
+      // tower would leave both of them standing there undamaged.
+      if (enemy.blockedByTower && enemy.blockedByTower === enemy.siegeTower) {
+        enemy.motionLock = "park";
+      } else if (enemy.motionLock === "park" && enemy.stunTimer <= 0) {
+        enemy.motionLock = "none";
       }
     }
   }

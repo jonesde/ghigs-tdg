@@ -187,6 +187,33 @@ describe("ContactProcessor pruning", () => {
     }
   });
 
+  it("parks a besieger on the tower it besieges and on no other", () => {
+    const towerById = new Map<string, Tower>([
+      ["tower-target", fakeTower("tower-target", 50)],
+      ["tower-other", fakeTower("tower-other", 50)],
+    ]);
+    const processor = new ContactProcessor({
+      getEnemyById: () => null,
+      getTowerById: (towerId) => towerById.get(towerId) ?? null,
+    });
+    const enemy = new Enemy("minion", 1, 0, makeGrid(), 1, 0, null, null, null);
+    enemy.applySiege(towerById.get("tower-target")!);
+    const touch = (towerId: string) =>
+      processor.handleCollision(
+        fakeBody({ kind: "enemy", enemyId: enemy.id }),
+        fakeBody({ kind: "tower", towerId, tileX: 1, tileY: 1 }),
+        true,
+      );
+    touch("tower-other");
+    processor.applyContactFlags([enemy]);
+    expect(enemy.blockedByTower?.id).toBe("tower-other");
+    expect(enemy.motionLock).toBe("none");
+    touch("tower-target");
+    processor.applyContactFlags([enemy]);
+    expect(enemy.blockedByTower?.id).toBe("tower-target");
+    expect(enemy.motionLock).toBe("park");
+  });
+
   it("corridor contacts increment the pin counter without parking", () => {
     const processor = new ContactProcessor({ getEnemyById: () => null, getTowerById: () => null });
     const grid = makeGrid();

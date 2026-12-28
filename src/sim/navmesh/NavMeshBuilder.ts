@@ -57,6 +57,11 @@ export class NavMeshBuilder {
     // clearance is the corridor-wall chamfer, not this radius.
     const walkableRadius = 0;
 
+    // Contour edges may stray from the voxel outline by the simplification error. At the
+    // library default of 1.3 voxels the mesh ended up to 9 units short of a tower face, too
+    // far for a besieger to touch it, so the outline is kept exact.
+    const maxSimplificationError = 0.01;
+
     const config: Partial<TileCacheGeneratorConfig> = {
       expectedLayersPerTile: 1,
       cs: cellSize,
@@ -64,6 +69,7 @@ export class NavMeshBuilder {
       walkableRadius,
       walkableHeight: 2,
       walkableClimb: 1,
+      maxSimplificationError,
       maxObstacles: 1024,
       tileSize: 8,
     };

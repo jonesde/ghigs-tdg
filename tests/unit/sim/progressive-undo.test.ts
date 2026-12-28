@@ -224,10 +224,14 @@ describe("undoing a progressive placement with towers built in the undo window",
     const mouth = firstTile(engine, (tileX, tileY) => spawnsBefore.has(worldKey(engine, tileX, tileY)));
     const mouthTower = buildAt(engine, "sturdyWall", mouth.tileX, mouth.tileY);
     expect(engine.towerManager!.towers).toEqual([survivor, terrainTower, pathTower, mouthTower]);
+    const besieger = engine.enemyManager!.spawn("minion", 1, 0, 3)!;
+    besieger.applySiege(pathTower);
     applyCommand(engine, { commandId: 1, type: "action:selectTower", towerId: terrainTower.id });
 
     expect(undo(engine)).toBe(true);
     expect(engine.towerManager!.towers).toEqual([survivor]);
+    expect(besieger.siegeTower).toBeNull();
+    expect(besieger.routingMode).toBe("default");
     expect(engine.towerManager!.towerAt(survivor.tileX, survivor.tileY)).toBe(survivor);
     expect(engine.runState.gold).toBe(goldAfterPlacement - goldForSurvivor);
     expect(engine.runState.selectedTowerId).toBeNull();
