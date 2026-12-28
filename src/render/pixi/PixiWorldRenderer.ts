@@ -14,6 +14,11 @@ import { buildThemeTextures, destroyThemeTextures, type ThemeTextureSet } from "
 
 const baseShakeSeconds = 0.18;
 const baseShakeMaxPixels = 2.5;
+const maximumResolution = 2;
+
+function displayResolution(): number {
+  return Math.min(maximumResolution, window.devicePixelRatio || 1);
+}
 
 export interface WorldThemeInput {
   theme: MapThemeData | null;
@@ -44,21 +49,31 @@ export class PixiWorldRenderer {
   private disposed = false;
   private lastBaseHealth: number | null = null;
   private lastStandFiredAt: number | null = null;
-  private shakeSeconds = 0;
+  // Wall-clock time the shake started, or null when none is running. The game clock
+  // stops in a pause, which would hold the world in mid-shake until it resumes.
+  private shakeStartedAtMs: number | null = null;
   private shakeStrength = 0;
   private viewRect: ViewRect | null = null;
+  private resolution = 1;
 
   async init(host: HTMLElement, themeInput: WorldThemeInput): Promise<boolean> {
     const application = new Application();
+    this.resolution = displayResolution();
     try {
       await application.init({
         resizeTo: host,
         backgroundAlpha: 0,
         antialias: true,
         autoStart: false,
-        resolution: Math.min(2, window.devicePixelRatio || 1),
+        resolution: this.resolution,
         autoDensity: true,
-        preference: "webgl",
+        // The array form is exclusive. A plain "webgl" only ranks it first, and Pixi
+        // would start its WebGPU or canvas renderer instead of the SVG fallback.
+        preference: ["webgl"],
+        // Input belongs to the overlay SVG. Pixi would otherwise hit-test the whole
+        // world on every pointermove on the document.
+        eventMode: "none",
+        eventFeatures: { move: false, globalMove: false, click: false, wheel: false },
       });
     } catch (error) {
       console.error("WebGL world renderer unavailable", error);
@@ -106,12 +121,17 @@ export class PixiWorldRenderer {
   }
 
   // Pixi's resizeTo only listens for window resizes; the play area also changes
-  // size when the HUD wraps, so the host's own ResizeObserver calls this.
+  // size when the HUD wraps, so the host's own ResizeObserver calls this. Browser
+  // zoom also changes the pixel ratio, which Pixi reads only at init.
   resize(): void {
-    this.application?.resize();
+    const application = this.application;
+    if (!application) return;
+    this.resolution = displayResolution();
+    application.renderer.resolution = this.resolution;
+    application.resize();
   }
 
-  setViewRect(rect: ViewRect | null): void {
+  setViewRect(rect: ViewRect | null, nowMs = performance.now()): void {
     const application = this.application;
     if (!application || !rect || rect.width <= 0 || rect.height <= 0) return;
     const viewportWidth = application.screen.width;
@@ -121,7 +141,8 @@ export class PixiWorldRenderer {
     this.world.scale.set(scale);
     // A base hit nudges only the moving world, never the ground or the click
     // surface, and only by a few pixels, so aiming is unaffected.
-    const shake = this.shakeSeconds > 0 ? this.shakeStrength * (this.shakeSeconds / baseShakeSeconds) : 0;
+    const shakeAgeSeconds = this.shakeStartedAtMs === null ? baseShakeSeconds : (nowMs - this.shakeStartedAtMs) / 1000;
+    const shake = this.shakeStrength * Math.max(0, 1 - shakeAgeSeconds / baseShakeSeconds);
     this.world.position.set(
       (viewportWidth - rect.width * scale) / 2 - rect.originX * scale + (Math.random() * 2 - 1) * shake,
       (viewportHeight - rect.height * scale) / 2 - rect.originY * scale + (Math.random() * 2 - 1) * shake,
@@ -135,9 +156,12 @@ export class PixiWorldRenderer {
     const effects = this.effects;
     if (!application || !enemies || !towers || !effects) return;
     const now = performance.now();
+    // A window dragged to a display with another pixel ratio keeps its CSS size, so
+    // no resize event reports it.
+    if (this.resolution !== displayResolution()) this.resize();
     const snapshot = frame.snapshot;
     if (this.clock.observe(snapshot.frameId, now)) {
-      this.noteBaseHealth(snapshot.meta.baseHealth, snapshot.meta.maxBaseHealth);
+      this.noteBaseHealth(snapshot.meta.baseHealth, snapshot.meta.maxBaseHealth, now);
       const firedAt = snapshot.meta.lastStandFiredAt ?? null;
       if (firedAt !== null && firedAt !== this.lastStandFiredAt && frame.baseCenter) {
         const settings = getGameContent().towers.baseDefense.lastStand;
@@ -145,7 +169,7 @@ export class PixiWorldRenderer {
         const reach = (settings.radiusTiles + settings.radiusTilesPerLevel * levelSteps) * GRID_TILE_SIZE;
         enemies.addShockwave(frame.baseCenter.x, frame.baseCenter.y, reach);
         this.shakeStrength = baseShakeMaxPixels;
-        this.shakeSeconds = baseShakeSeconds;
+        this.shakeStartedAtMs = now;
       }
       this.lastStandFiredAt = firedAt;
       enemies.ingest(snapshot.enemies);
@@ -160,21 +184,20 @@ export class PixiWorldRenderer {
     }
     // A paused run posts no snapshots, so the blend settles at 1 and holds still.
     const blend = this.clock.blend(now);
-    this.shakeSeconds = Math.max(0, this.shakeSeconds - frame.animDt);
-    if (this.viewRect) this.setViewRect(this.viewRect);
+    if (this.viewRect) this.setViewRect(this.viewRect, now);
     enemies.draw(blend, frame.animDt);
     towers.draw(blend, frame.animDt);
     effects.draw(blend, frame.animDt, frame.particles, (enemyId) => enemies.positionOf(enemyId, blend));
     application.render();
   }
 
-  private noteBaseHealth(baseHealth: number, maxBaseHealth: number): void {
+  private noteBaseHealth(baseHealth: number, maxBaseHealth: number, nowMs: number): void {
     const previous = this.lastBaseHealth;
     this.lastBaseHealth = baseHealth;
     if (previous === null || baseHealth >= previous || maxBaseHealth <= 0) return;
     const lostFraction = (previous - baseHealth) / maxBaseHealth;
     this.shakeStrength = Math.min(baseShakeMaxPixels, 1 + lostFraction * 40);
-    this.shakeSeconds = baseShakeSeconds;
+    this.shakeStartedAtMs = nowMs;
   }
 
   // A new run (map load) starts every entity from its own position instead of
