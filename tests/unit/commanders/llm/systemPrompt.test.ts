@@ -51,7 +51,8 @@ describe("buildSystemPrompt", () => {
     expect(prompt).toContain("distanceToBase");
     expect(prompt).toContain("baseHp");
     expect(prompt).toContain("countdownSeconds");
-    expect(prompt).toContain("snapped distanceToBase");
+    expect(prompt).toContain("whose towerTile is terrain is refused");
+    expect(prompt).toContain("consider only live towers on path tiles and act as base when there are none");
     expect(prompt).toContain("commandReceipt");
     expect(prompt).not.toContain("mode string is stored");
     expect(prompt).toContain("flyingHeight=2");

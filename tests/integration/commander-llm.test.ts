@@ -975,6 +975,32 @@ describe("Unit: LLM brain round-trip + malformed", () => {
     expect(notify).toHaveBeenCalled();
   });
 
+  it("tells the model why a siege of a terrain tile was refused", async () => {
+    const onTerrain = { x: 1, y: 0 };
+    const terrainMap = [
+      [1, 0],
+      [3, 2],
+    ];
+    const content = JSON.stringify([
+      { type: "llm:siegeTower", enemyIds: [1], towerTile: onTerrain },
+      { type: "llm:setSpawnOrder", towerTile: onTerrain },
+      { type: "llm:setTargeting", enemyIds: [1], mode: "nearest" },
+    ]);
+    const bodies: string[] = [];
+    const fetchFn = vi.fn(async (_url: string, init?: RequestInit) => {
+      bodies.push(String(init?.body));
+      return responseWithContent(content);
+    });
+    const brain = createLlmBrain(makeConfig(), { fetchFn: fetchFn as unknown as typeof fetch });
+    const memory = makeMemory();
+    const observation = { ...makeObservation(), map: terrainMap };
+    const commands = await brain.decide(observation, memory);
+    expect(commands.map((command) => command.type)).toEqual(["llm:setTargeting"]);
+    await brain.decide(observation, memory);
+    expect(bodies[1]).toContain("siegeTower dropped: the tile (1, 0) is terrain, and enemies cannot damage a tower");
+    expect(bodies[1]).toContain("setSpawnOrder dropped towerTile: the tile (1, 0) is terrain");
+  });
+
   it("records empty enemyIds as an error instead of silently skipping", async () => {
     const parsed = validateLlmResponse([{ type: "llm:routeGroup", enemyIds: [], waypoints: [] }], makeConfig());
     expect(parsed.commands).toEqual([]);

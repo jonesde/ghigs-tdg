@@ -1,6 +1,7 @@
 import type { Command } from "@/sim/Command.js";
+import { towerDistanceToBase } from "@/sim/enemies/targeting.js";
 import type { CommanderBrain, CommanderMemory } from "../brain.js";
-import { nearestPathTileTo } from "../navTile.js";
+import { isTerrainTile, nearestPathTileTo } from "../navTile.js";
 import type { CommanderObservation, ObservationEnemy, ObservationTower } from "../observation.js";
 
 function representativeEnemyTile(enemies: ObservationEnemy[], gridLayout: number[][]): { x: number; y: number } | null {
@@ -32,6 +33,7 @@ function distanceAt(distanceToBase: number[][] | undefined, tileX: number, tileY
 // Commander Stubbs — aggressive, never holds. Routes newly-seen enemies at the
 // highest-hp live tower *ahead* (closer to base on the live nav field) and
 // re-routes when the tower set changes. Uses observation.nav as source of truth.
+// Terrain towers cannot be damaged by enemies, so with no other tower ahead the enemies walk on.
 export function createStubbsBrain(): CommanderBrain {
   return {
     decide(observation: CommanderObservation, memory: CommanderMemory): Command[] {
@@ -68,11 +70,7 @@ export function createStubbsBrain(): CommanderBrain {
       const liveTowers = observation.towers.filter((tower) => tower.hp > 0);
       const towerSignature = computeTowerSignature(liveTowers);
 
-      const enemyTile =
-        representativeEnemyTile(observation.enemies, gridLayout) ??
-        (observation.enemies.length > 0
-          ? { x: observation.enemies[0]!.tileX, y: observation.enemies[0]!.tileY }
-          : null);
+      const enemyTile = representativeEnemyTile(observation.enemies, gridLayout);
       let enemyDistance = enemyTile ? distanceAt(navDistances, enemyTile.x, enemyTile.y) : -1;
       if (enemyDistance < 0) {
         // The representative mean tile often lands on terrain or void for flying
@@ -89,13 +87,26 @@ export function createStubbsBrain(): CommanderBrain {
         }
       }
 
+      const signatureChanged = towerSignature !== memory.lastRoutedTowerSignature;
+      memory.lastRoutedTowerSignature = towerSignature;
+      const routableIds = new Set(signatureChanged ? seenIds : newlySeenIds);
+      // Towers shut these off from the base, and perhaps from the target too. On default
+      // pathing the engine sends them at the wall in the way.
+      const shutInIds = observation.enemies
+        .filter((enemy) => routableIds.has(enemy.id) && !enemy.flyingHeight && enemy.distanceToBase === -1)
+        .map((enemy) => enemy.id);
+      if (shutInIds.length > 0) {
+        commands.push({ commandId: 0, type: "llm:routeGroup", enemyIds: shutInIds, hold: false, waypoints: [] });
+        for (const enemyId of shutInIds) routableIds.delete(enemyId);
+      }
+      if (routableIds.size === 0) return commands;
+
       let targetTower: ObservationTower | null = null;
       for (const tower of liveTowers) {
-        // Path-adjacent snap for towers on terrain; distance read at nearest path tile.
-        const snap = nearestPathTileTo(tower.tileX, tower.tileY, gridLayout);
-        const towerDistance = snap
-          ? distanceAt(navDistances, snap.x, snap.y)
-          : distanceAt(navDistances, tower.tileX, tower.tileY);
+        if (isTerrainTile(tower.tileX, tower.tileY, gridLayout)) continue;
+        const towerDistance = towerDistanceToBase(tower.tileX, tower.tileY, (tileX, tileY) =>
+          distanceAt(navDistances, tileX, tileY),
+        );
         if (towerDistance < 0) continue;
         if (enemyDistance >= 0 && !(towerDistance < enemyDistance)) continue;
         if (!targetTower || tower.hp > targetTower.hp) {
@@ -104,23 +115,15 @@ export function createStubbsBrain(): CommanderBrain {
       }
 
       if (targetTower) {
-        const signatureChanged = towerSignature !== memory.lastRoutedTowerSignature;
-        const shouldEmit = newlySeenIds.length > 0 || signatureChanged;
-        if (shouldEmit) {
-          const routableIds = signatureChanged ? Array.from(seenIds).filter((id) => aliveIds.has(id)) : newlySeenIds;
-          if (routableIds.length > 0) {
-            // Prefer explicit siege so engine parks on contact and attacks.
-            commands.push({
-              commandId: 0,
-              type: "llm:siegeTower",
-              enemyIds: routableIds,
-              towerTile: { x: targetTower.tileX, y: targetTower.tileY },
-            });
-          }
-        }
+        // Prefer explicit siege so engine parks on contact and attacks.
+        commands.push({
+          commandId: 0,
+          type: "llm:siegeTower",
+          enemyIds: Array.from(routableIds),
+          towerTile: { x: targetTower.tileX, y: targetTower.tileY },
+        });
       }
 
-      memory.lastRoutedTowerSignature = towerSignature;
       return commands;
     },
   };

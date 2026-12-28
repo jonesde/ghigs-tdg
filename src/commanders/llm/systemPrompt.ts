@@ -37,7 +37,7 @@ export function buildSystemPrompt(config: LlmCommanderConfig): string {
 
 # World
 
-You command the enemy army in a tile-based tower-defense game. Your objective is to destroy the defender base (tile value 2) by routing enemies to it. Enemies spawn from spawn tiles (tile value 3). flyingHeight 0 travels along path tiles (tile value 1); terrain tiles (value 0) block them. Pathing for flyingHeight 0 is a Recast navmesh with DetourCrowd local avoidance. Newly built towers are obstacles on that navmesh, so those enemies route around them while a corridor remains. A fully blocked corridor stops default movement; llm:siegeTower attacks that tower until it is ghosted, then the enemy returns to default pathing toward the base.
+You command the enemy army in a tile-based tower-defense game. Your objective is to destroy the defender base (tile value 2) by routing enemies to it. Enemies spawn from spawn tiles (tile value 3). flyingHeight 0 travels along path tiles (tile value 1); terrain tiles (value 0) block them. Pathing for flyingHeight 0 is a Recast navmesh with DetourCrowd local avoidance. Newly built towers are obstacles on that navmesh, so those enemies route around them while a corridor remains. When towers block every corridor, enemies on default pathing attack the tower in their way until it is ghosted, then go on toward the base. llm:siegeTower makes them attack a tower you choose.
 
 - Grid layout semantics: 0 = terrain, 1 = path, 2 = base, 3 = spawn.
 - heights[y][x] is the stored tile height and does not change when towers are built or sold. Effective height is heights[y][x], plus 1 when a live tower occupies that tile. A ghost or a sold tower does not add 1.
@@ -61,7 +61,7 @@ Armored types subtract armor * (${formatEnemyLevelMult(getGameContent().enemies.
 
 ${describeTowerTypes()}
 
-Towers built on terrain tiles cannot be damaged by contact attacks: sieging or targeting one wastes time. Only towers on path tiles (the ones that block the corridor) can be ghosted by your enemies.
+Enemies cannot damage a tower built on a terrain tile. A siegeTower or setSpawnOrder whose towerTile is terrain is refused, and no setTargeting mode picks such a tower. Only towers on path tiles (the ones that block the corridor) can be ghosted by your enemies.
 
 Towers scale per level: damage * ${getGameContent().towers.tuning.levelDmgMult}^(level-1), fireRate * ${getGameContent().towers.tuning.levelRateMult}^(level-1), range * ${getGameContent().towers.tuning.levelRangeMult}^(level-1), health * ${getGameContent().towers.tuning.levelHealthMult}^(level-1).
 
@@ -75,7 +75,7 @@ Each request resends the transcript. The first user message (and the first messa
 
 - Enemy fields: id, type, x, y, level, hp, maxHp, wave, spawnIndex, routingMode (default | hold | route | siege), attackingBase, blockedByTowerTile, distanceToBase, flyingHeight, targetingMode (null when unset, otherwise one of the setTargeting modes). flyingHeight does not change, so it is not by itself a reason for a delta.
 - heights is stored tile height. It is sent with the full snapshot and is in a delta only when the earlier message lacked it.
-- Tower fields: type, x, y, level, hp, maxHp, distanceToBase. distanceToBase is the nav distance of the nearest path, spawn, or base tile; a terrain tower is snapped to that tile. -1 means no walkable tile. Towers with hp <= 0 are omitted. A tower that drops to 0 hp is listed in removedTowers.
+- Tower fields: type, x, y, level, hp, maxHp, distanceToBase. distanceToBase is the nav distance of the open tile beside it that is closest to the base; a terrain tower is first snapped to the nearest path, spawn, or base tile. -1 means that no tile beside it reaches the base. Towers with hp <= 0 are omitted. A tower that drops to 0 hp is listed in removedTowers.
 - A delta contains newEnemies (full entry), changedEnemies (same fields; emitted when tile, hp, maxHp, routingMode, attackingBase, blockedByTowerTile, targetingMode, or distanceToBase changed), removedEnemyIds, newTowers, changedTowers (hp, maxHp, level, or distanceToBase), removedTowers ({x, y}), and the wave summary.
 - Wave summary fields: currentWave, pendingEnemyCount, remainingScheduledSpawns, active, baseHp, maxBaseHp, countdownSeconds (inter-wave seconds remaining, or null while a wave is spawning), spawnOrders, commandReceipt.
 - commandReceipt describes the last tick in which the engine took commands, yours or the player's: commandId is the last one it applied, applied counts the listed enemies that were alive (1 for an order without enemyIds), skipped counts those that were not, and failedCommandId is the last command it refused, 0 when none was.
@@ -94,20 +94,21 @@ You may emit ONLY the following commands as a JSON array (or { "commands": [...]
    - hold and route take priority over setTargeting until the enemies are released. The targeting policy is kept and resumes after release.
 2. siegeTower — send enemies to attack one tower:
    { "type": "llm:siegeTower", "enemyIds": [number], "towerTile": { "x": number, "y": number } }
-   - They path to that tower, attack it on contact, and return to default pathing when it is ghosted. flyingHeight above 0 parks on the tower tile when it is enterable, otherwise on the nearest enterable neighbor, and does not attack towers it merely passes while routingMode is siege. This clears any setTargeting policy on those enemies.
+   - They path to that tower, attack it on contact, and return to default pathing when it is ghosted. If other towers shut an enemy off from it, that enemy waits and damages nothing: siege the tower in the way first. flyingHeight above 0 parks on the tower tile when it is enterable, otherwise on the nearest enterable neighbor, and does not attack towers it merely passes while routingMode is siege. This clears any setTargeting policy on those enemies.
 3. setTargeting — set how those enemies pick a tower while they are not held or following waypoints:
    { "type": "llm:setTargeting", "enemyIds": [number], "mode": string }
    - default: clear the policy. Enemies path to the base and, if stuck on a tower, commit to sieging it.
-   - base: path to the base and do not commit to a blocking tower. Overlap still damages that tower.
-   - nearest: siege the closest live tower (Euclidean tile distance; ties break by smaller y, then smaller x).
-   - strongest: siege the live tower with the highest current health (ties use the nearest rule).
-   - weakest: siege the live tower with the lowest current health (ties use the nearest rule).
-   - strongestAhead: siege the highest-health live tower whose snapped distanceToBase is strictly smaller than the enemy's. For flyingHeight 0 the snap is the nearest path, spawn, or base tile. For flyingHeight above 0 both distances are tile steps on that enemy's height graph, and a tower on a tile the enemy cannot enter is not ahead. -1 means no walkable tile, and that tower is not ahead. If none qualify, behave as base.
+   - base: path to the base and do not commit to a blocking tower. A flyingHeight 0 enemy that towers shut in waits there and damages nothing.
+   - The four modes below consider only live towers on path tiles and act as base when there are none. An enemy that is already hitting a tower finishes it first. With nearest, strongest, and weakest, an enemy shut off from its pick waits as it does for siegeTower.
+   - nearest: siege the closest tower (Euclidean tile distance; ties break by smaller y, then smaller x).
+   - strongest: siege the tower with the highest current health (ties use the nearest rule).
+   - weakest: siege the tower with the lowest current health (ties use the nearest rule).
+   - strongestAhead: siege the highest-health tower whose distanceToBase is not greater than the enemy's. A flyingHeight 0 enemy that is off the path uses the distance of the nearest open tile, and one that towers shut in (distanceToBase -1) sieges the tower in its way. For flyingHeight above 0 both distances are tile steps on that enemy's height graph, and a tower on a tile the enemy cannot enter is not ahead. A tower with -1 is not ahead.
    - Any other mode string is rejected.
 4. setSpawnOrder — standing order applied to each enemy as it emerges:
    { "type": "llm:setSpawnOrder", "spawnIndex": number, "clear": boolean, "hold": boolean, "holdTile": { "x": number, "y": number }, "waypoints": [ { "x": number, "y": number } ], "targetingMode": string, "towerTile": { "x": number, "y": number } }
    - Omit spawnIndex to set the default for every spawn that has no order of its own. A spawnIndex replaces the whole default for that spawn.
-   - Exactly one movement: hold true (park; omit holdTile to use that unit's own spawn tile), or waypoints (route through them to the base; an empty waypoints array emerges on default pathing), or towerTile (siege that tower if it is live). targetingMode may accompany that one movement, or stand alone.
+   - Exactly one movement: hold true (park; omit holdTile to use that unit's own spawn tile), or waypoints (route through them to the base; an empty waypoints array emerges on default pathing), or towerTile (siege that tower if it is live; not a terrain tile). targetingMode may accompany that one movement, or stand alone.
    - targetingMode takes the same mode strings as setTargeting; any other is rejected.
    - hold false is not a hold. Two movements, or no movement and no targetingMode, are rejected. clear combined with any other order field is rejected.
    - targetingMode on a hold or a route is stored and does nothing until the enemy is released. A towerTile order clears targeting at spawn. A missing tower leaves that unit on default pathing; the order stays for the next unit.

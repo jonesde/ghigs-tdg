@@ -22,7 +22,7 @@ import {
   readFlyingHeight,
   type TilePoint,
 } from "./flightGrid.js";
-import { isEngagementPolicy, selectTargetingTower } from "./targeting.js";
+import { isEngagementPolicy, selectTargetingTower, towerDistanceToBase } from "./targeting.js";
 
 let nextId = 1;
 
@@ -121,8 +121,7 @@ function isWalkableTile(grid: GridRef, tileX: number, tileY: number): boolean {
 type WalkableTile = { readonly x: number; readonly y: number };
 
 // Walkability is tile-type only (path|spawn|base), so a tile's snap result is
-// static for the life of a map. Memoize per grid so the engagement-policy path
-// does not rescan the whole grid for each terrain tower tile every tick.
+// static for the life of a map. Memoize per grid, because a miss scans the whole grid.
 // Keys are tileY * grid.width + tileX; entries are shared and frozen.
 const nearestWalkableCache = new WeakMap<GridRef, Map<number, WalkableTile | null>>();
 let nearestWalkableCacheHits = 0;
@@ -143,8 +142,8 @@ export function getNearestWalkableCacheStats(): { hits: number; misses: number }
   return { hits: nearestWalkableCacheHits, misses: nearestWalkableCacheMisses };
 }
 
-// Terrain nav distance is -1. Snap to the nearest path, spawn, or base tile so
-// strongestAhead sees the same distance the commander payload reports.
+// Nearest path, spawn, or base tile, whether or not a tower stands on it. An enemy can be on
+// terrain (a commander hold, a knockback), where the walk field has no distance to read.
 export function nearestWalkableTile(grid: GridRef, tileX: number, tileY: number): WalkableTile | null {
   let gridCache = nearestWalkableCache.get(grid);
   if (!gridCache) {
@@ -869,28 +868,23 @@ export class Enemy {
     const liveTowers = enemyManager?.liveTowers?.();
     const readDistance = enemyManager?.distanceToBase;
     if (policyActive && liveTowers && readDistance && enemyManager) {
-      const distanceAt = (tileX: number, tileY: number) => {
-        const snap = nearestWalkableTile(this.grid, tileX, tileY);
-        if (!snap) return -1;
-        return enemyManager.distanceToBase?.(snap.x, snap.y) ?? -1;
-      };
       const tile = this.currentTile();
-      const chosen = selectTargetingTower(
-        this.targetingMode,
-        tile.x,
-        tile.y,
-        distanceAt(tile.x, tile.y),
-        liveTowers,
-        distanceAt,
+      const openTile = nearestOpenTile(this.grid, tile.x, tile.y) ?? tile;
+      const openDistanceAt = (tileX: number, tileY: number) => enemyManager.distanceToBase?.(tileX, tileY) ?? -1;
+      const ownDistance = openDistanceAt(openTile.x, openTile.y);
+      let chosen = selectTargetingTower(this.targetingMode, tile.x, tile.y, ownDistance, liveTowers, (tileX, tileY) =>
+        towerDistanceToBase(tileX, tileY, openDistanceAt),
       );
+      if (!chosen && this.targetingMode === "strongestAhead" && ownDistance < 0) {
+        // Shut off from the base, so the wall in the way is the only tower ahead within reach.
+        const wallTile = enemyManager.blockedApproach?.(openTile.x, openTile.y)?.siegeTile;
+        const wall = wallTile ? this.towerAt(wallTile.x, wallTile.y) : null;
+        if (wall && !wall.isGhost && !wall.enemyAttackImmune) chosen = wall;
+      }
       this.stuckTimer = 0;
       this.lastProgressX = this.x;
       this.lastProgressY = this.y;
-      if (chosen) {
-        if (!(this.routingMode === "siege" && this.siegeTower === chosen)) this.applySiege(chosen);
-      } else if (this.routingMode === "siege") {
-        this.releaseToDefault();
-      }
+      this.followPolicyTarget(chosen);
     } else if (
       !isEngagementPolicy(this.targetingMode) &&
       !this.attackingBase &&
@@ -1328,12 +1322,21 @@ export class Enemy {
       liveTowers,
       distanceAt,
     );
-    if (chosen) {
-      if (!(this.routingMode === "siege" && this.siegeTower === chosen)) this.applySiege(chosen);
-    } else if (this.routingMode === "siege" && !this.breachSiege) {
-      // A breach siege is its only way on: released, it would plan the same siege again next tick.
-      this.releaseToDefault();
+    this.followPolicyTarget(chosen);
+  }
+
+  private followPolicyTarget(chosen: Tower | null): void {
+    const besieging = this.routingMode === "siege";
+    if (!chosen) {
+      // Towers have shut in a flyer on a breach siege. Released, it would plan the same siege again.
+      if (besieging && !(this.flyingHeight > 0 && this.breachSiege)) this.releaseToDefault();
+      return;
     }
+    if (besieging && this.siegeTower === chosen) return;
+    // An enemy parked at its tower finishes it. Each hit changes which tower is the strongest or
+    // weakest, so following every new choice would have it walk between two of them for ever.
+    if (besieging && this.motionLock === "park" && this.siegeTower && !this.siegeTower.enemyAttackImmune) return;
+    this.applySiege(chosen);
   }
 
   private advanceFlightCursor(): void {

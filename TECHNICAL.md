@@ -492,8 +492,11 @@ the map catalog (`maps`), merged by `resolveThemeMaps` so each world has its own
 An optional brain steers enemies through `llm:*` commands (hold, route, siege a tower, targeting, spawn order).
 `commanders/relay.ts` polls `getLatestSnapshot()` at about 4 Hz while the run is playing or paused, posts a reduced
 `CommanderSnapshotSlice` to the commander worker, and dispatches returned commands. Brains are pure functions of
-observation and memory: Sergeant Stubby (hold, then rush), Commander Stubbs (siege the strongest tower ahead), and the
-LLM brain.
+observation and memory: Sergeant Stubby (hold, then rush), Commander Stubbs (siege the strongest path tower ahead), and
+the LLM brain. A tower blocks its own tile in the nav field, so `towerDistanceToBase` reads the open tiles beside it.
+Enemies cannot damage a terrain tower: Stubbs ignores them, and `validateCommand` and the LLM brain refuse an order to
+siege one. Stubbs releases enemies that towers have shut in, because default routing attacks the wall in their way
+while an ordered siege may be on the far side of it.
 
 The LLM brain (`commanders/llm/`) talks to any OpenAI-compatible endpoint configured in `persistStore.llmCommanders`.
 It keeps a transcript of full snapshots and deltas and resets it when the context budget is exceeded. It can hold the

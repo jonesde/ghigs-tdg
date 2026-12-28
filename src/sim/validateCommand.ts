@@ -5,6 +5,7 @@ import { isValidTimeScale } from "./GameRunState.js";
 export interface CommandGridInfo {
   width: number;
   height: number;
+  isTerrain?(tileX: number, tileY: number): boolean;
 }
 
 export interface CommandTile {
@@ -34,6 +35,13 @@ function tileReason(tile: CommandTile, grid: CommandGridInfo | null, label: stri
     }
   }
   return null;
+}
+
+// Enemies cannot damage a tower on terrain, so a siege of one would never end.
+function siegeTileReason(tile: CommandTile, grid: CommandGridInfo | null, label: string): string | null {
+  const reason = tileReason(tile, grid, label);
+  if (reason) return reason;
+  return grid?.isTerrain?.(tile.x, tile.y) ? `${label} is terrain, where a tower cannot be damaged` : null;
 }
 
 function tileListReason(
@@ -230,7 +238,7 @@ export function validateCommand(command: Command, grid?: CommandGridInfo | null)
     case "llm:siegeTower": {
       const idsReason = enemyIdsReason(command.enemyIds, "llm:siegeTower");
       if (idsReason) return idsReason;
-      return tileReason(command.towerTile, gridInfo, "llm:siegeTower.towerTile");
+      return siegeTileReason(command.towerTile, gridInfo, "llm:siegeTower.towerTile");
     }
     case "llm:setTargeting": {
       const idsReason = enemyIdsReason(command.enemyIds, "llm:setTargeting");
@@ -258,7 +266,7 @@ export function validateCommand(command: Command, grid?: CommandGridInfo | null)
         if (waypointsReason) return waypointsReason;
       }
       if (command.towerTile) {
-        const towerReason = tileReason(command.towerTile, gridInfo, "llm:setSpawnOrder.towerTile");
+        const towerReason = siegeTileReason(command.towerTile, gridInfo, "llm:setSpawnOrder.towerTile");
         if (towerReason) return towerReason;
       }
       if (command.targetingMode !== undefined && typeof command.targetingMode !== "string") {

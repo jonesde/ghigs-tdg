@@ -27,11 +27,11 @@ describe("applyCommandWithStats (Block C parallel wrapper)", () => {
     return engine.enemyManager!.enemies[0]!.id;
   }
 
-  function buildTowerOnValidTile() {
+  function buildTowerOnPath() {
     const grid = engine.grid!;
     for (let tileX = 0; tileX < grid.width; tileX++) {
       for (let tileY = 0; tileY < grid.height; tileY++) {
-        if (!grid.canBuild(tileX, tileY)) continue;
+        if (!grid.isPath(tileX, tileY) || !grid.canBuild(tileX, tileY)) continue;
         const tower = engine.towerManager!.build("basic", tileX, tileY, persistState, grid);
         if (tower) return tower;
       }
@@ -74,7 +74,7 @@ describe("applyCommandWithStats (Block C parallel wrapper)", () => {
       commandId: 3,
       type: "llm:siegeTower",
       enemyIds: [enemyId, 99999],
-      towerTile: { x: 0, y: 0 },
+      towerTile: engine.grid!.spawns[0]!,
     });
     expect(stats.mutated).toBe(true);
     expect(stats.applied).toBe(1);
@@ -85,7 +85,7 @@ describe("applyCommandWithStats (Block C parallel wrapper)", () => {
 
   it("adds the ghost note on siegeTower against a ghosted tower", () => {
     const enemyId = firstEnemyId();
-    const tower = buildTowerOnValidTile();
+    const tower = buildTowerOnPath();
     tower.isGhost = true;
     const stats = applyCommandWithStats(engine, {
       commandId: 4,
@@ -101,7 +101,7 @@ describe("applyCommandWithStats (Block C parallel wrapper)", () => {
 
   it("sieges without a note when the tower is live", () => {
     const enemyId = firstEnemyId();
-    const tower = buildTowerOnValidTile();
+    const tower = buildTowerOnPath();
     const stats = applyCommandWithStats(engine, {
       commandId: 5,
       type: "llm:siegeTower",

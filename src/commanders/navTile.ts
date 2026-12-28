@@ -9,6 +9,11 @@ function isWalkableTile(tileValue: number): boolean {
   return WALKABLE_TILE_VALUES.includes(tileValue);
 }
 
+// An enemy can never damage a tower on a terrain tile.
+export function isTerrainTile(tileX: number, tileY: number, gridLayout: number[][]): boolean {
+  return gridLayout[tileY]?.[tileX] === 0;
+}
+
 // Nearest path, spawn, or base tile (Euclidean). Towers may sit on terrain, so a
 // distance read has to use a tile the nav field actually covers. A walkable tile
 // snaps to itself. Equal distances keep the first row-major tile.

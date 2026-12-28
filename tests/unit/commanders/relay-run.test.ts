@@ -32,11 +32,11 @@ describe("relay against a running engine", () => {
   }
 
   // What SvgGameRoot does when it creates the sim worker of a run.
-  function startRun(): GameEngine {
+  function startRun(mapIndex = 0): GameEngine {
     resetSnapshotMirror();
     forgetRelayRun();
     snapshotStore = new SnapshotStore(useGameStore());
-    const engine = createTestEngine(0);
+    const engine = createTestEngine(mapIndex);
     engine.runState.state = GameState.PLAYING;
     engine.runState.gold = 100_000;
     return engine;
@@ -95,9 +95,9 @@ describe("relay against a running engine", () => {
   });
 
   it("gives Stubbs what he needs to send a wave at a tower", async () => {
-    const engine = startRun();
-    const nearBase = (tileX: number, tileY: number) => engine.navDistanceField!.getDistanceToBase(tileX, tileY) === 3;
-    buildTowerWhere(engine, (tileX, tileY) => engine.grid!.isTerrain(tileX, tileY) && nearBase(tileX + 1, tileY));
+    // The first path tile of this map is a corner that the lane passes by.
+    const engine = startRun(5);
+    buildTowerWhere(engine, (tileX, tileY) => engine.grid!.isPath(tileX, tileY));
     engine.waveManager!.startNextWave();
     startRelay("stubbs");
     for (let tick = 0; tick < 12; tick++) await playOneRelayTick(engine);

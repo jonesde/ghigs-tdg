@@ -142,11 +142,11 @@ describe("applyCommand llm:* commands (Phase 1 seam)", () => {
     expect(enemy.targetingMode).toBeNull();
   });
 
-  function buildTowerOnValidTile() {
+  function buildTowerOnPath() {
     const grid = engine.grid!;
     for (let tileX = 0; tileX < grid.width; tileX++) {
       for (let tileY = 0; tileY < grid.height; tileY++) {
-        if (!grid.canBuild(tileX, tileY)) continue;
+        if (!grid.isPath(tileX, tileY) || !grid.canBuild(tileX, tileY)) continue;
         const tower = engine.towerManager!.build("basic", tileX, tileY, persistState, grid);
         if (tower) return tower;
       }
@@ -158,7 +158,7 @@ describe("applyCommand llm:* commands (Phase 1 seam)", () => {
     const enemyId = firstEnemyId();
     const enemy = engine.getEnemiesByIds([enemyId])[0]!;
     enemy.targetingMode = "strongest";
-    const tower = buildTowerOnValidTile();
+    const tower = buildTowerOnPath();
     const result = applyCommand(engine, {
       commandId: 0,
       type: "llm:siegeTower",
@@ -179,7 +179,7 @@ describe("applyCommand llm:* commands (Phase 1 seam)", () => {
       commandId: 0,
       type: "llm:siegeTower",
       enemyIds: [enemyId],
-      towerTile: { x: 0, y: 0 },
+      towerTile: engine.grid!.spawns[0]!,
     });
     expect(result).toBe(true);
     expect(enemy.targetingMode).toBe("nearest");
@@ -361,7 +361,7 @@ describe("applyCommand llm:* commands (Phase 1 seam)", () => {
   });
 
   it("sieges a live tower from the spawn order and leaves default pathing when the tower is gone", () => {
-    const tower = buildTowerOnValidTile();
+    const tower = buildTowerOnPath();
     applyCommand(engine, {
       commandId: 0,
       type: "llm:setSpawnOrder",

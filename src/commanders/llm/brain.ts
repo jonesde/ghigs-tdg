@@ -1,6 +1,7 @@
 import type { Command } from "@/sim/Command.js";
+import { towerDistanceToBase } from "@/sim/enemies/targeting.js";
 import type { CommanderBrain, CommanderMemory } from "../brain.js";
-import { nearestPathTileTo } from "../navTile.js";
+import { isTerrainTile, nearestPathTileTo } from "../navTile.js";
 import type { CommanderObservation, ObservationEnemy, ObservationTower } from "../observation.js";
 import { type ApiClient, type ChatMessage, createApiClient } from "./apiClient.js";
 import { summarizeLlmCommands } from "./commandSummary.js";
@@ -54,13 +55,13 @@ function readNavDistance(distanceToBase: number[][] | undefined, tileX: number, 
   return distanceToBase[tileY]?.[tileX] ?? -1;
 }
 
-function towerDistanceToBase(tower: ObservationTower, observation: CommanderObservation): number {
+function readTowerDistance(tower: ObservationTower, observation: CommanderObservation): number {
   const gridLayout = observation.map;
   const navDistances = observation.nav?.distanceToBase;
   if (!gridLayout || !navDistances) return -1;
   const snap = nearestPathTileTo(tower.tileX, tower.tileY, gridLayout);
   if (!snap) return -1;
-  return readNavDistance(navDistances, snap.x, snap.y);
+  return towerDistanceToBase(snap.x, snap.y, (tileX, tileY) => readNavDistance(navDistances, tileX, tileY));
 }
 
 function serializeTower(tower: ObservationTower, observation: CommanderObservation): Record<string, unknown> {
@@ -70,7 +71,7 @@ function serializeTower(tower: ObservationTower, observation: CommanderObservati
     level: tower.level,
     hp: tower.hp,
     maxHp: tower.maxHp,
-    distanceToBase: towerDistanceToBase(tower, observation),
+    distanceToBase: readTowerDistance(tower, observation),
   };
   if (tower.type !== undefined) record.type = tower.type;
   return record;
@@ -145,7 +146,7 @@ function towerChanged(
     previous.hp !== tower.hp ||
     previous.maxHp !== tower.maxHp ||
     previous.level !== tower.level ||
-    towerDistanceToBase(previous, previousObservation) !== towerDistanceToBase(tower, observation)
+    readTowerDistance(previous, previousObservation) !== readTowerDistance(tower, observation)
   );
 }
 
@@ -295,6 +296,9 @@ function filterSemanticCommands(
   const isTileValid = (tile: { x: number; y: number }): boolean =>
     !hasBounds || isTileInBounds(tile, columnCount, rowCount);
 
+  const terrainReason = (tile: { x: number; y: number }): string =>
+    `the tile (${tile.x}, ${tile.y}) is terrain, and enemies cannot damage a tower there`;
+
   for (const command of parsedCommands) {
     if (command.type === "llm:routeGroup") {
       const liveIds = filterLiveIds(command.enemyIds);
@@ -328,6 +332,10 @@ function filterSemanticCommands(
         droppedReasons.push(
           `siegeTower dropped out-of-bounds towerTile (${command.towerTile.x}, ${command.towerTile.y})`,
         );
+        continue;
+      }
+      if (gridLayout && isTerrainTile(command.towerTile.x, command.towerTile.y, gridLayout)) {
+        droppedReasons.push(`siegeTower dropped: ${terrainReason(command.towerTile)}`);
         continue;
       }
       const liveIds = filterLiveIds(command.enemyIds);
@@ -370,6 +378,10 @@ function filterSemanticCommands(
       let validTowerTile = command.towerTile;
       if (validTowerTile && !isTileValid(validTowerTile)) {
         droppedReasons.push(`setSpawnOrder dropped out-of-bounds towerTile (${validTowerTile.x}, ${validTowerTile.y})`);
+        validTowerTile = undefined;
+      }
+      if (validTowerTile && gridLayout && isTerrainTile(validTowerTile.x, validTowerTile.y, gridLayout)) {
+        droppedReasons.push(`setSpawnOrder dropped towerTile: ${terrainReason(validTowerTile)}`);
         validTowerTile = undefined;
       }
       const hasMovement = command.hold === true || validWaypoints !== undefined || validTowerTile !== undefined;

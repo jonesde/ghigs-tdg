@@ -240,51 +240,42 @@ describe("StubbsBrain", () => {
     }
   });
 
-  it("falls back to the first live enemy tile when no path tile exists", () => {
+  it("leaves the enemies walking when the only tower ahead stands on terrain", () => {
     const brain = createStubbsBrain() as unknown as SyncBrain;
-    const terrainMap: number[][] = Array.from({ length: 4 }, () => Array(4).fill(0) as number[]);
-    function terrainObservation(enemyTile: { x: number; y: number }, towerDistance: number): CommanderObservation {
-      const distances: number[][] = Array.from({ length: 4 }, () => Array(4).fill(-1) as number[]);
-      distances[enemyTile.y]![enemyTile.x] = 5;
-      distances[3]![3] = towerDistance;
-      return {
-        map: terrainMap,
-        enemies: [enemy(1, enemyTile.x, enemyTile.y)],
-        towers: [tower(3, 3, 100)],
-        wave: {
-          currentWave: 1,
-          pendingEnemyCount: 0,
-          spawnStates: [],
-          remainingScheduledSpawns: 0,
-          active: true,
-          baseHealth: 20,
-          maxBaseHealth: 20,
-          countdownRemaining: null,
-        },
-        nav: { pathVersion: 0, distanceToBase: distances, spawnReachable: [true] },
-      };
-    }
-    // Tower ahead of the fallback tile (2 < 5) is sieged.
-    expect(siegeTowerTile(brain.decide(terrainObservation({ x: 1, y: 1 }, 2), freshMemory()))).toEqual({ x: 3, y: 3 });
-    // Tower behind the fallback tile (9 > 5) is left on the default path.
-    expect(brain.decide(terrainObservation({ x: 1, y: 1 }, 9), freshMemory())).toHaveLength(0);
+    const terrainTower = tower(5, 2, 100);
+    expect(gridLayout[terrainTower.tileY]![terrainTower.tileX]).toBe(0);
+    const commands = brain.decide(observation({ enemies: [enemy(1, 1, 3)], towers: [terrainTower] }), freshMemory());
+    expect(commands).toEqual([]);
+  });
+
+  it("releases enemies that towers shut in, and sends the others at the tower", () => {
+    const brain = createStubbsBrain() as unknown as SyncBrain;
+    const shutIn = { ...enemy(1, 1, 3), distanceToBase: -1 };
+    const free = { ...enemy(2, 1, 3), distanceToBase: 9 };
+    const commands = brain.decide(observation({ enemies: [shutIn, free], towers: [tower(5, 3, 100)] }), freshMemory());
+    expect(commands).toEqual([
+      { commandId: 0, type: "llm:routeGroup", enemyIds: [1], hold: false, waypoints: [] },
+      { commandId: 0, type: "llm:siegeTower", enemyIds: [2], towerTile: { x: 5, y: 3 } },
+    ]);
   });
 
   it("keeps the ahead filter for flyers via the height-aware per-enemy distance", () => {
     const brain = createStubbsBrain() as unknown as SyncBrain;
-    // All-terrain map: the representative tile cannot snap to a path tile and the
-    // ground field reads -1 everywhere, so the filter used to drop silently and
-    // siege the highest-hp tower regardless of position. The per-enemy distance is
+    // The representative tile snaps to a tile that a tower blocks, where the ground
+    // field reads -1, so the filter used to drop silently and siege the highest-hp
+    // tower regardless of position. The per-enemy distance is
     // height-aware (flight field for flyers), so ahead-of-front still filters.
-    const terrainMap: number[][] = Array.from({ length: 4 }, () => Array(4).fill(0) as number[]);
+    const twoPathTileMap: number[][] = Array.from({ length: 4 }, () => Array(4).fill(0) as number[]);
     const distances: number[][] = Array.from({ length: 4 }, () => Array(4).fill(-1) as number[]);
-    distances[3]![3] = 2;
-    distances[0]![0] = 9;
+    twoPathTileMap[3]![3] = 1;
+    twoPathTileMap[0]![0] = 1;
+    distances[3]![2] = 2;
+    distances[0]![1] = 9;
     const flyerNear = { ...enemy(1, 1, 1), flyingHeight: 2, distanceToBase: 4 };
     const flyerFar = { ...enemy(2, 2, 2), flyingHeight: 2, distanceToBase: 8 };
     const commands = brain.decide(
       {
-        map: terrainMap,
+        map: twoPathTileMap,
         enemies: [flyerNear, flyerFar],
         towers: [tower(3, 3, 100), tower(0, 0, 300)],
         wave: {
