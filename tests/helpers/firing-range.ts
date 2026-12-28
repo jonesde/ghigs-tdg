@@ -44,5 +44,5 @@ export function firingRange(towerType: string, level: number, addons: number[]) 
     shooter.fire({ kind: "enemy", x: enemy.x, y: enemy.y, id: enemy.id }, projectileManager, sound);
     for (let elapsed = 0; elapsed < seconds; elapsed += fixedDeltaSeconds) projectileManager.update(fixedDeltaSeconds);
   };
-  return { placeAt, fireAt, buildTower, projectileManager };
+  return { tower, placeAt, fireAt, buildTower, enemyManager, projectileManager };
 }

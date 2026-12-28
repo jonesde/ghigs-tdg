@@ -27,6 +27,8 @@ describe("Last Stand", () => {
     expect(applyCommand(engine, { commandId: 1, type: "action:lastStand" })).toBe(true);
     expect(enemy.hp).toBeLessThan(hpBefore);
     expect(enemy.stunTimer).toBeGreaterThan(0);
+    const { stuns } = engine.projectileManager!.getRenderVisualEffects();
+    expect(stuns.map((stun) => stun.targetId)).toEqual([enemy.id]);
     const cooldown = getGameContent().towers.baseDefense.lastStand.cooldownSeconds;
     expect(engine.lastStandCooldown()).toBeCloseTo(cooldown, 6);
     expect(applyCommand(engine, { commandId: 2, type: "action:lastStand" })).toBe(false);

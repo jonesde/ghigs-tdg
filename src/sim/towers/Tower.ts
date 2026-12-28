@@ -190,6 +190,7 @@ interface ProjectileManagerRef {
     color?: string;
     flyingDamageMult?: number;
   }): void;
+  markStunned?(enemy: { id: number; x: number; y: number; hp: number }): void;
 }
 
 interface TowerStats {
@@ -355,9 +356,6 @@ export class Tower {
       getGameContent().towers.tuning.staticFieldSlowAmt,
       getGameContent().towers.tuning.staticFieldSlowDur,
     );
-  };
-  private applyIceBurst?: (enemy: AuraTarget) => void = (enemy: AuraTarget): void => {
-    if (enemy.applyStun) enemy.applyStun(getGameContent().towers.tuning.iceBurstStunDuration);
   };
   private applyElectricFence?: (enemy: AuraTarget) => void = (enemy: AuraTarget): void => {
     const stats = this.frameStats ?? this.stats;
@@ -901,7 +899,10 @@ export class Tower {
         this.iceBurstTimer = 0;
         const tileSize = this.grid?.tileSize || 36;
         const iceBurstRangePx = getGameContent().towers.tuning.iceBurstRange * tileSize;
-        enemyManager.forEachEnemyInRange(this.x, this.y, iceBurstRangePx, this.applyIceBurst!);
+        enemyManager.forEachEnemyInRange(this.x, this.y, iceBurstRangePx, (enemy) => {
+          enemy.applyStun?.(getGameContent().towers.tuning.iceBurstStunDuration);
+          projectileManager.markStunned?.(enemy);
+        });
       }
     }
 

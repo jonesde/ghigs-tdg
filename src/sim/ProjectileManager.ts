@@ -901,6 +901,7 @@ export class ProjectileManager {
     // Stun Shell stuns the hit enemy and the splash alike; the splash scan below skips the hit enemy.
     const stunDuration = projectile.splashStun > 0 ? projectile.splashStun : projectile.stunDuration;
     if (stunDuration > 0) enemy.applyStun?.(stunDuration);
+    if (projectile.splashStun > 0) this.markStunned(enemy);
 
     // Knockback distance is per tower in tiles; each enemy type's knockResist is
     // the only thing that shortens it, so it stays useful at every wave.
@@ -966,6 +967,7 @@ export class ProjectileManager {
           splashEnemy.applyKnockback(projectile.knockback * tileSize);
         }
         if (stunDuration > 0) splashEnemy.applyStun?.(stunDuration);
+        if (projectile.splashStun > 0) this.markStunned(splashEnemy);
       });
     }
 
@@ -1300,6 +1302,13 @@ export class ProjectileManager {
 
   private bufferStunEffect(effect: StunVisualEffect): void {
     this.pendingStuns.push(effect);
+  }
+
+  // For the stuns the player should notice: Last Stand, Ice Burst, and Stun Shell. Snipers, railguns,
+  // and electric fences stun too often to mark. An enemy whose stun cap is used up is not stunned.
+  markStunned(enemy: { id: number; x: number; y: number; hp: number; stunTimer?: number }): void {
+    if (enemy.hp <= 0 || enemy.stunTimer === 0) return;
+    this.bufferStunEffect({ x: enemy.x, y: enemy.y, targetId: enemy.id, simSeconds: this.simSeconds });
   }
 
   consumeRenderVisualEffects(): { lightning: LightningVisualEffect[]; stuns: StunVisualEffect[] } {

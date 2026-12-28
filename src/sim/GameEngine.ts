@@ -2373,6 +2373,7 @@ export class GameEngine {
       defense.totalDamageDealt += dealt;
       defense.waveDamage += dealt;
       enemy.applyStun(settings.stunSeconds);
+      this.projectileManager?.markStunned(enemy);
       enemy.applyKnockback(settings.knockbackTiles * grid.tileSize);
     });
     this.lastStandReadyAt = this.simSeconds + settings.cooldownSeconds;
