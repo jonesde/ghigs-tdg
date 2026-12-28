@@ -2,6 +2,7 @@ import type { GemBreakdown } from "./GameRunState.js";
 import type { ProgressiveConfig, ProgressiveStamp } from "./grid/ProgressiveMap.js";
 import type { MapBuildingSite, MapCacheSite, SupplyDropSite } from "./mapSites.js";
 import type { RunBonuses } from "./runBonuses.js";
+import type { SellOptionMode } from "./towers/SkillTree.js";
 
 // A run saved at a wave boundary (after a full clear, before the next wave), so it
 // holds no enemies, projectiles, or physics state: only what the player built and
@@ -70,4 +71,7 @@ export interface RunCheckpoint {
   progressive?: ProgressiveCheckpoint;
   // Kept current by every persist flush after the checkpoint was stored. Absent on older checkpoints.
   banked?: BankedRunRewards;
+  // The Sell Flexibility mode the run was played with. Absent when it was not bought, and on
+  // older checkpoints.
+  sellMode?: SellOptionMode;
 }

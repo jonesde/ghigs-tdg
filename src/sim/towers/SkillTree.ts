@@ -344,7 +344,7 @@ export const generalAddonDefs: Record<string, GeneralAddonDef> = Object.fromEntr
 // effect, null means not bought. There is no second ownership flag, so "bought
 // both" is unrepresentable rather than merely discouraged.
 
-const sellOptionModes = ["refund", "discount"] as const;
+export const sellOptionModes = ["refund", "discount"] as const;
 
 export type SellOptionMode = (typeof sellOptionModes)[number];
 

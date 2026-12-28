@@ -640,6 +640,19 @@ describe("GameEngine", () => {
       expect(engine.persistDirty).toBe(false);
     });
 
+    it("syncPersist lets a run buy a sell mode, and never change or drop the one it has", () => {
+      const syncedAddons = createDefaultPersistState().generalAddons;
+      const sync = (sellActive: string | null, startingGold: number) =>
+        engine.syncPersist(engine.persistState.unlocked, { ...syncedAddons, sellActive, startingGold });
+      expect(engine.persistState.generalAddons.sellActive).toBeNull();
+      sync("discount", 0);
+      expect(engine.persistState.generalAddons.sellActive).toBe("discount");
+      sync("refund", 1);
+      sync(null, 2);
+      expect(engine.persistState.generalAddons).toMatchObject({ sellActive: "discount", startingGold: 2 });
+      expect(engine.captureCheckpoint()?.sellMode).toBe("discount");
+    });
+
     it("syncPersist re-prices live enemies when Anti-Arms is bought mid-run", () => {
       initEngine(0, createTestPersistState());
       const enemy = engine.enemyManager!.spawn("minion", 1, 0, 1);

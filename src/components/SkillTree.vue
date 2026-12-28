@@ -103,10 +103,21 @@ function handleTowerNodeClick(towerId: TowerId, tier: string, index: number, ele
 // Opened from the pause menu means a run is live. Purchases still apply mid-run, but
 // refunds wait until it ends, so a respec cannot answer the wave on screen.
 function refundBlocked(element: EventTarget | null): boolean {
+  return blockedDuringRun("Refunds open between runs", element);
+}
+
+function blockedDuringRun(reason: string, element: EventTarget | null): boolean {
   if (!uiStore.showSkillTree) return false;
-  uiStore.showNotification("Refunds open between runs");
+  uiStore.showNotification(reason);
   flashElement(element);
   return true;
+}
+
+// Building at the discount and then switching to full refunds would sell every tower for
+// all that was paid. A first purchase is no switch, so it stays open during a run.
+function sellModeLocked(index: number): boolean {
+  if (!uiStore.showSkillTree || !isSellOptionPurchased(persistStore.$state)) return false;
+  return getGeneralAddonValue(persistStore.$state, "sellOption") !== sellOptionMode(index);
 }
 
 function goBack() {
@@ -140,7 +151,7 @@ function handleGeneralClick(key: string, index: number, element: EventTarget | n
 }
 
 // Sell Flexibility is one purchase: the active mode refunds like any other
-// upgrade, and the other mode is a free switch of that purchase. tryUnlockGeneral
+// upgrade, and the other mode is a free switch of that purchase between runs. tryUnlockGeneral
 // decides buy-vs-switch, so nothing here has to know the price of a second mode.
 function handleSellOptionClick(index: number, element: EventTarget | null) {
   if (getGeneralAddonValue(persistStore.$state, "sellOption") === sellOptionMode(index)) {
@@ -152,6 +163,8 @@ function handleSellOptionClick(index: number, element: EventTarget | null) {
     }
     return;
   }
+
+  if (sellModeLocked(index) && blockedDuringRun("The sell mode can change between runs", element)) return;
 
   if (!isGeneralAvailable(persistStore.$state, "sellOption", index)) {
     flashElement(element);
@@ -295,7 +308,7 @@ function showRefundAllConfirm() {
                   class="addon-btn"
                   :title="tierDef.desc"
                   :class="{
-                    unavailable: !isGeneralAvailable(persistStore.$state, key, index),
+                    unavailable: sellModeLocked(index) || !isGeneralAvailable(persistStore.$state, key, index),
                     active: getGeneralAddonValue(persistStore.$state, key) === sellOptionMode(index),
                   }"
                   @click="handleSellOptionClick(index, $event.currentTarget)"

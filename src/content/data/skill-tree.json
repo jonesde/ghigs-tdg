@@ -127,7 +127,7 @@
     "sellOption": {
       "key": "sellOption",
       "label": "Sell Flexibility",
-      "desc": "Choose: full refund on sell, OR 25% cheaper tower builds (but can't sell).",
+      "desc": "Choose: full refund on sell, OR 25% cheaper tower builds (but can't sell). Switching is free between runs.",
       "tiers": [
         { "label": "Full Refund", "desc": "Sell towers for 100% of invested gold." },
         { "label": "Discounted", "desc": "Builds cost 25% less, but towers can't be sold." }

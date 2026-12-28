@@ -79,6 +79,10 @@ export async function resumeCheckpointRun(
   persistStore.lastSelectedThemeId = checkpoint.themeId;
   // Gem and enemy multipliers follow the difficulty the run was played at.
   persistStore.setDifficultyTick(checkpoint.difficultyTick);
+  // Changing the sell mode is free, but not within a run: its towers were built at that mode's
+  // price. A purchase refunded since then stays refunded.
+  const { generalAddons } = persistStore;
+  if (checkpoint.sellMode && generalAddons.sellActive) generalAddons.sellActive = checkpoint.sellMode;
   gameStore.resetToMenu();
   gameStore.initMap(checkpoint.mapIndex, mapData, null);
   if (checkpoint.mapIndex === customRandomMapIndex) gameStore.randomMapParams = checkpoint.randomMapParams;

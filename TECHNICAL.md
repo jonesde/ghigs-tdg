@@ -258,7 +258,9 @@ Damage to the base is the enemy's `baseAttackDamage` (attack × difficulty only)
   value on fast towers.
 - Paid prices are recorded per level (`Tower.levelCosts`), which is what sell value, downgrade, and checkpoints
   replay. `towerEconomy.ts` is the one place for build cost (with the per-tower surcharge), sell refund, and upgrade
-  discount, so the UI quotes exactly what the worker charges.
+  discount, so the UI quotes exactly what the worker charges. The Sell Flexibility mode (`generalAddons.sellActive`)
+  stays the same for a whole run: `syncPersist` accepts only a first purchase, and the checkpoint keeps the mode for
+  Continue.
 - `BaseDefense` is not a `Tower`: a health pool plus four corner turrets and, from level 4, four edge turrets, each
   targeting on its own. It takes only the whole-board building bonus.
 - Last Stand (`triggerLastStand`, key `q`): a cooldown shockwave around the base that deals a share of each enemy's

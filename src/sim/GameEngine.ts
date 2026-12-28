@@ -123,7 +123,7 @@ import {
 import type { BaseDefenseSnapshot } from "@/sim/SimulationSnapshot.js";
 import { stepSecondsForTimeScale } from "@/sim/stepBudget.js";
 import { BaseDefense, baseSelectionId } from "@/sim/towers/BaseDefense.js";
-import { maxLevelForBase } from "@/sim/towers/SkillTree.js";
+import { activeSellMode, maxLevelForBase } from "@/sim/towers/SkillTree.js";
 import type { Tower } from "@/sim/towers/Tower.js";
 import { TowerManager } from "@/sim/towers/TowerManager.js";
 import { WaveGraphTracker } from "@/sim/WaveGraphTracker.js";
@@ -1405,7 +1405,12 @@ export class GameEngine {
     baseUnlocks?: PersistState["baseUnlocks"],
   ): boolean {
     if (unlocked) this.persistState.unlocked = unlocked;
-    if (generalAddons) this.persistState.generalAddons = generalAddons;
+    if (generalAddons) {
+      // The sell mode a run has is the one it ends with, or towers built at the discount
+      // could be sold for all that was paid. Only the first purchase gets through.
+      const sellActive = activeSellMode(this.persistState) ?? generalAddons.sellActive;
+      this.persistState.generalAddons = { ...generalAddons, sellActive };
+    }
     // Anti-Arms changes what every live enemy deals, so a mid-run purchase has to
     // re-price the current field rather than only the enemies spawned after it.
     this.enemyManager?.setWoundDamageReductionPct(this.woundDamageReductionPct());
@@ -2157,6 +2162,7 @@ export class GameEngine {
     if (!map || !defense || this.gameEnded) return null;
     const progressiveConfig = progressiveConfigFromMap(map);
     if (map.style === "progressive" && (!progressiveConfig || !this.progressiveRng)) return null;
+    const sellMode = activeSellMode(this.persistState);
     return structuredClone({
       version: runCheckpointVersion,
       themeId: this.themeId,
@@ -2189,6 +2195,7 @@ export class GameEngine {
       bossesSpawned: this.runState.bossesSpawned,
       totalGoldEarned: this.totalGoldEarned,
       banked: this.bankedRewards(),
+      ...(sellMode && { sellMode }),
       ...(progressiveConfig && this.progressiveRng
         ? {
             progressive: {

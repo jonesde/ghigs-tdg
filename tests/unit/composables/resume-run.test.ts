@@ -36,6 +36,18 @@ describe("resumeCheckpointRun", () => {
     expect(useGameStore().takePendingCheckpoint()).toEqual(checkpoint);
   });
 
+  it("goes on with the sell mode the run was played with, unless the purchase was refunded", async () => {
+    const sellModeAfterResume = async (savedMode: "discount" | null, ownedMode: string | null) => {
+      const { generalAddons } = usePersistStore();
+      generalAddons.sellActive = ownedMode;
+      await resumeCheckpointRun({ ...checkpoint, ...(savedMode && { sellMode: savedMode }) }, router);
+      return generalAddons.sellActive;
+    };
+    expect(await sellModeAfterResume("discount", "refund")).toBe("discount");
+    expect(await sellModeAfterResume("discount", null)).toBeNull();
+    expect(await sellModeAfterResume(null, "refund")).toBe("refund");
+  });
+
   it("keeps the save and starts nothing when the checkpoint's world does not load", async () => {
     const aftermathRun = { ...checkpoint, themeId: "the-aftermath" };
     storeRunCheckpoint(aftermathRun);

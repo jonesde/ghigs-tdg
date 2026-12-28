@@ -32,7 +32,8 @@ describe("saved run storage", () => {
         progressive: { ...progressive.progressive!, config: { ...progressive.progressive!.config, level: 1.5 } },
       },
     ];
-    for (const checkpoint of [campaign, progressive, generated, customProgressive, ...fractionalLevels]) {
+    const discounted: RunCheckpoint = { ...campaign, sellMode: "discount" };
+    for (const checkpoint of [campaign, progressive, generated, customProgressive, discounted, ...fractionalLevels]) {
       storeRunCheckpoint(checkpoint);
       expect(loadRunCheckpoint()).toEqual(checkpoint);
     }
@@ -72,6 +73,7 @@ describe("saved run storage", () => {
       JSON.stringify({ ...campaign, towers: [{ ...campaign.towers[0], levelCosts: [] }] }),
     ],
     ["run cards without a multiplier", JSON.stringify({ ...campaign, runBonuses: { keystones: {} } })],
+    ["an unknown sell mode", JSON.stringify({ ...campaign, sellMode: "barter" })],
     ["sites without a list", JSON.stringify({ ...campaign, sites: { nextSiteId: 1 } })],
     ["a generated map without its parameters", JSON.stringify({ ...campaign, mapIndex: -1 })],
     ["an older checkpoint version", JSON.stringify({ ...campaign, version: 0 })],

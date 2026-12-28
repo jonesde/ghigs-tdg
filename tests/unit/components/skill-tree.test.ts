@@ -344,6 +344,20 @@ describe("SkillTree", () => {
       expect(persistStore.gems).toBe(0);
     });
 
+    it("sells the first purchase during a run, then keeps its mode and says when it can change", async () => {
+      const { wrapper, persistStore, uiStore } = mountWithGems(sellOptionGemCost);
+      uiStore.showSkillTree = true;
+      await sellModeButtons(wrapper)[1].trigger("click");
+      expect(persistStore.gems).toBe(0);
+      expect(persistStore.generalAddons.sellActive).toBe("discount");
+      expect(uiStore.notification).toBeNull();
+      expect(sellModeButtons(wrapper).map((button) => button.classes().includes("unavailable"))).toEqual([true, false]);
+
+      await sellModeButtons(wrapper)[0].trigger("click");
+      expect(persistStore.generalAddons.sellActive).toBe("discount");
+      expect(uiStore.notification?.message).toBe("The sell mode can change between runs");
+    });
+
     it("charges exactly one purchase across repeated switching", async () => {
       const { wrapper, persistStore } = mountWithGems(sellOptionGemCost * 3);
       for (let click = 0; click < 6; click++) {

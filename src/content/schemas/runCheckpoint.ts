@@ -6,6 +6,7 @@ import { customProgressiveMapIndex, customRandomMapIndex } from "@/sim/GameRunSt
 import { buildingKinds } from "@/sim/mapSites.js";
 import { bonusIds, keystoneIds } from "@/sim/runBonuses.js";
 import { type RunCheckpoint, runCheckpointVersion } from "@/sim/runCheckpoint.js";
+import { sellOptionModes } from "@/sim/towers/SkillTree.js";
 import { towerTargetingModes } from "@/sim/validateCommand.js";
 
 // Every field restoreCheckpoint reads. A missing one would throw inside the worker or
@@ -120,6 +121,7 @@ export const RunCheckpointSchema = z
     totalGoldEarned: amount,
     progressive: ProgressiveCheckpointSchema.exactOptional(),
     banked: z.object({ gems: amount, firstTimeMilestones: z.array(count) }).exactOptional(),
+    sellMode: z.enum(sellOptionModes).exactOptional(),
   })
   .refine((checkpoint) => checkpoint.mapIndex !== customRandomMapIndex || checkpoint.randomMapParams !== null)
   .refine(
