@@ -94,7 +94,7 @@
   "laterWaveBountyMult": 0.4,
   "bossStunReduction": 0.3,
   "minSlowFactor": 0.34,
-  "stunCapPerSecond": 0.7,
+  "stunCapPerSecond": 0.5,
   "stunWindowSeconds": 1.0,
   "maxBurnStacks": 5,
   "knockbackBallisticSeconds": 0.12,
