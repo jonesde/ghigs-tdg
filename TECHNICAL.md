@@ -436,7 +436,8 @@ and acks. A frame that throws is logged once and still acks, so the run goes on.
   after the other: fill, texture, shadow, bank, rim. The shadow and banks a level receives are clipped to it, or they would
   add up on the lower ground beside it. A shadow (`shadowPathData`) is the area a height level covers on its way to the
   south-east, 2.5 units for each step down, and all shadows on one level are one path. A plain moved copy would start with
-  steps where walls of different height begin. A wall that runs off the board takes its shadow along, and a cell that
+  steps where walls of different height begin. Its color is the region's `cliff` darkened, because black turns gray on
+  sand and snow. A wall that runs off the board takes its shadow along, and a cell that
   touches lower ground only at a corner point casts none there. The lit bank takes the color between `cliff` and `rim` that
   stands out from both surfaces it separates. A corner depends only on the four cells around its grid vertex, so each level
   lies inside the one below. Terrain corners that face the path are cut by `corridorWallInsetWorld`, the same cut the

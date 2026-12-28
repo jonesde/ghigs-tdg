@@ -129,7 +129,7 @@ mender 34, boss 45, flyer 27, jet 28, aegis 31, skyhold 38, broodwing 38.
 - The renderer casts the shadow of every unit, mount and turret. Never paint one into a unit frame.
 - It casts none for sites, caches, drops, decorations and bases. They paint their own ground shadow, to the south-east.
 - Everything in a unit frame casts a shadow, wisps, sparks and flashes too. Keep those small, and draw them only in the
-  discharge or strike frame. A firing turret casts the shadow of its rest frame.
+  discharge or strike frame. The discharge frame casts the shadow of the settle frame, so keep that one free of flames.
 - Inside a picture that never rotates, one part may cast a painted shadow on another, to the south-east (`painted_shadow`).
 - Flyers are drawn at full size and at their true position. Height shows only in the distance of the cast shadow, so do
   not shrink or shift the drawing.

@@ -16,7 +16,7 @@ export function createShadow(parent: Container, alpha = shadowAlpha): Sprite {
   return shadow;
 }
 
-// The texture comes separately because a firing tower casts the shadow of its rest frame:
+// The texture comes separately because a firing tower casts the shadow of another frame:
 // the discharge frame holds flames, which would show as a black patch.
 export function placeShadow(shadow: Sprite, caster: Sprite, texture: Texture, distance: number, spread = 1): void {
   if (shadow.texture !== texture) shadow.texture = texture;

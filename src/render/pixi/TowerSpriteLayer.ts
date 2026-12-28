@@ -1,7 +1,7 @@
 import { Container, Graphics, Sprite, type Texture } from "pixi.js";
 import { getGameContent } from "@/content/gameContent.js";
 import { GRID_TILE_SIZE } from "@/content/gridConstants.js";
-import { fireClipFrameIndex } from "@/render/fireClip.js";
+import { fireClipFrameIndex, turretShadowFrameIndex } from "@/render/fireClip.js";
 import type { BaseSentrySnapshot, TowerSnapshot } from "@/sim/SimulationSnapshot.js";
 import { colorToNumber, type GlowTextures } from "./glowTextures.js";
 import { MotionTrack } from "./interpolation.js";
@@ -79,8 +79,10 @@ class TurretSprite {
 
   draw(frames: TowerFrameSet | undefined, options: TurretDrawOptions): void {
     const { size, blend, animDt, color } = options;
-    const restTexture = frames?.frames[0];
-    const texture = frames?.frames[fireClipFrameIndex(this.animationElapsed, frames.duration, frames.frames.length)];
+    const frameCount = frames?.frames.length ?? 0;
+    const frameIndex = fireClipFrameIndex(this.animationElapsed, frames?.duration ?? 0, frameCount);
+    const texture = frames?.frames[frameIndex];
+    const shadowTexture = frames?.frames[turretShadowFrameIndex(frameIndex, frameCount)];
     const x = this.track.x(blend);
     const y = this.track.y(blend);
     const angle = this.track.angle(blend);
@@ -94,9 +96,9 @@ class TurretSprite {
     this.sprite.rotation = angle;
     this.sprite.scale.set(size / drawnTexture.width);
 
-    this.shadow.visible = options.castsShadow && restTexture !== undefined;
+    this.shadow.visible = options.castsShadow && shadowTexture !== undefined;
     if (this.shadow.visible) {
-      placeShadow(this.shadow, this.sprite, restTexture!, turretShadowDistance * (size / turretSize));
+      placeShadow(this.shadow, this.sprite, shadowTexture!, turretShadowDistance * (size / turretSize));
     }
 
     if (this.flashLife > 0) {

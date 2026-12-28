@@ -504,6 +504,12 @@ describe("Aftermath theme", () => {
       expect(tower?.name).toBe(expected.name);
       expect(tower?.color).toBe(expected.color);
       expect(tower?.icon).toBe(expected.icon);
+      expect(tower?.mount?.startsWith("<svg")).toBe(true);
+      // The wall never aims, so it is a mount without a turret.
+      if (towerId === "sturdyWall") {
+        expect(tower?.animation).toBeNull();
+        continue;
+      }
       expect(tower?.animation?.duration).toBe(expected.duration);
       expect(tower?.animation?.frames).toHaveLength(3);
     }
@@ -603,6 +609,12 @@ describe("Chrithmath theme", () => {
       expect(tower?.name).toBe(expected.name);
       expect(tower?.color).toBe(expected.color);
       expect(tower?.icon).toBe(expected.icon);
+      expect(tower?.mount?.startsWith("<svg")).toBe(true);
+      // The wall never aims, so it is a mount without a turret.
+      if (towerId === "sturdyWall") {
+        expect(tower?.animation).toBeNull();
+        continue;
+      }
       expect(tower?.animation?.duration).toBe(expected.duration);
       expect(tower?.animation?.frames).toHaveLength(3);
     }

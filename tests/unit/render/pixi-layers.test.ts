@@ -563,7 +563,7 @@ describe("towers", () => {
     expect(turret.rotation).toBeCloseTo(2.7, 10);
   });
 
-  it("casts the shadow of the rest frame while it fires", () => {
+  it("casts a shadow without the flash and without the fired shot", () => {
     const { layer, frames, towers } = towerLayer();
     layer.ingest(
       towers.map((tower) => ({ ...tower, fireAnimTime: 5 })),
@@ -574,7 +574,7 @@ describe("towers", () => {
     layer.draw(1, 0);
     expect(childSprites(layer.turrets)[0]!.texture).toBe(frames.frames[1]);
     const shadow = childSprites(layer.turretShadows)[0]!;
-    expect(shadow.texture).toBe(frames.frames[0]);
+    expect(shadow.texture).toBe(frames.frames[2]);
     expect(shadow.rotation).toBeCloseTo(0.7, 10);
     expect(childSprites(layer.mountShadows)[0]!.texture).toBe(frames.mount);
   });

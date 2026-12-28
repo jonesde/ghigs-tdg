@@ -113,12 +113,13 @@ def mount_layers(record: dict[str, Any], scale: float) -> tuple[str, str]:
 
 def turret_layers(record: dict[str, Any], scale: float, heading: float, frame_index: int = 0,
                   extent: float = TURRET_UNITS) -> tuple[str, str]:
-    """The shadow of a turret, and the turret. A firing turret casts the shadow of its rest frame, so
-    a flash never shows as a black patch."""
+    """The shadow of a turret, and the turret. The discharge casts the shadow of the settle frame, so
+    neither a flash nor the fired shot shows in it."""
     defs, pixels = record.get("defs", ""), extent * scale
     frames = [frame["image"] for frame in record["animation"]["frames"]]
     distance = TURRET_SHADOW_DISTANCE * extent / TURRET_UNITS
-    return (stack(pixels, cast_shadow(frames[0], pixels, scale, defs, heading, distance)),
+    caster = frames[2 if frame_index == 1 and len(frames) > 2 else frame_index]
+    return (stack(pixels, cast_shadow(caster, pixels, scale, defs, heading, distance)),
             stack(pixels, drawn_unit(frames[frame_index], pixels, defs, heading)))
 
 

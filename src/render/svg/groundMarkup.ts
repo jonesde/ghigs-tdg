@@ -61,7 +61,7 @@ const diagonalCorner: VertexCorner = { chamfer: 0, radius: diagonalContactRadius
 const squareCorner: VertexCorner = { chamfer: 0, radius: 0 };
 
 const shadowStep = 2.5;
-const shadowOpacity = 0.42;
+const shadowOpacity = 0.48;
 const rimWidth = 0.9;
 const shadedRimOpacity = 0.25;
 const litRimOpacity = 0.75;
@@ -372,6 +372,8 @@ export function groundMarkup(map: GroundMap, ground: RegionGroundMeta): string {
   const regions = groundLevelRegions(map);
   const levelAt = (cellX: number, cellY: number): number => groundLevelAt(map, cellX, cellY);
   const shadedBankColor = mixHexColors(ground.cliff, "#000000", 0.2);
+  // Black turns gray on sand and snow. The dark tone of the region's own cliffs keeps the hue.
+  const shadowColor = mixHexColors(ground.cliff, "#000000", 0.6);
   const painter = new LitStrokePainter(regionId);
 
   // The shadow and the banks a surface receives end with it, and so does its rim. Without the
@@ -451,7 +453,11 @@ export function groundMarkup(map: GroundMap, ground: RegionGroundMeta): string {
       const pattern = `fill="url(#${groundPatternId(regionId, surface)}) ${fill}"`;
       markup += filledPath(`${surface}-detail`, surfacePathData, pattern);
     }
-    const shadow = filledPath("shadow", receivedShadowPathData(level), `fill="#000" fill-opacity="${shadowOpacity}"`);
+    const shadow = filledPath(
+      "shadow",
+      receivedShadowPathData(level),
+      `fill="${shadowColor}" fill-opacity="${shadowOpacity}"`,
+    );
     const rim = level > walkableLevel ? rimMarkup(level) : "";
     markup += clippedToLevel(level, surfacePathData, shadow + bankMarkup(level) + rim);
   }
